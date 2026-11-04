@@ -14,9 +14,10 @@ import json, math, httpx
 from datetime import datetime, date
 from typing import Optional
 import mysql.connector
-from fastapi import APIRouter, HTTPException, Form, Query
+from fastapi import APIRouter, HTTPException, Form, Query, Depends
 
 from .config import get_database_config, get_openrouter_api_key
+from .auth import get_current_user, require_user_id
 
 OPENROUTER_URL     = "https://openrouter.ai/api/v1/chat/completions"
 MODEL              = "openai/gpt-4o-mini"
@@ -476,19 +477,26 @@ def _build_summary(user_id: int) -> dict:
 #  ROUTES
 # ──────────────────────────────────────────────────────────────────────────────
 @router.get("/all")
-def get_all(user_id: int = Query(...)):
+def get_all(user_id: int = Query(...), current_user: dict = Depends(get_current_user)):
+    require_user_id(user_id, current_user)
     return _build_summary(user_id)
 
 
 @router.get("/summary")
-def get_summary(user_id: int = Query(...)):
+def get_summary(user_id: int = Query(...), current_user: dict = Depends(get_current_user)):
+    require_user_id(user_id, current_user)
     s = _build_summary(user_id)
     return {k: s[k] for k in ("total_assets", "total_liabilities", "net_worth")}
 
 
 # FIX 4: get_detail — all indentation fixed, item/detail code no longer inside 'if' block
 @router.get("/detail/{entry_id}")
-def get_detail(entry_id: int, user_id: int = Query(...)):
+def get_detail(
+    entry_id: int,
+    user_id: int = Query(...),
+    current_user: dict = Depends(get_current_user),
+):
+    require_user_id(user_id, current_user)
     rows = db_exec(
         "SELECT * FROM assets_liabilities WHERE id=%s AND user_id=%s",
         (entry_id, user_id), fetch=True)
@@ -534,7 +542,9 @@ async def add_entry(
     raw_meta:      str   = Form("{}"),
     start_date:    str   = Form(""),
     end_date:      str   = Form(""),
+    current_user: dict = Depends(get_current_user),
 ):
+    require_user_id(user_id, current_user)
     entry_type = entry_type.strip().lower()
     if entry_type not in ("asset", "liability"):
         raise HTTPException(400, detail="'entry_type' must be 'asset' or 'liability'.")
@@ -578,7 +588,9 @@ async def update_entry(
     raw_meta:      str   = Form("{}"),
     start_date:    str   = Form(""),
     end_date:      str   = Form(""),
+    current_user: dict = Depends(get_current_user),
 ):
+    require_user_id(user_id, current_user)
     existing = db_exec("SELECT id FROM assets_liabilities WHERE id=%s AND user_id=%s",
     (entry_id, user_id), fetch=True)
     if not existing:
@@ -613,7 +625,12 @@ async def update_entry(
 
 
 @router.delete("/delete/{entry_id}")
-def delete_entry(entry_id: int, user_id: int = Query(...)):
+def delete_entry(
+    entry_id: int,
+    user_id: int = Query(...),
+    current_user: dict = Depends(get_current_user),
+):
+    require_user_id(user_id, current_user)
     existing = db_exec("SELECT id FROM assets_liabilities WHERE id=%s AND user_id=%s",
     (entry_id, user_id), fetch=True)
     if not existing:
@@ -624,7 +641,10 @@ def delete_entry(entry_id: int, user_id: int = Query(...)):
 
 
 @router.post("/ai-classify")
-async def ai_classify_endpoint(description: str = Form(...)):
+async def ai_classify_endpoint(
+    description: str = Form(...),
+    current_user: dict = Depends(get_current_user),
+):
     if not description.strip():
         raise HTTPException(400, detail="'description' is required.")
     return await ai_classify_other(description)
@@ -682,7 +702,9 @@ async def record_payment(
     item_id: int,
     user_id: int = Form(...),
     amount_paid: float = Form(...),
+    current_user: dict = Depends(get_current_user),
 ):
+    require_user_id(user_id, current_user)
     print(f"[PAYMENT] Received request - item_id={item_id}, user_id={user_id}, amount_paid={amount_paid}")
 
     # Validate inputs
