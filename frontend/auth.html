@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="lunar">
 
 <head>
+  <script src="theme-controller.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1.0" />
     <title>Finace — Sign In</title>
@@ -9,749 +10,570 @@
         href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=DM+Mono:wght@400;500&display=swap"
         rel="stylesheet" />
     <style>
-        :root {
-            --bg: #080c14;
-            --bg2: #0d1220;
-            --teal: #00D4C8;
-            --teal-dim: rgba(0, 212, 200, 0.12);
-            --teal-glow: rgba(0, 212, 200, 0.25);
-            --violet: #8B5CF6;
-            --violet-dim: rgba(139, 92, 246, 0.12);
-            --green: #00E87A;
-            --red: #FF4D6A;
-            --gold: #FFB020;
-            --glass: rgba(255, 255, 255, 0.04);
-            --glassh: rgba(255, 255, 255, 0.08);
-            --border: rgba(255, 255, 255, 0.08);
-            --borderh: rgba(0, 212, 200, 0.35);
-            --mu: rgba(255, 255, 255, 0.45);
-            --text: #f0f4ff;
-        }
-
-        *,
-        *::before,
-        *::after {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        html,
-        body {
-            height: 100%;
-            font-family: 'Outfit', sans-serif;
-            background: var(--bg);
-            color: var(--text);
-            overflow: hidden;
-        }
-
-        /* ── AURORA ── */
-        .aurora {
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            z-index: 0;
-            overflow: hidden;
-        }
-
-        .aurora-1 {
-            position: absolute;
-            width: 800px;
-            height: 800px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(0, 212, 200, 0.1) 0%, transparent 65%);
-            top: -250px;
-            left: -200px;
-            animation: drift1 20s ease-in-out infinite;
-        }
-
-        .aurora-2 {
-            position: absolute;
-            width: 700px;
-            height: 700px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(139, 92, 246, 0.1) 0%, transparent 65%);
-            bottom: -200px;
-            right: -150px;
-            animation: drift2 25s ease-in-out infinite;
-        }
-
-        .aurora-3 {
-            position: absolute;
-            width: 500px;
-            height: 500px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(255, 176, 32, 0.05) 0%, transparent 65%);
-            top: 50%;
-            left: 55%;
-            animation: drift3 18s ease-in-out infinite;
-        }
-
-        @keyframes drift1 {
-
-            0%,
-            100% {
-                transform: translate(0, 0)
-            }
-
-            50% {
-                transform: translate(80px, 50px)
-            }
-        }
-
-        @keyframes drift2 {
-
-            0%,
-            100% {
-                transform: translate(0, 0)
-            }
-
-            50% {
-                transform: translate(-60px, -40px)
-            }
-        }
-
-        @keyframes drift3 {
-
-            0%,
-            100% {
-                transform: translate(-50%, -50%)
-            }
-
-            50% {
-                transform: translate(-50%, -58%)
-            }
-        }
-
-        /* ── GRID DOTS ── */
-        .grid-overlay {
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            z-index: 0;
-            background-image:
-                radial-gradient(circle, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-            background-size: 40px 40px;
-            mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 40%, transparent 100%);
-        }
-
-        /* ── LAYOUT ── */
-        .page {
-            display: flex;
-            min-height: 100vh;
-            position: relative;
-            z-index: 1;
-        }
-
-        /* ── LEFT PANEL ── */
-        .left-panel {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            padding: 60px;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .left-panel::after {
-            content: '';
-            position: absolute;
-            right: 0;
-            top: 0;
-            bottom: 0;
-            width: 1px;
-            background: linear-gradient(to bottom, transparent, var(--border) 30%, var(--border) 70%, transparent);
-        }
-
-        .brand-mark {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            margin-bottom: 56px;
-            animation: fadeUp 0.6s ease both;
-        }
-
-        .brand-logo {
-            width: 48px;
-            height: 48px;
-            border-radius: 13px;
-            overflow: hidden;
-            flex-shrink: 0;
-            box-shadow: 0 0 28px rgba(0, 212, 200, 0.3);
-        }
-
-        .brand-logo img {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-        }
-
-        .brand-text-wrap {}
-
-        .brand-name {
-            font-size: 1.3rem;
-            font-weight: 800;
-            letter-spacing: -0.3px;
-        }
-
-        .brand-sub {
-            font-size: 0.62rem;
-            font-weight: 700;
-            letter-spacing: 2.5px;
-            text-transform: uppercase;
-            color: var(--mu);
-            margin-top: 2px;
-        }
-
-        .hero-headline {
-            font-size: clamp(2rem, 3.5vw, 3rem);
-            font-weight: 800;
-            line-height: 1.1;
-            letter-spacing: -1px;
-            margin-bottom: 20px;
-            animation: fadeUp 0.6s ease 0.1s both;
-        }
-
-        .hero-headline .accent {
-            background: linear-gradient(135deg, var(--teal), #4ECDC4);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .hero-sub {
-            font-size: 0.95rem;
-            color: var(--mu);
-            line-height: 1.7;
-            max-width: 380px;
-            margin-bottom: 40px;
-            animation: fadeUp 0.6s ease 0.2s both;
-        }
-
-        .feature-list {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-            animation: fadeUp 0.6s ease 0.3s both;
-        }
-
-        .feature-item {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-size: 0.83rem;
-            color: var(--mu);
-        }
-
-        .feature-dot {
-            width: 32px;
-            height: 32px;
-            border-radius: 9px;
-            background: var(--teal-dim);
-            border: 1px solid rgba(0, 212, 200, 0.2);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.95rem;
-            flex-shrink: 0;
-        }
-
-        /* ── RIGHT PANEL (FORM) ── */
-        .right-panel {
-            width: 480px;
-            flex-shrink: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 40px 48px;
-            overflow-y: auto;
-        }
-
-        .auth-box {
-            width: 100%;
-            animation: fadeUp 0.5s ease both;
-        }
-
-        /* ── TABS ── */
-        .auth-tabs {
-            display: flex;
-            background: var(--glass);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 4px;
-            margin-bottom: 28px;
-        }
-
-        .auth-tab {
-            flex: 1;
-            padding: 10px;
-            border-radius: 9px;
-            border: none;
-            background: none;
-            font-family: 'Outfit', sans-serif;
-            font-size: 0.82rem;
-            font-weight: 600;
-            color: var(--mu);
-            cursor: pointer;
-            transition: all 0.25s;
-        }
-
-        .auth-tab.active {
-            background: linear-gradient(135deg, var(--teal), #00A89E);
-            color: #000;
-            box-shadow: 0 4px 14px rgba(0, 212, 200, 0.3);
-        }
-
-        /* ── FORM ── */
-        .form-section {
-            display: none;
-        }
-
-        .form-section.visible {
-            display: block;
-        }
-
-        .form-heading {
-            font-size: 1.35rem;
-            font-weight: 800;
-            margin-bottom: 5px;
-            letter-spacing: -0.3px;
-        }
-
-        .form-sub {
-            font-size: 0.8rem;
-            color: var(--mu);
-            margin-bottom: 24px;
-        }
-
-        .field {
-            margin-bottom: 16px;
-        }
-
-        .field label {
-            display: block;
-            font-size: 0.7rem;
-            font-weight: 700;
-            letter-spacing: 1.2px;
-            text-transform: uppercase;
-            color: var(--mu);
-            margin-bottom: 7px;
-        }
-
-        .field-wrap {
-            position: relative;
-        }
-
-        .field-wrap .field-icon {
-            position: absolute;
-            left: 13px;
-            top: 50%;
-            transform: translateY(-50%);
-            font-size: 0.95rem;
-            pointer-events: none;
-        }
-
-        .field input {
-            width: 100%;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1.5px solid var(--border);
-            border-radius: 11px;
-            padding: 12px 14px 12px 40px;
-            color: var(--text);
-            font-family: 'Outfit', sans-serif;
-            font-size: 0.88rem;
-            outline: none;
-            transition: all 0.2s;
-        }
-
-        .field input:focus {
-            border-color: rgba(0, 212, 200, 0.5);
-            background: rgba(0, 212, 200, 0.04);
-            box-shadow: 0 0 0 3px rgba(0, 212, 200, 0.08);
-        }
-
-        .field input::placeholder {
-            color: rgba(255, 255, 255, 0.22);
-        }
-
-        .field-hint {
-            display: flex;
-            justify-content: flex-end;
-            margin-top: 5px;
-        }
-
-        .forgot-link {
-            font-size: 0.72rem;
-            color: var(--teal);
-            cursor: pointer;
-            font-weight: 600;
-            transition: opacity 0.2s;
-        }
-
-        .forgot-link:hover {
-            opacity: 0.75;
-        }
-
-        .submit-btn {
-            width: 100%;
-            background: linear-gradient(135deg, var(--teal), #00A89E);
-            border: none;
-            color: #000;
-            padding: 13px;
-            border-radius: 11px;
-            font-family: 'Outfit', sans-serif;
-            font-size: 0.9rem;
-            font-weight: 700;
-            cursor: pointer;
-            margin-top: 6px;
-            transition: all 0.2s;
-            letter-spacing: 0.2px;
-            box-shadow: 0 4px 18px rgba(0, 212, 200, 0.3);
-        }
-
-        .submit-btn:hover {
-            opacity: 0.88;
-            transform: translateY(-1px);
-            box-shadow: 0 6px 24px rgba(0, 212, 200, 0.4);
-        }
-
-        .submit-btn:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-            transform: none;
-        }
-
-        /* ── MESSAGES ── */
-        .msg-box {
-            border-radius: 10px;
-            padding: 10px 14px;
-            font-size: 0.77rem;
-            font-weight: 500;
-            margin-bottom: 14px;
-            display: none;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .msg-box.err {
-            background: rgba(255, 77, 106, 0.1);
-            border: 1px solid rgba(255, 77, 106, 0.3);
-            color: var(--red);
-        }
-
-        .msg-box.ok {
-            background: rgba(0, 232, 122, 0.1);
-            border: 1px solid rgba(0, 232, 122, 0.3);
-            color: var(--green);
-        }
-
-        /* ── OTP INPUT ── */
-        .otp-group {
-            display: grid;
-            grid-template-columns: repeat(6, 1fr);
-            gap: 8px;
-            margin-bottom: 18px;
-            width: 100%;
-        }
-
-        .otp-box {
-            width: 100%;
-            height: 52px;
-            min-width: 0;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1.5px solid var(--border);
-            border-radius: 11px;
-            text-align: center;
-            font-size: 1.3rem;
-            font-weight: 700;
-            color: var(--text);
-            font-family: 'DM Mono', monospace;
-            outline: none;
-            transition: all 0.2s;
-            padding: 0;
-        }
-
-        .otp-box:focus {
-            border-color: rgba(0, 212, 200, 0.55);
-            background: rgba(0, 212, 200, 0.05);
-            box-shadow: 0 0 0 3px rgba(0, 212, 200, 0.1);
-            transform: translateY(-2px);
-        }
-
-        .otp-box.filled {
-            border-color: rgba(0, 212, 200, 0.4);
-            color: var(--teal);
-        }
-
-        .otp-resend {
-            text-align: center;
-            font-size: 0.75rem;
-            color: var(--mu);
-            margin-top: 14px;
-        }
-
-        .otp-resend span {
-            color: var(--teal);
-            cursor: pointer;
-            font-weight: 600;
-        }
-
-        .otp-resend span:hover {
-            text-decoration: underline;
-        }
-
-        /* ── BACK LINK ── */
-        .back-link {
-            display: flex;
-            align-items: center;
-            gap: 7px;
-            font-size: 0.75rem;
-            color: var(--mu);
-            cursor: pointer;
-            margin-bottom: 22px;
-            transition: color 0.2s;
-            width: fit-content;
-        }
-
-        .back-link:hover {
-            color: var(--teal);
-        }
-
-        /* ── DIVIDER ── */
-        .divider {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin: 20px 0;
-            color: var(--mu);
-            font-size: 0.72rem;
-        }
-
-        .divider::before,
-        .divider::after {
-            content: '';
-            flex: 1;
-            height: 1px;
-            background: var(--border);
-        }
-
-        /* ── PROGRESS DOTS ── */
-        .step-dots {
-            display: flex;
-            justify-content: center;
-            gap: 7px;
-            margin-bottom: 24px;
-        }
-
-        .step-dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: var(--border);
-            transition: all 0.3s;
-        }
-
-        .step-dot.active {
-            background: var(--teal);
-            transform: scale(1.3);
-        }
-
-        .step-dot.done {
-            background: rgba(0, 212, 200, 0.4);
-        }
-
-        /* ── SUCCESS STATE ── */
-        .success-state {
-            text-align: center;
-            padding: 20px 0;
-        }
-
-        .success-icon {
-            width: 72px;
-            height: 72px;
-            border-radius: 50%;
-            background: rgba(0, 232, 122, 0.12);
-            border: 2px solid rgba(0, 232, 122, 0.3);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 2rem;
-            margin: 0 auto 20px;
-            animation: popIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-        }
-
-        @keyframes popIn {
-            from {
-                transform: scale(0)
-            }
-
-            to {
-                transform: scale(1)
-            }
-        }
-
-        .success-title {
-            font-size: 1.2rem;
-            font-weight: 800;
-            margin-bottom: 8px;
-        }
-
-        .success-sub {
-            font-size: 0.82rem;
-            color: var(--mu);
-            line-height: 1.6;
-            margin-bottom: 20px;
-        }
-
-        /* ── ANIMATIONS ── */
-        @keyframes fadeUp {
-            from {
-                opacity: 0;
-                transform: translateY(16px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        .slide-in {
-            animation: fadeUp 0.35s ease both;
-        }
-
-        /* ── RESPONSIVE ── */
-        @media (max-width: 860px) {
-            .left-panel {
-                display: none;
-            }
-
-            .right-panel {
-                width: 100%;
-                padding: 32px 24px;
-            }
-        }
-
-        @media (max-width: 420px) {
-            .right-panel {
-                padding: 24px 18px;
-            }
-        }
-
-        /* ── SPINNER ── */
-        .spinner {
-            display: inline-block;
-            width: 14px;
-            height: 14px;
-            border: 2px solid rgba(0, 0, 0, 0.3);
-            border-top-color: #000;
-            border-radius: 50%;
-            animation: spin 0.7s linear infinite;
-            vertical-align: middle;
-            margin-right: 6px;
-        }
-
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
-        /* ── TOAST ── */
-        .toast {
-            position: fixed;
-            bottom: 28px;
-            left: 50%;
-            transform: translateX(-50%) translateY(80px);
-            background: rgba(13, 18, 32, 0.97);
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            padding: 11px 20px;
-            font-size: 0.8rem;
-            font-weight: 500;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            z-index: 999;
-            transition: transform 0.3s, opacity 0.3s;
-            opacity: 0;
-            backdrop-filter: blur(14px);
-            white-space: nowrap;
-        }
-
-        .toast.show {
-            transform: translateX(-50%) translateY(0);
-            opacity: 1;
-        }
-    </style>
+/* The auth page keeps Finace's theme tokens while borrowing the reference's
+   monochrome glass surfaces, inverted actions, and finance-chart backdrop. */
+html.lunar[data-theme="dark"] body.auth-page {
+  color-scheme: dark;
+  --page:#090D13;
+  --hero-surface:transparent;
+  --auth-card:rgba(21,28,41,.72);
+  --surface:rgba(31,41,55,.34);
+  --surface-raised:rgba(31,41,55,.58);
+  --surface-deep:rgba(9,13,19,.72);
+  --surface-input:rgba(9,13,19,.46);
+  --field-focus:rgba(31,41,55,.78);
+  --control-highlight:rgba(248,250,252,.16);
+  --control-recess:rgba(0,0,0,.24);
+  --text:#F8FAFC;
+  --secondary:#CBD5E1;
+  --muted:rgba(226,232,240,.68);
+  --steel:#94A3B8;
+  --border:rgba(226,232,240,.16);
+  --border-soft:rgba(148,163,184,.18);
+  --accent:#3B82F6;
+  --accent-strong:#2563EB;
+  --accent-soft:#93C5FD;
+  --accent-wash:rgba(59,130,246,.13);
+  --accent-glow:rgba(59,130,246,.12);
+  --success:#4ADE80;
+  --success-wash:rgba(74,222,128,.10);
+  --success-border:rgba(74,222,128,.32);
+  --danger:#F87171;
+  --danger-wash:rgba(248,113,113,.11);
+  --danger-border:rgba(248,113,113,.34);
+  --warning:#FBBF24;
+  --warning-wash:rgba(251,191,36,.10);
+  --warning-border:rgba(251,191,36,.32);
+  --placeholder:rgba(226,232,240,.54);
+  --card-highlight:rgba(248,250,252,.075);
+  --card-reflection:rgba(71,85,105,.06);
+  --action-bg:#F8FAFC;
+  --action-text:#0B0F19;
+  --action-border:rgba(248,250,252,.52);
+  --card-shadow:0 24px 56px rgba(0,0,0,.38),0 5px 16px rgba(0,0,0,.25),inset 0 1px rgba(248,250,252,.16),inset 0 0 0 1px rgba(71,85,105,.24);
+  --card-shadow-open:0 28px 62px rgba(0,0,0,.44),0 7px 18px rgba(0,0,0,.29),inset 0 1px rgba(248,250,252,.17),inset 0 0 0 1px rgba(71,85,105,.28);
+  --surface-tint:rgba(226,232,240,.035);
+  --surface-tint-strong:rgba(226,232,240,.07);
+  --viewport-gutter:clamp(12px,2.2vh,24px);
+  --viewport-gutter:clamp(12px,2.2dvh,24px);
+  /* sign-in redesign tokens */
+  --rd-accent:#9AA0FF;
+  --rd-underline:#7C83FF;
+  --rd-body:#CBD5E1;
+  --rd-kicker:#94A3B8;
+  --rd-divider:rgba(226,232,240,.32);
+  --rd-tile:rgba(129,140,255,.16);
+  --rd-tile-ink:#B4B9FF;
+  --rd-feature-bg:rgba(31,41,55,.46);
+  --rd-feature-shadow:0 10px 26px rgba(0,0,0,.30),inset 0 0 0 1px rgba(226,232,240,.09),inset 0 1px rgba(248,250,252,.07);
+  --rd-card-bg:linear-gradient(160deg,rgba(30,39,56,.88),rgba(14,20,31,.84));
+  --rd-card-border:rgba(226,232,240,.16);
+  --rd-btn-bg:linear-gradient(135deg,#F8FAFC,#D9DFEA);
+  --rd-btn-text:#0B0F19;
+  --rd-btn-shadow:0 12px 26px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.75);
+  --rd-btn-shadow-hover:0 16px 32px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.8);
+  --rd-chip-bg:linear-gradient(135deg,#101426,#262d5c);
+  --rd-chip-ink:#FFFFFF;
+  color:var(--text)!important;
+}
+html.lunar[data-theme="light"] body.auth-page {
+  color-scheme:light;
+  --page:#D5DAE1;
+  --hero-surface:transparent;
+  --auth-card:rgba(248,250,252,.78);
+  --surface:rgba(248,250,252,.58);
+  --surface-raised:rgba(241,245,249,.78);
+  --surface-deep:rgba(203,213,225,.34);
+  --surface-input:rgba(241,245,249,.74);
+  --field-focus:rgba(248,250,252,.96);
+  --control-highlight:rgba(255,255,255,.92);
+  --control-recess:rgba(71,85,105,.11);
+  --text:#0B0F19;
+  --secondary:#475569;
+  --muted:#475569;
+  --steel:#64748B;
+  --border:rgba(71,85,105,.22);
+  --border-soft:rgba(100,116,139,.28);
+  --accent:#6D28D9;
+  --accent-strong:#5B21B6;
+  --accent-soft:#A78BFA;
+  --accent-wash:rgba(109,40,217,.10);
+  --accent-glow:rgba(109,40,217,.10);
+  --success:#166534;
+  --success-wash:rgba(22,101,52,.08);
+  --success-border:rgba(22,101,52,.25);
+  --danger:#B91C1C;
+  --danger-wash:rgba(185,28,28,.08);
+  --danger-border:rgba(185,28,28,.25);
+  --warning:#92400E;
+  --warning-wash:rgba(146,64,14,.08);
+  --warning-border:rgba(146,64,14,.26);
+  --placeholder:#475569;
+  --card-highlight:rgba(255,255,255,.88);
+  --card-reflection:rgba(100,116,139,.055);
+  --action-bg:#0B0F19;
+  --action-text:#F8FAFC;
+  --action-border:rgba(11,15,25,.62);
+  --card-shadow:0 24px 54px rgba(31,41,55,.17),0 5px 15px rgba(71,85,105,.11),inset 0 1px rgba(255,255,255,.96),inset 0 0 0 1px rgba(203,213,225,.76);
+  --card-shadow-open:0 28px 60px rgba(31,41,55,.2),0 7px 18px rgba(71,85,105,.13),inset 0 1px rgba(255,255,255,.98),inset 0 0 0 1px rgba(203,213,225,.82);
+  --surface-tint:rgba(71,85,105,.045);
+  --surface-tint-strong:rgba(255,255,255,.54);
+  --viewport-gutter:clamp(12px,2.2vh,24px);
+  --viewport-gutter:clamp(12px,2.2dvh,24px);
+  /* sign-in redesign tokens */
+  --rd-accent:#3a3fc0;
+  --rd-underline:#8c91ff;
+  --rd-body:#3d4358;
+  --rd-kicker:#4a5168;
+  --rd-divider:#8f96ab;
+  --rd-tile:#e9ebff;
+  --rd-tile-ink:#3a3fc0;
+  --rd-feature-bg:rgba(255,255,255,.58);
+  --rd-feature-shadow:0 10px 26px rgba(40,48,80,.10);
+  --rd-card-bg:linear-gradient(160deg,#f7f8fb,#e6e9f0);
+  --rd-card-border:transparent;
+  --rd-btn-bg:linear-gradient(135deg,#101426,#262d5c);
+  --rd-btn-text:#FFFFFF;
+  --rd-btn-shadow:0 12px 26px rgba(16,20,38,.30),inset 0 1px 0 rgba(255,255,255,.14);
+  --rd-btn-shadow-hover:0 16px 32px rgba(16,20,38,.38),inset 0 1px 0 rgba(255,255,255,.16);
+  --rd-chip-bg:#FFFFFF;
+  --rd-chip-ink:#101426;
+  color:var(--text)!important;
+}
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+html { min-height:100%; font-family:'Outfit',sans-serif; background:#090D13; }
+html.lunar[data-theme="light"] { background:#D5DAE1; }
+html.lunar[data-theme] body.auth-page {
+  position:relative; isolation:isolate; min-height:100vh; min-height:100dvh; overflow-x:hidden; overflow-y:auto;
+  background:transparent!important; color:var(--text,#F8FAFC)!important;
+  --pointer-dark-light: rgba(226,232,240,.085);
+  --pointer-dark-tint: rgba(59,130,246,.024);
+  --pointer-lunar-light: rgba(255,255,255,.18);
+  --pointer-lunar-tint: rgba(167,139,250,.026);
+  transition:background-color .35s ease,color .35s ease;
+}
+/* Compact, softly layered reflection stays between page surfaces and content. */
+.pointer-glow { position:fixed; top:0; left:0; z-index:1; width:0; height:0; opacity:0; pointer-events:none; transition:opacity .35s ease; }
+.pointer-glow::before,.pointer-glow::after {
+  position:absolute; top:0; left:0; width:clamp(180px,34vw,400px); height:clamp(180px,34vw,400px);
+  border-radius:50%; content:''; filter:blur(8px); transform:translate(-50%,-50%); transition:opacity .32s ease;
+}
+.pointer-glow::before {
+  background:radial-gradient(ellipse 34% 27% at 38% 38%,var(--pointer-dark-tint),transparent 100%),radial-gradient(circle at 50% 50%,var(--pointer-dark-light),transparent 70%);
+}
+.pointer-glow::after {
+  background:radial-gradient(ellipse 34% 27% at 38% 38%,var(--pointer-lunar-tint),transparent 100%),radial-gradient(circle at 50% 50%,var(--pointer-lunar-light),transparent 70%);
+  opacity:0;
+}
+html.lunar[data-theme="light"] body.auth-page .pointer-glow::before { opacity:0; }
+html.lunar[data-theme="light"] body.auth-page .pointer-glow::after { opacity:1; }
+.pointer-glow.is-visible { opacity:1; }
+.page { position:relative; display:grid; grid-template-columns:minmax(0,1.06fr) minmax(420px,.94fr); min-height:100vh; min-height:100dvh; }
+html.lunar body.auth-page .page { background-color:transparent!important; color:var(--text)!important; }
+.left-panel { position:relative; display:flex; min-width:0; min-height:100vh; min-height:100dvh; flex-direction:column; justify-content:center; overflow:hidden; padding:clamp(24px,4dvh,54px) clamp(30px,5vw,78px); background:transparent; color:var(--text); }
+.left-panel > * { position:relative; z-index:2; }
+.brand-mark { display:flex; align-items:center; gap:14px; margin-bottom:clamp(20px,3.4dvh,30px); animation:fadeUp .6s ease both; }
+.brand-logo { display:flex; height:58px; min-width:44px; flex:0 0 auto; align-items:center; justify-content:center; overflow:visible; border-radius:12px; }
+.brand-logo img { display:block; width:auto; height:100%; object-fit:contain; }
+.brand-divider { width:1px; height:26px; flex:0 0 1px; background:var(--rd-divider); }
+.brand-name { color:var(--text); font-size:1.75rem; font-weight:600; letter-spacing:-.01em; line-height:1; }
+html.lunar[data-theme="light"] body.auth-page .brand-name { color:var(--text)!important; }
+.hero-headline { max-width:680px; margin-bottom:clamp(14px,2.2dvh,22px); color:var(--text); font-size:clamp(36px,4.3vw,58px); font-weight:600; letter-spacing:-.025em; line-height:1.04; animation:fadeUp .6s ease .1s both; }
+.hero-headline .accent { position:relative; display:inline-block; background-image:none; color:var(--rd-accent); -webkit-text-fill-color:var(--rd-accent); }
+.hero-headline .accent svg { position:absolute; left:0; bottom:-6px; width:100%; height:10px; overflow:visible; pointer-events:none; }
+.hero-headline .accent svg path { stroke:var(--rd-underline); }
+.hero-sub { max-width:480px; margin-bottom:clamp(20px,3.4dvh,30px); color:var(--rd-body); font-size:1rem; line-height:1.55; animation:fadeUp .6s ease .2s both; }
+.feature-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; max-width:580px; animation:fadeUp .6s ease .3s both; }
+.feature-item { display:flex; align-items:center; gap:14px; min-width:0; padding:16px; border-radius:18px; background:var(--rd-feature-bg); box-shadow:var(--rd-feature-shadow); }
+.feature-dot { display:grid; width:44px; height:44px; flex:0 0 auto; place-items:center; border-radius:13px; background:var(--rd-tile); color:var(--rd-tile-ink); }
+.feature-dot svg { display:block; width:22px; height:22px; }
+.feature-title { color:var(--text); font-size:.9375rem; font-weight:600; line-height:1.3; }
+.feature-desc { margin-top:2px; color:var(--rd-body); font-size:.8125rem; line-height:1.4; }
+@media (max-width:1100px) { .feature-list { grid-template-columns:minmax(0,1fr); max-width:420px; } }
+/* A single viewport-height region owns both collapsed and expanded alignment. */
+.right-panel {
+  display:flex; width:100%; height:100vh; height:100dvh; min-width:0; min-height:0;
+  align-items:center; align-items:safe center; justify-content:center; overflow-x:hidden; overflow-y:auto;
+  overscroll-behavior-y:contain; scrollbar-gutter:stable; scroll-padding-block:var(--viewport-gutter);
+  padding:var(--viewport-gutter) clamp(20px,3.2vw,48px);
+}
+.auth-hover-region {
+  position:relative; display:grid; width:100%; max-width:380px; place-items:center;
+  height:min(640px,calc(100dvh - var(--viewport-gutter) - var(--viewport-gutter)));
+  min-height:180px; flex:0 0 auto;
+}
+.auth-box {
+  position:relative; display:flex; flex-direction:column; width:100%; max-width:380px; min-height:0;
+  padding:26px; border:1px solid var(--rd-card-border); border-radius:26px;
+  background-color:var(--auth-card);
+  background-image:var(--rd-card-bg);
+  color:var(--text); box-shadow:var(--card-shadow); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+  transition:border-color .3s ease,box-shadow .3s ease,background .3s ease;
+  animation:authBoxFade .55s ease both;
+}
+.auth-box > * { position:relative; z-index:2; }
+.auth-box.is-expanded {
+  max-height:calc(100vh - var(--viewport-gutter) - var(--viewport-gutter));
+  max-height:calc(100dvh - var(--viewport-gutter) - var(--viewport-gutter));
+  border-color:var(--rd-card-border); box-shadow:var(--card-shadow-open);
+}
+.auth-intro { overflow:hidden; max-height:180px; opacity:1; transition:max-height .48s ease,opacity .28s ease,margin .48s ease; }
+.auth-box.is-expanded .auth-intro { max-height:0; margin:0; opacity:0; pointer-events:none; }
+.auth-kicker { display:block; margin-bottom:10px; color:var(--rd-kicker); font-size:.6875rem; font-weight:600; letter-spacing:.16em; }
+.auth-intro h2 { margin-bottom:10px; color:var(--text); font-size:1.75rem; font-weight:600; letter-spacing:-.01em; line-height:1.1; }
+.auth-intro p { margin-bottom:14px; color:var(--rd-body); font-size:.875rem; line-height:1.5; }
+.reveal-toggle {
+  display:flex; width:100%; height:60px; flex:0 0 auto; align-items:center; justify-content:space-between;
+  padding:0 10px 0 26px; border:0; border-radius:999px;
+  background:var(--rd-btn-bg); color:var(--rd-btn-text);
+  box-shadow:var(--rd-btn-shadow);
+  font:600 1rem 'Outfit',sans-serif; cursor:pointer;
+  transition:transform .24s ease,box-shadow .24s ease,height .3s ease;
+}
+.reveal-toggle:hover { transform:translateY(-1px); box-shadow:var(--rd-btn-shadow-hover); }
+.reveal-toggle:focus-visible,.auth-tab:focus-visible,.submit-btn:focus-visible,.text-action:focus-visible,.forgot-link:focus-visible,.back-link:focus-visible,.otp-resend button:focus-visible {
+  outline:2px solid var(--accent); outline-offset:3px;
+}
+.reveal-toggle-icon { display:grid; width:40px; height:40px; flex:0 0 auto; place-items:center; border-radius:50%; background:var(--rd-chip-bg); color:var(--rd-chip-ink); transition:transform .3s ease,width .3s ease,height .3s ease; }
+.reveal-toggle-icon svg { display:block; width:18px; height:18px; }
+.auth-box.is-expanded .reveal-toggle { height:52px; padding-left:22px; }
+.auth-box.is-expanded .reveal-toggle-icon { width:34px; height:34px; transform:rotate(90deg); }
+.auth-content {
+  display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:0fr; min-width:0; min-height:0; margin-top:0; overflow:hidden; opacity:0;
+  transition:grid-template-rows .58s cubic-bezier(.22,1,.36,1),margin-top .4s ease,opacity .25s ease;
+}
+.auth-box.is-expanded .auth-content {
+  flex:1 1 0%; grid-template-rows:1fr; min-height:0; margin-top:22px; opacity:1;
+}
+.auth-content-inner { width:100%; min-width:0; min-height:0; flex:1 1 auto; padding-top:clamp(14px,1.8dvh,22px); overflow-x:hidden; overflow-y:hidden; overscroll-behavior:contain; scrollbar-width:none; }
+.auth-content.is-scroll-ready .auth-content-inner { overflow-y:auto; }
+.auth-content-inner::-webkit-scrollbar { display:none; }
+.auth-tabs {
+  display:flex; gap:5px; margin-bottom:clamp(15px,2.2dvh,23px); padding:4px;
+  border:1px solid var(--border); border-radius:11px;
+  background-color:var(--surface-raised);
+  background-image:linear-gradient(135deg,var(--surface-tint),transparent 68%);
+  box-shadow:inset 0 1px var(--control-highlight),inset 0 -1px var(--control-recess),0 1px 2px rgba(0,0,0,.08);
+}
+.auth-tab { flex:1; min-height:40px; padding:9px; border:0; border-radius:10px; background:transparent; color:var(--muted); font:600 .83rem 'Outfit',sans-serif; cursor:pointer; transition:color .22s ease,background .22s ease,box-shadow .22s ease; }
+.auth-tab.active { background:var(--action-bg); color:var(--action-text); box-shadow:inset 0 1px rgba(255,255,255,.18),0 2px 6px rgba(0,0,0,.16); }
+.form-section { display:none; min-width:0; }
+.form-section.visible { display:block; }
+.form-heading { margin-bottom:5px; color:var(--text); font-size:1.35rem; font-weight:700; letter-spacing:-.04em; line-height:1.25; }
+.form-sub { margin-bottom:clamp(14px,2dvh,20px); color:var(--muted); font-size:.82rem; line-height:1.5; }
+.field { margin-bottom:13px; }
+.field label { display:block; margin-bottom:6px; color:var(--secondary); font-size:.69rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.field-wrap { position:relative; }
+.field-wrap .field-icon { display:none; }
+.field input {
+  display:block; width:100%; min-width:0; min-height:46px; padding:11px 14px;
+  border:1px solid var(--border); border-radius:10px; outline:none; background:var(--surface-input);
+  color:var(--text); caret-color:var(--accent); font:400 .9rem 'Outfit',sans-serif;
+  box-shadow:inset 0 1px var(--control-highlight),inset 0 -1px var(--control-recess);
+  transition:border-color .2s ease,background-color .2s ease,box-shadow .2s ease;
+}
+.field input:focus { border-color:var(--accent); background:var(--field-focus); box-shadow:inset 0 1px var(--control-highlight),inset 0 -1px var(--control-recess),0 0 0 3px var(--accent-wash); }
+html.lunar[data-theme="light"] body.auth-page .field input,
+html.lunar[data-theme="light"] body.auth-page .otp-box { background-color:var(--surface-input)!important; border-color:var(--border)!important; color:var(--text)!important; }
+html.lunar[data-theme="light"] body.auth-page .field input:focus,
+html.lunar[data-theme="light"] body.auth-page .otp-box:focus { background-color:var(--field-focus)!important; border-color:var(--accent)!important; }
+.field input::placeholder { color:var(--placeholder); opacity:1; }
+.field input.dob-display { padding-right:42px; cursor:pointer; }
+.field input.dob-display::placeholder { color:var(--muted); }
+#reg-dob[type="hidden"] { display:none; }
+.dob-field-icon {
+  position:absolute; top:50%; right:13px; display:grid; width:20px; height:20px; place-items:center;
+  color:var(--muted); pointer-events:none; transform:translateY(-50%);
+}
+.dob-calendar[hidden] { display:none!important; }
+.dob-calendar {
+  position:fixed; z-index:20000; width:min(320px,calc(100vw - 24px)); max-height:calc(100dvh - 24px);
+  overflow:auto; padding:14px; border:1px solid var(--border); border-radius:16px;
+  background:var(--surface-raised); color:var(--text); box-shadow:var(--card-shadow-open);
+  backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); overscroll-behavior:contain;
+  scrollbar-width:thin; scrollbar-color:var(--border-soft) transparent;
+}
+.dob-calendar.is-opening { animation:dobCalendarIn .18s cubic-bezier(.2,.8,.2,1) both; }
+.dob-calendar.is-closing { animation:dobCalendarOut .14s ease both; pointer-events:none; }
+.dob-calendar-header { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:13px; }
+.dob-calendar-month { margin:0; color:var(--text); font-size:.96rem; font-weight:700; letter-spacing:-.02em; }
+.dob-calendar-nav { display:flex; gap:6px; }
+.dob-calendar-nav button,.dob-calendar-clear {
+  display:grid; min-width:32px; min-height:32px; place-items:center; border:1px solid var(--border);
+  border-radius:9px; background:var(--surface-input); color:var(--secondary);
+  font:500 1.1rem 'Outfit',sans-serif; cursor:pointer; transition:background .16s ease,border-color .16s ease,color .16s ease,transform .16s ease;
+}
+.dob-calendar-nav button:hover,.dob-calendar-clear:not(:disabled):hover { border-color:var(--accent-soft); background:var(--accent-wash); color:var(--text); }
+.dob-calendar-nav button:active,.dob-calendar-clear:not(:disabled):active { transform:scale(.96); }
+.dob-calendar button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.dob-calendar-weekdays,.dob-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.dob-calendar-weekdays { margin-bottom:5px; }
+.dob-calendar-weekdays span { padding:5px 0; color:var(--muted); font-size:.66rem; font-weight:700; text-align:center; }
+.dob-calendar-grid { animation:dobMonthChange .16s ease both; }
+.dob-calendar-grid button {
+  display:grid; min-width:0; aspect-ratio:1; place-items:center; border:1px solid transparent;
+  border-radius:9px; background:transparent; color:var(--text); font:500 .78rem 'Outfit',sans-serif;
+  cursor:pointer; transition:background .15s ease,border-color .15s ease,color .15s ease,transform .15s ease;
+}
+.dob-calendar-grid button:hover { border-color:var(--border-soft); background:var(--surface-tint-strong); }
+.dob-calendar-grid button.is-outside-month { color:var(--muted); opacity:.58; }
+.dob-calendar-grid button.is-today:not(.is-selected) { border-color:var(--accent-soft); color:var(--accent); }
+.dob-calendar-grid button.is-selected { border-color:var(--accent); background:var(--accent); color:#fff; box-shadow:0 3px 10px var(--accent-glow); }
+.dob-calendar-grid button.is-selected:hover { background:var(--accent-strong); color:#fff; }
+.dob-calendar-footer {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:12px; padding-top:11px;
+  border-top:1px solid var(--border-soft);
+}
+.dob-calendar-clear { display:flex; min-width:0; min-height:30px; padding:0 10px; font-size:.72rem; }
+.dob-calendar-clear:disabled { opacity:.42; cursor:default; }
+.dob-calendar-status { display:flex; min-width:0; align-items:center; gap:6px; color:var(--muted); font-size:.7rem; text-align:right; }
+.dob-calendar-status-mark { color:var(--success); font-size:.8rem; }
+@keyframes dobCalendarIn { from { opacity:0; transform:translateY(6px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes dobCalendarOut { to { opacity:0; transform:translateY(4px) scale(.99); } }
+@keyframes dobMonthChange { from { opacity:.65; transform:translateY(3px); } to { opacity:1; transform:translateY(0); } }
+@media (prefers-reduced-motion:reduce) {
+  .dob-calendar.is-opening,.dob-calendar.is-closing,.dob-calendar-grid { animation:none!important; }
+  .dob-calendar button { transition:none!important; }
+}
+.field-hint { display:flex; justify-content:flex-end; margin-top:6px; }
+.forgot-link,.text-action,.back-link,.otp-resend button { border:0; background:transparent; color:var(--accent); font:inherit; cursor:pointer; transition:color .2s ease,opacity .2s ease; }
+.forgot-link,.create-account-link,.sign-in-link { color:var(--rd-accent); }
+.forgot-link { padding:0; font-size:.75rem; font-weight:600; }
+.text-action { padding:0; font-size:inherit; font-weight:700; }
+.back-link { display:inline-flex; align-items:center; gap:7px; margin-bottom:17px; font-size:.77rem; }
+.otp-resend button { padding:0; font-weight:700; }
+.forgot-link:hover,.text-action:hover,.back-link:hover,.otp-resend button:hover { color:var(--accent-soft); opacity:.86; }
+.forgot-link:hover,.create-account-link:hover,.sign-in-link:hover { color:var(--rd-underline); }
+.forgot-link:focus-visible,.create-account-link:focus-visible,.sign-in-link:focus-visible { outline-color:var(--rd-underline); }
+.submit-btn {
+  display:block; width:100%; min-height:46px; margin-top:5px; padding:11px 16px;
+  border:1px solid var(--action-border); border-radius:10px;
+  background:var(--action-bg); color:var(--action-text);
+  font:700 .9rem 'Outfit',sans-serif; letter-spacing:.01em; cursor:pointer;
+  box-shadow:inset 0 1px rgba(255,255,255,.18),0 2px 4px rgba(0,0,0,.16),0 5px 12px rgba(0,0,0,.10);
+  transition:transform .2s ease,box-shadow .2s ease,opacity .2s ease,filter .2s ease;
+}
+.submit-btn:hover:not(:disabled) { transform:translateY(-1px); filter:brightness(1.04); box-shadow:inset 0 1px rgba(255,255,255,.2),0 3px 5px rgba(0,0,0,.16),0 8px 18px rgba(0,0,0,.14); }
+.submit-btn:active:not(:disabled) { transform:translateY(0); }
+.submit-btn:disabled { opacity:.58; cursor:not-allowed; box-shadow:none; }
+.divider { display:flex; align-items:center; gap:12px; margin:16px 0; color:var(--muted); font-size:.73rem; }
+.divider::before,.divider::after { height:1px; flex:1; background:var(--border-soft); content:''; }
+.msg-box {
+  display:none; align-items:flex-start; gap:8px; margin-bottom:12px; padding:10px 12px;
+  border:1px solid transparent; border-radius:11px; font-size:.78rem; font-weight:500; line-height:1.45;
+}
+.msg-box.err { display:none; border-color:var(--danger-border); background:var(--danger-wash); color:var(--danger); }
+.msg-box.ok { display:none; border-color:var(--success-border); background:var(--success-wash); color:var(--success); }
+.msg-box.warn,.msg-box.warning { display:none; border-color:var(--warning-border); background:var(--warning-wash); color:var(--warning); }
+.otp-group { display:grid; width:100%; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; margin-bottom:16px; }
+.otp-box {
+  width:100%; min-width:0; height:50px; padding:0; border:1px solid var(--border); border-radius:12px;
+  outline:none; background:var(--surface-input); color:var(--text); caret-color:var(--accent);
+  box-shadow:inset 0 1px var(--control-highlight),inset 0 -1px var(--control-recess);
+  text-align:center; font:700 1.2rem 'DM Mono',monospace;
+  transition:border-color .2s ease,background-color .2s ease,box-shadow .2s ease,transform .2s ease;
+}
+.otp-box:focus { transform:translateY(-1px); border-color:var(--accent); background:var(--field-focus); box-shadow:inset 0 1px var(--control-highlight),inset 0 -1px var(--control-recess),0 0 0 3px var(--accent-wash); }
+.otp-box.filled { border-color:var(--accent-soft); color:var(--accent-soft); }
+html.lunar[data-theme="light"] .otp-box.filled { color:var(--accent-strong); }
+.otp-resend { margin-top:13px; color:var(--muted); text-align:center; font-size:.76rem; }
+.step-dots { display:flex; justify-content:center; gap:8px; margin-bottom:19px; }
+.step-dot { width:7px; height:7px; border-radius:50%; background:var(--border); transition:transform .25s ease,background-color .25s ease; }
+.step-dot.active { transform:scale(1.35); background:var(--accent); }
+.step-dot.done { background:var(--steel); }
+.success-state { padding:16px 0; text-align:center; }
+.success-icon { display:grid; width:68px; height:68px; margin:0 auto 16px; place-items:center; border:1px solid var(--success-border); border-radius:50%; background:var(--success-wash); color:var(--success); font-size:2rem; animation:popIn .4s cubic-bezier(.34,1.56,.64,1) both; }
+.success-title { margin-bottom:8px; color:var(--text); font-size:1.2rem; font-weight:800; }
+.success-sub { margin-bottom:18px; color:var(--muted); font-size:.83rem; line-height:1.6; }
+.spinner { display:inline-block; width:14px; height:14px; margin-right:6px; border:2px solid color-mix(in srgb,var(--action-text) 32%,transparent); border-top-color:var(--action-text); border-radius:50%; vertical-align:middle; animation:spin .7s linear infinite; }
+@keyframes spin { to{transform:rotate(360deg)} }
+.toast {
+  position:fixed; left:50%; bottom:max(18px,env(safe-area-inset-bottom)); z-index:10; display:flex; align-items:center; gap:8px;
+  max-width:min(90vw,520px); padding:11px 18px; transform:translate(-50%,80px);
+  border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text);
+  box-shadow:var(--card-shadow); opacity:0; pointer-events:none; white-space:normal;
+  transition:transform .3s ease,opacity .3s ease;
+}
+html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--surface)!important; border-color:var(--border)!important; color:var(--text)!important; }
+.toast.show { transform:translate(-50%,0); opacity:1; }
+@keyframes popIn { from{transform:scale(.75);opacity:0} to{transform:scale(1);opacity:1} }
+@keyframes authBoxFade { from{opacity:0} to{opacity:1} }
+@keyframes fadeUp { from{transform:translateY(14px);opacity:0} to{transform:translateY(0);opacity:1} }
+.slide-in { animation:fadeUp .35s ease both; }
+/* Chromium/WebKit autofill is repainted using the active theme surface. */
+.auth-page .field input:-webkit-autofill,.auth-page .otp-box:-webkit-autofill {
+  -webkit-box-shadow:0 0 0 1000px var(--surface-input) inset; box-shadow:0 0 0 1000px var(--surface-input) inset;
+  -webkit-text-fill-color:var(--text); caret-color:var(--accent);
+}
+.auth-page .field input:-webkit-autofill:focus,.auth-page .otp-box:-webkit-autofill:focus {
+  -webkit-box-shadow:0 0 0 1000px var(--field-focus) inset,0 0 0 3px var(--accent-wash);
+  box-shadow:0 0 0 1000px var(--field-focus) inset,0 0 0 3px var(--accent-wash);
+  border-color:var(--accent); -webkit-text-fill-color:var(--text);
+}
+/* Compact vertical rhythm before content reaches the viewport cap. */
+@media (max-height:760px) {
+  .left-panel { padding-block:20px; }
+  .brand-mark { margin-bottom:18px; }
+  .hero-headline { margin-bottom:14px; font-size:clamp(34px,4vw,48px); line-height:1.08; }
+  .hero-sub { margin-bottom:18px; line-height:1.48; }
+  .feature-list { gap:10px; }
+  .feature-item { padding:12px 14px; }
+  .right-panel { --viewport-gutter:12px; }
+  .auth-box { padding:20px 23px; }
+  .auth-content-inner { padding-top:12px; }
+  .auth-tabs { margin-bottom:14px; }
+  .form-sub { margin-bottom:13px; }
+  .field { margin-bottom:10px; }
+  .divider { margin:12px 0; }
+}
+@media (max-height:620px) {
+  .left-panel { padding-block:14px; }
+  .brand-mark { margin-bottom:12px; }
+  .brand-logo { height:44px; min-width:34px; }
+  .hero-headline { font-size:clamp(1.85rem,3.4vw,2.4rem); margin-bottom:9px; }
+  .hero-sub { margin-bottom:12px; font-size:.88rem; line-height:1.42; }
+  .feature-list { gap:8px; }
+  .feature-item { padding:9px 12px; }
+  .feature-dot { width:34px; height:34px; border-radius:10px; }
+  .feature-dot svg { width:18px; height:18px; }
+  .feature-desc { display:none; }
+  .reveal-toggle { height:52px; }
+  .reveal-toggle-icon { width:36px; height:36px; }
+  .auth-box { padding:16px 20px; }
+  .auth-content-inner { padding-top:10px; }
+  .auth-tabs { margin-bottom:11px; }
+  .form-sub { margin-bottom:10px; }
+  .field { margin-bottom:8px; }
+  .field input { min-height:42px; padding-block:9px; }
+  .submit-btn { min-height:42px; padding-block:9px; }
+  .divider { margin:9px 0; }
+  .back-link { margin-bottom:12px; }
+  .otp-box { height:44px; }
+}
+@media (min-width:721px) and (max-width:920px) {
+  .page { grid-template-columns:minmax(250px,.78fr) minmax(410px,1.22fr); }
+  .left-panel { padding-inline:clamp(22px,3.4vw,32px); }
+  .brand-mark { margin-bottom:clamp(16px,2.8dvh,27px); }
+  .hero-headline { font-size:clamp(1.95rem,4vw,2.5rem); }
+  .hero-sub { max-width:360px; font-size:.88rem; margin-bottom:clamp(14px,2.5dvh,23px); }
+  .feature-list { gap:8px; }
+  .feature-title { font-size:.84rem; }
+  .feature-desc { font-size:.75rem; }
+  .right-panel { padding-inline:18px; }
+}
+@media (max-width:720px) {
+  .page { grid-template-columns:minmax(0,1fr); min-height:100vh; min-height:100dvh; }
+  .left-panel { display:none; }
+  .right-panel { width:100%; min-width:0; padding-inline:clamp(16px,5vw,28px); }
+  .auth-box { max-width:380px; }
+}
+@media (max-width:520px) {
+  .auth-box { padding:20px; border-radius:23px; }
+  .otp-group { gap:6px; }
+}
+@media (max-height:500px) {
+  .dob-calendar { padding:10px; }
+  .dob-calendar-header { margin-bottom:8px; }
+  .dob-calendar-nav button { min-width:28px; min-height:28px; }
+  .dob-calendar-weekdays { margin-bottom:2px; }
+  .dob-calendar-weekdays span { padding:2px 0; }
+  .dob-calendar-grid { gap:2px; }
+  .dob-calendar-grid button { height:27px; aspect-ratio:auto; border-radius:7px; }
+  .dob-calendar-footer { margin-top:8px; padding-top:7px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .auth-page *, .auth-page *::before, .auth-page *::after {
+    animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; transition-duration:.01ms!important;
+  }
+}
+
+</style>
+    <link rel="stylesheet" href="cookie-consent.css">
+    <script src="cookie-consent.js" defer></script>
 </head>
 
-<body>
+<body class="auth-page">
 
-    <div class="aurora">
-        <div class="aurora-1"></div>
-        <div class="aurora-2"></div>
-        <div class="aurora-3"></div>
-    </div>
-    <div class="grid-overlay"></div>
-
+    <div class="pointer-glow" id="pointer-glow" aria-hidden="true"></div>
     <div class="page">
 
         <!-- ── LEFT PANEL ── -->
         <div class="left-panel">
             <div class="brand-mark">
                 <div class="brand-logo">
-                    <img src="FinaceLogo.jpeg" alt="Finace"
-                        onerror="this.parentElement.style.background='linear-gradient(135deg,#00D4C8,#006B66)';this.style.display='none'" />
+                    <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
+                        onerror="this.parentElement.style.background='linear-gradient(135deg,var(--accent),var(--accent-strong))';this.style.display='none'" />
                 </div>
-                <div class="brand-text-wrap">
-                    <div class="brand-name">Finace</div>
-                    <div class="brand-sub">Smart Finance</div>
-                </div>
+                <span class="brand-divider" aria-hidden="true"></span>
+                <div class="brand-name">Finace</div>
             </div>
 
-            <div class="hero-headline">
+            <h1 class="hero-headline">
                 Your money,<br>
-                <span class="accent">working smarter.</span>
-            </div>
+                working <span class="accent">smarter.<svg aria-hidden="true" viewBox="0 0 200 10" preserveAspectRatio="none" fill="none"><path d="M2 7Q50 1 100 5T198 4" stroke-width="3" stroke-linecap="round"></path></svg></span>
+            </h1>
             <p class="hero-sub">
-                Get AI-powered financial advice, track investments, monitor net worth, and make informed decisions — all
+                Get AI-powered financial advice, track investments, monitor net worth, and make informed decisions, all
                 in one place.
             </p>
 
             <div class="feature-list">
                 <div class="feature-item">
-                    <div class="feature-dot">📊</div>
-                    <span>Instant dashboard from your bank statement</span>
+                    <div class="feature-dot"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"></rect><rect x="14" y="3" width="7" height="5" rx="1.5"></rect><rect x="14" y="12" width="7" height="9" rx="1.5"></rect><rect x="3" y="16" width="7" height="5" rx="1.5"></rect></svg></div>
+                    <div class="feature-copy">
+                        <div class="feature-title">Instant dashboard</div>
+                        <div class="feature-desc">From your bank statement</div>
+                    </div>
                 </div>
                 <div class="feature-item">
-                    <div class="feature-dot">🤖</div>
-                    <span>AI financial advisor, available 24/7</span>
+                    <div class="feature-dot"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path><path d="M9 12h.01M12 12h.01M15 12h.01"></path></svg></div>
+                    <div class="feature-copy">
+                        <div class="feature-title">AI financial advisor</div>
+                        <div class="feature-desc">Available 24/7</div>
+                    </div>
                 </div>
                 <div class="feature-item">
-                    <div class="feature-dot">🪙</div>
-                    <span>Live gold & silver rates, investment tracking</span>
+                    <div class="feature-dot"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"></ellipse><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"></path></svg></div>
+                    <div class="feature-copy">
+                        <div class="feature-title">Live gold &amp; silver rates</div>
+                        <div class="feature-desc">Plus investment tracking</div>
+                    </div>
                 </div>
                 <div class="feature-item">
-                    <div class="feature-dot">⚖️</div>
-                    <span>Complete net worth breakdown in real time</span>
+                    <div class="feature-dot"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"></path><path d="M15 7h6v6"></path></svg></div>
+                    <div class="feature-copy">
+                        <div class="feature-title">Net worth breakdown</div>
+                        <div class="feature-desc">Complete, in real time</div>
+                    </div>
                 </div>
             </div>
         </div>
 
         <!-- ── RIGHT PANEL ── -->
         <div class="right-panel">
+            <div class="auth-hover-region" id="auth-hover-region">
             <div class="auth-box" id="auth-box">
-
-                <!-- TABS -->
-                <div class="auth-tabs" id="tabs">
-                    <button class="auth-tab active" id="tab-login" onclick="switchTab('login')">Sign In</button>
-                    <button class="auth-tab" id="tab-register" onclick="switchTab('register')">Create Account</button>
+                <div class="auth-intro" id="auth-intro">
+                    <span class="auth-kicker">FINACE ACCOUNT</span>
+                    <h2>Your financial life, in focus.</h2>
+                    <p>Sign in or create an account to continue.</p>
                 </div>
+                <button class="reveal-toggle" id="reveal-toggle" type="button" aria-controls="auth-content"
+                    aria-expanded="false">
+                    <span class="reveal-toggle-label">Open sign in</span>
+                    <span class="reveal-toggle-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></span>
+                </button>
 
-                <!-- ── LOGIN FORM ── -->
-                <div class="form-section visible" id="section-login">
+                <div class="auth-content" id="auth-content" aria-hidden="true" inert>
+                    <div class="auth-content-inner">
+                        <!-- TABS -->
+                        <div class="auth-tabs" id="tabs">
+                            <button class="auth-tab active" id="tab-login" onclick="switchTab('login')">Sign In</button>
+                            <button class="auth-tab" id="tab-register" onclick="switchTab('register')">Create Account</button>
+                        </div>
+
+                        <!-- ── LOGIN FORM ── -->
+                        <div class="form-section visible" id="section-login">
                     <div class="form-heading">Welcome back 👋</div>
                     <p class="form-sub">Sign in to your Finace account</p>
 
@@ -759,21 +581,21 @@
                     <div class="msg-box ok" id="login-ok"></div>
 
                     <div class="field">
-                        <label>Email Address</label>
+                        <label for="li-email">Email Address</label>
                         <div class="field-wrap">
                             <span class="field-icon">📧</span>
                             <input type="email" id="li-email" placeholder="you@example.com" autocomplete="email" />
                         </div>
                     </div>
                     <div class="field">
-                        <label>Password</label>
+                        <label for="li-pass">Password</label>
                         <div class="field-wrap">
                             <span class="field-icon">🔒</span>
                             <input type="password" id="li-pass" placeholder="••••••••"
                                 autocomplete="current-password" />
                         </div>
                         <div class="field-hint">
-                            <span class="forgot-link" onclick="showForgot()">Forgot password?</span>
+                            <button class="forgot-link" type="button" onclick="showForgot()">Forgot password?</button>
                         </div>
                     </div>
 
@@ -781,8 +603,8 @@
 
                     <div class="divider">or</div>
                     <p style="text-align:center;font-size:0.78rem;color:var(--mu)">
-                        Don't have an account?&nbsp;<span style="color:var(--teal);cursor:pointer;font-weight:600"
-                            onclick="switchTab('register')">Create one →</span>
+                        Don't have an account?&nbsp;<button class="text-action create-account-link" type="button"
+                            onclick="switchTab('register')">Create one →</button>
                     </p>
                 </div>
 
@@ -794,28 +616,31 @@
                     <div class="msg-box err" id="reg-err"></div>
 
                     <div class="field">
-                        <label>Full Name</label>
+                        <label for="reg-name">Full Name</label>
                         <div class="field-wrap">
                             <span class="field-icon">👤</span>
                             <input type="text" id="reg-name" placeholder="Your full name" autocomplete="name" />
                         </div>
                     </div>
                     <div class="field">
-                        <label>Email Address</label>
+                        <label for="reg-email">Email Address</label>
                         <div class="field-wrap">
                             <span class="field-icon">📧</span>
                             <input type="email" id="reg-email" placeholder="you@example.com" autocomplete="email" />
                         </div>
                     </div>
                     <div class="field">
-                        <label>Date of Birth</label>
+                        <label for="reg-dob-display">Date of Birth</label>
                         <div class="field-wrap">
-                            <span class="field-icon">🎂</span>
-                            <input type="date" id="reg-dob" />
+                            <input type="text" id="reg-dob-display" class="dob-display"
+                                placeholder="Select your date of birth" readonly autocomplete="off"
+                                aria-haspopup="dialog" aria-expanded="false" aria-controls="reg-dob-calendar" />
+                            <input type="hidden" id="reg-dob" value="" />
+                            <span class="dob-field-icon" aria-hidden="true">▦</span>
                         </div>
                     </div>
                     <div class="field">
-                        <label>Password</label>
+                        <label for="reg-pass">Password</label>
                         <div class="field-wrap">
                             <span class="field-icon">🔒</span>
                             <input type="password" id="reg-pass" placeholder="At least 8 characters"
@@ -828,14 +653,14 @@
 
                     <div class="divider">or</div>
                     <p style="text-align:center;font-size:0.78rem;color:var(--mu)">
-                        Already have an account?&nbsp;<span style="color:var(--teal);cursor:pointer;font-weight:600"
-                            onclick="switchTab('login')">Sign in →</span>
+                        Already have an account?&nbsp;<button class="text-action sign-in-link" type="button"
+                            onclick="switchTab('login')">Sign in →</button>
                     </p>
                 </div>
 
                 <!-- ── OTP VERIFY (Registration) ── -->
                 <div class="form-section" id="section-otp-reg">
-                    <span class="back-link" onclick="switchTab('register')">← Back to register</span>
+                    <button class="back-link" type="button" onclick="switchTab('register')">← Back to register</button>
                     <div class="step-dots">
                         <div class="step-dot done"></div>
                         <div class="step-dot active"></div>
@@ -847,25 +672,31 @@
                     <div class="msg-box ok" id="otp-reg-ok"></div>
 
                     <div class="otp-group" id="otp-reg-boxes">
-                        <input class="otp-box" id="rotp0" maxlength="1" type="text" inputmode="numeric" />
-                        <input class="otp-box" id="rotp1" maxlength="1" type="text" inputmode="numeric" />
-                        <input class="otp-box" id="rotp2" maxlength="1" type="text" inputmode="numeric" />
-                        <input class="otp-box" id="rotp3" maxlength="1" type="text" inputmode="numeric" />
-                        <input class="otp-box" id="rotp4" maxlength="1" type="text" inputmode="numeric" />
-                        <input class="otp-box" id="rotp5" maxlength="1" type="text" inputmode="numeric" />
+                        <input class="otp-box" id="rotp0" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Registration code digit 1" />
+                        <input class="otp-box" id="rotp1" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Registration code digit 2" />
+                        <input class="otp-box" id="rotp2" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Registration code digit 3" />
+                        <input class="otp-box" id="rotp3" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Registration code digit 4" />
+                        <input class="otp-box" id="rotp4" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Registration code digit 5" />
+                        <input class="otp-box" id="rotp5" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Registration code digit 6" />
                     </div>
 
                     <button class="submit-btn" id="otp-reg-btn" onclick="doVerifyRegOTP()">Verify &amp; Continue
                         →</button>
 
                     <div class="otp-resend">
-                        Didn't get it?&nbsp;<span onclick="resendRegOTP()">Resend OTP</span>
+                        Didn't get it?&nbsp;                        <button type="button" onclick="resendRegOTP()">Resend OTP</button>
                     </div>
                 </div>
 
                 <!-- ── FORGOT PASSWORD: Email Step ── -->
                 <div class="form-section" id="section-forgot-email">
-                    <span class="back-link" onclick="showLogin()">← Back to sign in</span>
+                    <button class="back-link" type="button" onclick="showLogin()">← Back to sign in</button>
                     <div class="form-heading">Reset password 🔑</div>
                     <p class="form-sub">Enter your registered email and we'll send you an OTP to verify your identity.
                     </p>
@@ -874,7 +705,7 @@
                     <div class="msg-box ok" id="fp-email-ok"></div>
 
                     <div class="field">
-                        <label>Registered Email</label>
+                        <label for="fp-email">Registered Email</label>
                         <div class="field-wrap">
                             <span class="field-icon">📧</span>
                             <input type="email" id="fp-email" placeholder="you@example.com" />
@@ -886,7 +717,7 @@
 
                 <!-- ── FORGOT PASSWORD: OTP Step ── -->
                 <div class="form-section" id="section-forgot-otp">
-                    <span class="back-link" onclick="showForgot()">← Change email</span>
+                    <button class="back-link" type="button" onclick="showForgot()">← Change email</button>
                     <div class="step-dots">
                         <div class="step-dot done"></div>
                         <div class="step-dot active"></div>
@@ -899,18 +730,24 @@
                     <div class="msg-box ok" id="fp-otp-ok"></div>
 
                     <div class="otp-group" id="fp-otp-boxes">
-                        <input class="otp-box" id="fotp0" maxlength="1" type="text" inputmode="numeric" />
-                        <input class="otp-box" id="fotp1" maxlength="1" type="text" inputmode="numeric" />
-                        <input class="otp-box" id="fotp2" maxlength="1" type="text" inputmode="numeric" />
-                        <input class="otp-box" id="fotp3" maxlength="1" type="text" inputmode="numeric" />
-                        <input class="otp-box" id="fotp4" maxlength="1" type="text" inputmode="numeric" />
-                        <input class="otp-box" id="fotp5" maxlength="1" type="text" inputmode="numeric" />
+                        <input class="otp-box" id="fotp0" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Password reset code digit 1" />
+                        <input class="otp-box" id="fotp1" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Password reset code digit 2" />
+                        <input class="otp-box" id="fotp2" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Password reset code digit 3" />
+                        <input class="otp-box" id="fotp3" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Password reset code digit 4" />
+                        <input class="otp-box" id="fotp4" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Password reset code digit 5" />
+                        <input class="otp-box" id="fotp5" maxlength="1" type="text" inputmode="numeric"
+                            aria-label="Password reset code digit 6" />
                     </div>
 
                     <button class="submit-btn" id="fp-otp-btn" onclick="verifyForgotOTP()">Verify OTP →</button>
 
                     <div class="otp-resend">
-                        Didn't get it?&nbsp;<span onclick="sendForgotOTP(true)">Resend OTP</span>
+                        Didn't get it?&nbsp;<button type="button" onclick="sendForgotOTP(true)">Resend OTP</button>
                     </div>
                 </div>
 
@@ -927,14 +764,14 @@
                     <div class="msg-box err" id="fp-pass-err"></div>
 
                     <div class="field">
-                        <label>New Password</label>
+                        <label for="fp-new-pass">New Password</label>
                         <div class="field-wrap">
                             <span class="field-icon">🔒</span>
                             <input type="password" id="fp-new-pass" placeholder="At least 8 characters" />
                         </div>
                     </div>
                     <div class="field">
-                        <label>Confirm Password</label>
+                        <label for="fp-confirm-pass">Confirm Password</label>
                         <div class="field-wrap">
                             <span class="field-icon">🔒</span>
                             <input type="password" id="fp-confirm-pass" placeholder="Repeat new password" />
@@ -956,11 +793,33 @@
                     </div>
                 </div>
 
+                    </div>
+                </div>
+            </div>
             </div>
         </div>
     </div>
 
     <div class="toast" id="toast"><span id="toast-icon">✅</span>&nbsp;<span id="toast-text">Done!</span></div>
+
+    <div class="dob-calendar" id="reg-dob-calendar" role="dialog" aria-modal="false"
+        aria-label="Choose date of birth" hidden>
+        <div class="dob-calendar-header">
+            <h2 class="dob-calendar-month" id="reg-dob-month" aria-live="polite"></h2>
+            <div class="dob-calendar-nav">
+                <button type="button" data-calendar-action="previous" aria-label="Previous month">‹</button>
+                <button type="button" data-calendar-action="next" aria-label="Next month">›</button>
+            </div>
+        </div>
+        <div class="dob-calendar-weekdays" aria-hidden="true">
+            <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+        </div>
+        <div class="dob-calendar-grid" id="reg-dob-grid" role="grid" aria-labelledby="reg-dob-month"></div>
+        <div class="dob-calendar-footer">
+            <button class="dob-calendar-clear" type="button" data-calendar-action="clear">Clear</button>
+            <span class="dob-calendar-status" id="reg-dob-status" aria-live="polite"></span>
+        </div>
+    </div>
 
     <script>
         const API = 'http://127.0.0.1:8000';
@@ -968,6 +827,7 @@
         let fpToken = '';
         let regPendingEmail = '';
         let regPendingName = '';
+        let closeDOBPicker = null;
 
         /* ── UTILS ── */
         function showToast(icon, msg) {
@@ -990,6 +850,264 @@
             if (el) el.style.display = 'none';
         }
 
+        function parseISODateValue(value) {
+            const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+            if (!match) return null;
+            const date = new Date(0);
+            date.setHours(0, 0, 0, 0);
+            date.setFullYear(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+            return date.getFullYear() === Number(match[1])
+                && date.getMonth() === Number(match[2]) - 1
+                && date.getDate() === Number(match[3]) ? date : null;
+        }
+
+        function initDateOfBirthPicker() {
+            const valueInput = document.getElementById('reg-dob');
+            const displayInput = document.getElementById('reg-dob-display');
+            const calendar = document.getElementById('reg-dob-calendar');
+            const monthLabel = document.getElementById('reg-dob-month');
+            const grid = document.getElementById('reg-dob-grid');
+            const status = document.getElementById('reg-dob-status');
+            const clearButton = calendar?.querySelector('[data-calendar-action="clear"]');
+            if (!valueInput || !displayInput || !calendar || !monthLabel || !grid || !status || !clearButton) return;
+
+            const displayFormatter = new Intl.DateTimeFormat('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+            });
+            const dateLabelFormatter = new Intl.DateTimeFormat('en-US', {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric'
+            });
+            const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
+            const today = new Date();
+            let selectedDate = parseISODateValue(valueInput.value);
+            let activeDate = selectedDate || today;
+            let viewYear = activeDate.getFullYear();
+            let viewMonth = activeDate.getMonth();
+            let closeTimer = null;
+
+            if (selectedDate) displayInput.value = displayFormatter.format(selectedDate);
+            else valueInput.value = '';
+
+            function toISODate(date) {
+                return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+            }
+
+            function createDate(year, month, day) {
+                const date = new Date(0);
+                date.setHours(0, 0, 0, 0);
+                date.setFullYear(year, month, day);
+                return date;
+            }
+
+            function daysInMonth(year, month) {
+                return createDate(year, month + 1, 0).getDate();
+            }
+
+            function renderCalendar() {
+                const firstDay = createDate(viewYear, viewMonth, 1).getDay();
+                const selectedISO = selectedDate ? toISODate(selectedDate) : '';
+                const todayISO = toISODate(today);
+                monthLabel.textContent = monthFormatter.format(createDate(viewYear, viewMonth, 1));
+                grid.replaceChildren();
+
+                for (let index = 0; index < 42; index++) {
+                    const date = createDate(viewYear, viewMonth, index - firstDay + 1);
+                    const iso = toISODate(date);
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.dataset.date = iso;
+                    button.setAttribute('role', 'gridcell');
+                    button.setAttribute('aria-label', dateLabelFormatter.format(date));
+                    button.setAttribute('aria-selected', String(iso === selectedISO));
+                    button.tabIndex = iso === toISODate(activeDate) ? 0 : -1;
+                    button.textContent = String(date.getDate());
+                    if (date.getMonth() !== viewMonth) button.classList.add('is-outside-month');
+                    if (iso === todayISO) {
+                        button.classList.add('is-today');
+                        button.setAttribute('aria-current', 'date');
+                    }
+                    if (iso === selectedISO) button.classList.add('is-selected');
+                    grid.appendChild(button);
+                }
+
+                clearButton.disabled = !selectedDate;
+                status.replaceChildren();
+                if (selectedDate) {
+                    const mark = document.createElement('span');
+                    mark.className = 'dob-calendar-status-mark';
+                    mark.setAttribute('aria-hidden', 'true');
+                    mark.textContent = '✓';
+                    status.append(mark, document.createTextNode(`Selected ${displayFormatter.format(selectedDate)}`));
+                } else {
+                    status.textContent = 'Choose a date';
+                }
+            }
+
+            function focusActiveDate() {
+                grid.querySelector(`[data-date="${toISODate(activeDate)}"]`)?.focus({ preventScroll: true });
+            }
+
+            function positionCalendar() {
+                if (calendar.hidden) return;
+                const anchor = displayInput.getBoundingClientRect();
+                const viewportHeight = document.documentElement.clientHeight;
+                const viewportWidth = document.documentElement.clientWidth;
+                const gap = 8;
+                const gutter = 12;
+                calendar.style.maxHeight = `${Math.max(180, viewportHeight - gutter * 2)}px`;
+                calendar.style.left = `${Math.max(gutter, Math.min(anchor.left, viewportWidth - calendar.offsetWidth - gutter))}px`;
+
+                const expectedHeight = Math.min(calendar.scrollHeight, viewportHeight - gutter * 2);
+                const below = viewportHeight - anchor.bottom - gap - gutter;
+                const above = anchor.top - gap - gutter;
+                let top;
+                if (below >= Math.min(expectedHeight, 300) || below >= above) {
+                    top = anchor.bottom + gap;
+                } else {
+                    top = anchor.top - gap - expectedHeight;
+                }
+                top = Math.max(gutter, Math.min(top, viewportHeight - expectedHeight - gutter));
+                calendar.style.top = `${top}px`;
+            }
+
+            function closeCalendar(returnFocus) {
+                if (calendar.hidden || calendar.classList.contains('is-closing')) return;
+                window.clearTimeout(closeTimer);
+                displayInput.setAttribute('aria-expanded', 'false');
+                calendar.classList.remove('is-opening');
+                calendar.classList.add('is-closing');
+                if (returnFocus) displayInput.focus({ preventScroll: true });
+                closeTimer = window.setTimeout(() => {
+                    calendar.hidden = true;
+                    calendar.classList.remove('is-closing');
+                }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 140);
+            }
+
+            function openCalendar() {
+                window.clearTimeout(closeTimer);
+                calendar.classList.remove('is-closing');
+                if (calendar.hidden) {
+                    const current = parseISODateValue(valueInput.value);
+                    activeDate = current || new Date();
+                    viewYear = activeDate.getFullYear();
+                    viewMonth = activeDate.getMonth();
+                }
+                renderCalendar();
+                calendar.hidden = false;
+                displayInput.setAttribute('aria-expanded', 'true');
+                calendar.classList.remove('is-opening');
+                void calendar.offsetWidth;
+                calendar.classList.add('is-opening');
+                positionCalendar();
+                focusActiveDate();
+            }
+
+            function moveToDate(date) {
+                activeDate = date;
+                viewYear = date.getFullYear();
+                viewMonth = date.getMonth();
+                renderCalendar();
+                positionCalendar();
+                focusActiveDate();
+            }
+
+            function shiftMonth(amount) {
+                const nextMonth = createDate(viewYear, viewMonth + amount, 1);
+                viewYear = nextMonth.getFullYear();
+                viewMonth = nextMonth.getMonth();
+                activeDate = createDate(viewYear, viewMonth, Math.min(activeDate.getDate(), daysInMonth(viewYear, viewMonth)));
+                renderCalendar();
+                positionCalendar();
+                focusActiveDate();
+            }
+
+            function updateSelectedDate(date) {
+                selectedDate = date;
+                valueInput.value = date ? toISODate(date) : '';
+                displayInput.value = date ? displayFormatter.format(date) : '';
+                valueInput.dispatchEvent(new Event('input', { bubbles: true }));
+                valueInput.dispatchEvent(new Event('change', { bubbles: true }));
+                displayInput.dispatchEvent(new Event('change', { bubbles: true }));
+                renderCalendar();
+            }
+
+            displayInput.addEventListener('click', () => {
+                if (calendar.hidden || calendar.classList.contains('is-closing')) openCalendar();
+                else closeCalendar(false);
+            });
+            displayInput.addEventListener('keydown', event => {
+                if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    openCalendar();
+                } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    closeCalendar(true);
+                }
+            });
+            calendar.addEventListener('click', event => {
+                const button = event.target.closest('button');
+                if (!button || !calendar.contains(button)) return;
+                if (button.dataset.calendarAction === 'previous') shiftMonth(-1);
+                else if (button.dataset.calendarAction === 'next') shiftMonth(1);
+                else if (button.dataset.calendarAction === 'clear') {
+                    updateSelectedDate(null);
+                    focusActiveDate();
+                } else if (button.dataset.date) {
+                    const date = parseISODateValue(button.dataset.date);
+                    if (date) {
+                        activeDate = date;
+                        updateSelectedDate(date);
+                        closeCalendar(true);
+                    }
+                }
+            });
+            calendar.addEventListener('keydown', event => {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeCalendar(true);
+                    return;
+                }
+                const dayButton = event.target.closest('[data-date]');
+                if (!dayButton) return;
+                const current = parseISODateValue(dayButton.dataset.date);
+                if (!current) return;
+                let nextDate = null;
+                if (event.key === 'ArrowLeft') nextDate = createDate(current.getFullYear(), current.getMonth(), current.getDate() - 1);
+                else if (event.key === 'ArrowRight') nextDate = createDate(current.getFullYear(), current.getMonth(), current.getDate() + 1);
+                else if (event.key === 'ArrowUp') nextDate = createDate(current.getFullYear(), current.getMonth(), current.getDate() - 7);
+                else if (event.key === 'ArrowDown') nextDate = createDate(current.getFullYear(), current.getMonth(), current.getDate() + 7);
+                else if (event.key === 'Home') nextDate = createDate(current.getFullYear(), current.getMonth(), current.getDate() - current.getDay());
+                else if (event.key === 'End') nextDate = createDate(current.getFullYear(), current.getMonth(), current.getDate() + 6 - current.getDay());
+                else if (event.key === 'PageUp') {
+                    event.preventDefault();
+                    shiftMonth(event.shiftKey ? -12 : -1);
+                } else if (event.key === 'PageDown') {
+                    event.preventDefault();
+                    shiftMonth(event.shiftKey ? 12 : 1);
+                }
+                if (nextDate) {
+                    event.preventDefault();
+                    moveToDate(nextDate);
+                }
+            });
+            document.addEventListener('pointerdown', event => {
+                if (!calendar.hidden && !calendar.contains(event.target) && event.target !== displayInput) closeCalendar(false);
+            });
+            document.addEventListener('focusin', event => {
+                if (!calendar.hidden && !calendar.classList.contains('is-closing')
+                    && !calendar.contains(event.target) && event.target !== displayInput) closeCalendar(false);
+            });
+            window.addEventListener('resize', positionCalendar);
+            window.addEventListener('scroll', positionCalendar, true);
+            closeDOBPicker = closeCalendar;
+        }
+
         function setBtnLoading(id, loading, label) {
             const b = document.getElementById(id);
             if (!b) return;
@@ -1008,6 +1126,7 @@
 
         /* ── SECTION SWITCHING ── */
         function showSection(id) {
+            if (id !== 'section-register' && closeDOBPicker) closeDOBPicker(false);
             document.querySelectorAll('.form-section').forEach(s => s.classList.remove('visible'));
             const s = document.getElementById(id);
             if (s) { s.classList.add('visible'); s.classList.add('slide-in'); setTimeout(() => s.classList.remove('slide-in'), 400); }
@@ -1070,6 +1189,7 @@
             const pass = document.getElementById('reg-pass').value;
             hideMsg('reg-err');
             if (!name || !email || !dob || !pass) { showMsg('reg-err', 'Please fill in all fields.'); return; }
+            if (!parseISODateValue(dob)) { showMsg('reg-err', 'Please choose a valid date of birth.'); return; }
             if (pass.length < 8) { showMsg('reg-err', 'Password must be at least 8 characters.'); return; }
             setBtnLoading('reg-btn', true, 'Create Account & Verify Email');
 
@@ -1148,7 +1268,6 @@
             const fd = new FormData();
             fd.append('email', email);
 
-            // Try /forgot-password endpoint first; fall back to /resend-otp for compatibility
             apiPost('/forgot-password', fd)
                 .then(() => {
                     fpEmail = email;
@@ -1161,28 +1280,13 @@
                         showMsg('fp-otp-ok', '✓ New OTP sent to ' + email, 'ok');
                     }
                 })
-                .catch(() => {
-                    // Fallback: use resend-otp
-                    apiPost('/resend-otp', fd)
-                        .then(() => {
-                            fpEmail = email;
-                            if (!resend) {
-                                document.getElementById('fp-otp-sub').textContent = `We sent a 6-digit code to ${email}`;
-                                showSection('section-forgot-otp');
-                                setupOTPInputs('f', 6, verifyForgotOTP);
-                                setTimeout(() => document.getElementById('fotp0').focus(), 100);
-                            } else {
-                                showMsg('fp-otp-ok', '✓ New OTP sent to ' + email, 'ok');
-                            }
-                        })
-                        .catch(err2 => {
-                            if (!resend) {
-                                setBtnLoading('fp-email-btn', false, 'Send OTP →');
-                                showMsg('fp-email-err', err2.message);
-                            } else {
-                                showMsg('fp-otp-err', err2.message);
-                            }
-                        });
+                .catch(err => {
+                    if (!resend) {
+                        setBtnLoading('fp-email-btn', false, 'Send OTP →');
+                        showMsg('fp-email-err', err.message);
+                    } else {
+                        showMsg('fp-otp-err', err.message);
+                    }
                 })
                 .finally(() => {
                     if (!resend) setBtnLoading('fp-email-btn', false, 'Send OTP →');
@@ -1199,7 +1303,6 @@
             fd.append('email', fpEmail);
             fd.append('otp', otp);
 
-            // Try /verify-forgot-otp first, fallback to /verify-otp
             apiPost('/verify-forgot-otp', fd)
                 .then(data => {
                     fpToken = data.token || '';
@@ -1207,19 +1310,9 @@
                     showSection('section-forgot-newpass');
                     setTimeout(() => document.getElementById('fp-new-pass').focus(), 100);
                 })
-                .catch(() => {
-                    apiPost('/verify-otp', fd)
-                        .then(data => {
-                            fpToken = data.token || '';
-                            // User is now technically logged in via OTP — save and go to new pass
-                            setBtnLoading('fp-otp-btn', false, 'Verify OTP →');
-                            showSection('section-forgot-newpass');
-                            setTimeout(() => document.getElementById('fp-new-pass').focus(), 100);
-                        })
-                        .catch(err2 => {
-                            setBtnLoading('fp-otp-btn', false, 'Verify OTP →');
-                            showMsg('fp-otp-err', err2.message);
-                        });
+                .catch(err => {
+                    setBtnLoading('fp-otp-btn', false, 'Verify OTP →');
+                    showMsg('fp-otp-err', err.message);
                 });
         }
 
@@ -1258,6 +1351,203 @@
         function redirectToApp(isNewUser = false) {
             window.location.href = isNewUser ? 'Home.html?onboard=1' : 'Home.html';
         }
+
+        function setupAuthReveal() {
+            const box = document.getElementById('auth-box');
+            const content = document.getElementById('auth-content');
+            const toggle = document.getElementById('reveal-toggle');
+            const toggleLabel = toggle.querySelector('.reveal-toggle-label');
+            const pointerGlow = document.getElementById('pointer-glow');
+            const listeners = new AbortController();
+            const openDistance = 175;
+            const closeDistance = 285;
+            let expanded = false;
+            let pinned = false;
+            let closeTimer = 0;
+            let focusTimer = 0;
+            let animationFrame = 0;
+            let targetX = window.innerWidth / 2;
+            let targetY = window.innerHeight / 2;
+            let currentX = targetX;
+            let currentY = targetY;
+
+            function updateToggleLabel() {
+                toggleLabel.textContent = !expanded
+                    ? 'Open sign in'
+                    : pinned ? 'Close sign-in panel' : 'Keep panel open';
+            }
+
+            function setExpanded(next) {
+                if (expanded === next) return;
+                expanded = next;
+                content.classList.remove('is-scroll-ready');
+                box.classList.toggle('is-expanded', expanded);
+                toggle.setAttribute('aria-expanded', String(expanded));
+                content.setAttribute('aria-hidden', String(!expanded));
+                content.inert = !expanded;
+                updateToggleLabel();
+            }
+
+            content.addEventListener('transitionend', event => {
+                if (event.target === content && event.propertyName === 'grid-template-rows') {
+                    content.classList.toggle('is-scroll-ready', expanded);
+                }
+            }, { signal: listeners.signal });
+
+            function hasActiveSelection() {
+                const selection = window.getSelection();
+                return !!selection && !selection.isCollapsed;
+            }
+
+            function distanceToBox(x, y) {
+                const rect = box.getBoundingClientRect();
+                const dx = Math.max(rect.left - x, 0, x - rect.right);
+                const dy = Math.max(rect.top - y, 0, y - rect.bottom);
+                return Math.hypot(dx, dy);
+            }
+
+            function interactionKeepsOpen() {
+                return pinned || box.contains(document.activeElement) || hasActiveSelection();
+            }
+
+            function clearCloseTimer() {
+                window.clearTimeout(closeTimer);
+                closeTimer = 0;
+            }
+
+            function scheduleClose(force = false) {
+                clearCloseTimer();
+                if (interactionKeepsOpen()) return;
+                closeTimer = window.setTimeout(() => {
+                    closeTimer = 0;
+                    if (expanded && !interactionKeepsOpen() &&
+                        (force || distanceToBox(targetX, targetY) >= closeDistance)) {
+                        setExpanded(false);
+                    }
+                }, 180);
+            }
+
+            function drawPointer() {
+                animationFrame = 0;
+                currentX += (targetX - currentX) * 0.16;
+                currentY += (targetY - currentY) * 0.16;
+                pointerGlow.style.transform = `translate3d(${currentX}px, ${currentY}px, 0)`;
+
+                if (Math.abs(targetX - currentX) > 0.5 || Math.abs(targetY - currentY) > 0.5) {
+                    animationFrame = window.requestAnimationFrame(drawPointer);
+                }
+            }
+
+            function handlePointerMove(event) {
+                if (event.pointerType === 'touch') return;
+
+                targetX = event.clientX;
+                targetY = event.clientY;
+                pointerGlow.classList.add('is-visible');
+
+                if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    currentX = targetX;
+                    currentY = targetY;
+                    pointerGlow.style.transform = `translate3d(${currentX}px, ${currentY}px, 0)`;
+                } else if (!animationFrame) {
+                    animationFrame = window.requestAnimationFrame(drawPointer);
+                }
+
+                if (!expanded && toggle.contains(event.target)) return;
+
+                const distance = distanceToBox(targetX, targetY);
+                if (distance <= openDistance) {
+                    clearCloseTimer();
+                    if (!pinned && !expanded) setExpanded(true);
+                } else if (distance >= closeDistance && expanded) {
+                    scheduleClose();
+                } else {
+                    clearCloseTimer();
+                }
+            }
+
+            function handlePointerOut(event) {
+                if (!event.relatedTarget) {
+                    targetX = event.clientX;
+                    targetY = event.clientY;
+                    pointerGlow.classList.remove('is-visible');
+                    scheduleClose(true);
+                }
+            }
+
+            function handleViewportResize() {
+                if (!pointerGlow.classList.contains('is-visible')) return;
+                targetX = Math.min(Math.max(targetX, 0), Math.max(window.innerWidth - 1, 0));
+                targetY = Math.min(Math.max(targetY, 0), Math.max(window.innerHeight - 1, 0));
+                if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    currentX = targetX;
+                    currentY = targetY;
+                    pointerGlow.style.transform = `translate3d(${currentX}px, ${currentY}px, 0)`;
+                } else if (!animationFrame) {
+                    animationFrame = window.requestAnimationFrame(drawPointer);
+                }
+            }
+
+            function handleFocusIn(event) {
+                if (!box.contains(event.target)) return;
+                clearCloseTimer();
+                if (!expanded) setExpanded(true);
+                else {
+                    pinned = true;
+                    updateToggleLabel();
+                }
+            }
+
+            function handleFocusOut() {
+                window.clearTimeout(focusTimer);
+                focusTimer = window.setTimeout(() => {
+                    if (!box.contains(document.activeElement)) {
+                        pinned = false;
+                        scheduleClose();
+                    }
+                }, 0);
+            }
+
+            function handleSelectionChange() {
+                if (hasActiveSelection()) {
+                    clearCloseTimer();
+                } else if (expanded && !box.contains(document.activeElement)) {
+                    scheduleClose();
+                }
+            }
+
+            toggle.addEventListener('click', () => {
+                if (expanded && pinned) {
+                    pinned = false;
+                    setExpanded(false);
+                    return;
+                }
+                pinned = true;
+                clearCloseTimer();
+                if (!expanded) setExpanded(true);
+                else updateToggleLabel();
+            }, { signal: listeners.signal });
+            window.addEventListener('pointermove', handlePointerMove, {
+                passive: true,
+                signal: listeners.signal
+            });
+            window.addEventListener('pointerout', handlePointerOut, { signal: listeners.signal });
+            window.addEventListener('resize', handleViewportResize, { signal: listeners.signal });
+            window.addEventListener('blur', scheduleClose, { signal: listeners.signal });
+            box.addEventListener('focusin', handleFocusIn, { signal: listeners.signal });
+            box.addEventListener('focusout', handleFocusOut, { signal: listeners.signal });
+            document.addEventListener('selectionchange', handleSelectionChange, { signal: listeners.signal });
+
+            return function cleanupAuthReveal() {
+                listeners.abort();
+                clearCloseTimer();
+                window.clearTimeout(focusTimer);
+                if (animationFrame) window.cancelAnimationFrame(animationFrame);
+            };
+        }
+
+        const cleanupAuthReveal = setupAuthReveal();
+        window.addEventListener('pagehide', cleanupAuthReveal, { once: true });
 
         /* ── OTP HELPERS ── */
         function getOTP(prefix) {
@@ -1305,15 +1595,19 @@
 
         /* ── ENTER KEY ── */
         document.addEventListener('keydown', e => {
-            if (e.key !== 'Enter') return;
+            if (e.key !== 'Enter' || e.defaultPrevented) return;
             const visible = document.querySelector('.form-section.visible');
-            if (!visible) return;
+            if (!visible || !visible.contains(e.target) || e.target.closest('button')) return;
             const id = visible.id;
             if (id === 'section-login') doLogin();
             else if (id === 'section-register') doRegister();
+            else if (id === 'section-otp-reg') doVerifyRegOTP();
             else if (id === 'section-forgot-email') sendForgotOTP();
+            else if (id === 'section-forgot-otp') verifyForgotOTP();
             else if (id === 'section-forgot-newpass') resetPassword();
         });
+
+        initDateOfBirthPicker();
 
         /* ── CHECK EXISTING SESSION ── */
         try {
@@ -1324,6 +1618,7 @@
             }
         } catch (_) { }
     </script>
+    <script src="finace-bg.js"></script>
 </body>
 
 </html>

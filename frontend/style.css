@@ -1276,15 +1276,13 @@
  }
 
  .auth-logo-icon {
-   width: 36px;
-   height: 36px;
-   border-radius: 10px;
-   background: linear-gradient(135deg, #7c3aed, #4f46e5);
    display: flex;
    align-items: center;
    justify-content: center;
-   font-size: 1rem;
-   color: #fff
+   flex: 0 0 42px;
+   width: 42px;
+   height: 42px;
+   overflow: visible
  }
 
  .auth-logo-name {
@@ -3121,33 +3119,6 @@
    line-height: 1.5;
  }
 
- /* ── THEME TOGGLE ── */
- .theme-toggle-btn {
-   background: rgba(255, 255, 255, 0.1);
-   border: 1px solid rgba(255, 255, 255, 0.2);
-   border-radius: 12px;
-   padding: 8px 12px;
-   cursor: pointer;
-   transition: all 0.3s ease;
-   backdrop-filter: blur(8px);
-   display: flex;
-   align-items: center;
-   justify-content: center;
-   min-width: 44px;
-   height: 36px;
- }
-
- .theme-toggle-btn:hover {
-   background: rgba(255, 255, 255, 0.15);
-   border-color: rgba(255, 255, 255, 0.3);
-   transform: scale(1.05);
- }
-
- .theme-icon {
-   font-size: 1.1rem;
-   transition: all 0.3s ease;
- }
-
  /* Dark mode styles */
  [data-theme="dark"] {
    --bg-primary: #0f172a;
@@ -3198,16 +3169,6 @@
  [data-theme="dark"] .chat-top-nav {
    background: var(--bg-secondary);
    border-bottom-color: var(--border-primary);
- }
-
- [data-theme="dark"] .theme-toggle-btn {
-   background: var(--bg-tertiary);
-   border-color: var(--border-secondary);
- }
-
- [data-theme="dark"] .theme-toggle-btn:hover {
-   background: var(--accent);
-   border-color: var(--accent);
  }
 
  [data-theme="dark"] .rate-btn,
@@ -3352,3 +3313,80 @@
      width: 100%;
    }
  }
+
+/* Animated chatbot thinking state; all styles are page-scoped. */
+html[data-theme] body.capitalio-chat-page .ai-bubble.t-think {
+  display: grid;
+  grid-template-areas: "status";
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--cap-accent) 38%, var(--cap-border)) !important;
+  background: color-mix(in srgb, var(--cap-panel) 78%, transparent) !important;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--cap-accent) 10%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .08) !important;
+}
+
+html[data-theme] body.capitalio-chat-page .t-think-sizer,
+html[data-theme] body.capitalio-chat-page .t-think-text {
+  grid-area: status;
+  white-space: nowrap;
+}
+
+html[data-theme] body.capitalio-chat-page .t-think-sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+html[data-theme] body.capitalio-chat-page .t-think-text {
+  background-image: linear-gradient(105deg, var(--cap-secondary) 20%, var(--cap-accent) 48%, var(--cap-warning) 58%, var(--cap-secondary) 82%);
+  background-size: 230% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: capitalio-thinking-shimmer 2.4s ease-in-out infinite;
+  transition: opacity .18s ease, transform .18s ease, filter .18s ease;
+}
+
+html[data-theme] body.capitalio-chat-page .t-think-text.is-exit {
+  opacity: 0;
+  transform: translateY(-.35em);
+  filter: blur(3px);
+}
+
+html[data-theme] body.capitalio-chat-page .t-think-text.is-enter-start {
+  opacity: 0;
+  transform: translateY(.35em);
+  filter: blur(3px);
+}
+
+html[data-theme] body.capitalio-chat-page .t-think::after {
+  grid-area: status;
+  align-self: end;
+  height: 1px;
+  margin: 0 1px 2px;
+  background: linear-gradient(90deg, transparent, var(--cap-accent), var(--cap-warning), transparent);
+  background-size: 220% 100%;
+  content: "";
+  opacity: .7;
+  pointer-events: none;
+  animation: capitalio-thinking-edge 2.6s linear infinite;
+}
+
+@keyframes capitalio-thinking-shimmer {
+  0%, 100% { background-position: 100% 50%; }
+  50% { background-position: 0 50%; }
+}
+
+@keyframes capitalio-thinking-edge {
+  to { background-position: -220% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] body.capitalio-chat-page .t-think-text,
+  html[data-theme] body.capitalio-chat-page .t-think::after {
+    animation: none;
+    transition: none;
+  }
+}

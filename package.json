@@ -1,0 +1,15 @@
+{
+  "name": "finace-frontend",
+  "private": true,
+  "scripts": {
+    "build:frontend": "esbuild frontend/theme-toggle.jsx --bundle --minify --format=esm --splitting --target=es2020 --outdir=frontend/theme-toggle-bundle --entry-names=theme-toggle --chunk-names=chunks/[name]-[hash] --loader:.css=css --jsx=automatic"
+  },
+  "dependencies": {
+    "@designcodeio/threeui": "1.2.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
