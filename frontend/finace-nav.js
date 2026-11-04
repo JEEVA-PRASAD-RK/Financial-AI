@@ -1,12 +1,10 @@
 /**
- * finace-nav.js — Unified navigation + theme helper for all Finace pages
+ * finace-nav.js — Unified navigation helper for all Finace pages
  *
  * Features:
  * 1. Active nav item highlighted correctly per page
  * 2. Avatar/name → profile.html click
  * 3. Guest banner injection
- * 4. Global dark/light theme toggle — persists via localStorage (ft_theme)
- *    Toggle button is auto-injected into every sidebar — NO page changes needed
  */
 (function () {
   'use strict';
@@ -31,63 +29,6 @@
 
   function getCurrentPage() {
     return location.pathname.split('/').pop() || 'index.html';
-  }
-
-  /* ══════════════════════════════════════════════════════════
-     THEME SYSTEM
-     ft_theme = 'dark' (default) | 'light'
-  ══════════════════════════════════════════════════════════ */
-  function getTheme() {
-    return localStorage.getItem('ft_theme') || 'dark';
-  }
-
-  function applyTheme(theme) {
-    if (theme === 'light') {
-      document.documentElement.setAttribute('data-theme', 'light');
-    } else {
-      document.documentElement.removeAttribute('data-theme');
-    }
-    // Update all toggle buttons on the page (in case there are multiple)
-    document.querySelectorAll('.theme-toggle-label').forEach(el => {
-      el.textContent = theme === 'light' ? '☀️ Light Mode' : '🌙 Dark Mode';
-    });
-  }
-
-  function toggleTheme() {
-    const current = getTheme();
-    const next = current === 'dark' ? 'light' : 'dark';
-    localStorage.setItem('ft_theme', next);
-    applyTheme(next);
-  }
-
-  /** Inject the theme toggle button into the sidebar user section */
-  function injectThemeToggle() {
-    // Only inject once
-    if (document.getElementById('finace-theme-toggle')) return;
-
-    // Find the sidebar user section or the sidebar itself as fallback
-    const sbUser = document.querySelector('.sb-user, .sidebar-user, [class*="sb-user"]');
-    const sidebar = document.querySelector('.sidebar');
-    const mount   = sbUser || sidebar;
-    if (!mount) return;
-
-    const theme = getTheme();
-    const btn = document.createElement('button');
-    btn.id = 'finace-theme-toggle';
-    btn.className = 'theme-toggle-btn';
-    btn.setAttribute('title', 'Toggle light / dark theme');
-    btn.innerHTML = `
-      <span class="theme-toggle-label">${theme === 'light' ? '☀️ Light Mode' : '🌙 Dark Mode'}</span>
-      <span class="theme-toggle-pill"></span>
-    `;
-    btn.addEventListener('click', toggleTheme);
-
-    // Insert before the user section (or at top of sidebar user block)
-    if (sbUser) {
-      sbUser.parentNode.insertBefore(btn, sbUser);
-    } else {
-      sidebar.appendChild(btn);
-    }
   }
 
   /* ── Navigation functions ──────────────────────────────── */
@@ -179,19 +120,12 @@
 
   /* ── INIT ───────────────────────────────────────────────── */
   function init() {
-    // Apply saved theme FIRST — before anything renders visibly
-    applyTheme(getTheme());
-
     syncActiveNav();
     syncSidebarUser();
     wireAvatarLinks();
     removeBannerIfLoggedIn();
     injectGuestBanner();
-    injectThemeToggle();
   }
-
-  // Apply theme immediately (before DOMContentLoaded) to avoid flash
-  applyTheme(getTheme());
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

@@ -1061,10 +1061,11 @@ def parse_bank_pdf_to_finace_format(pdf_path: str) -> dict:
 def get_fastapi_router():
     """Return a FastAPI router with bank statement parsing endpoints."""
     try:
-        from fastapi import APIRouter, File, UploadFile, Form, HTTPException
+        from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
+        from .auth import get_current_user
         import tempfile
 
-        router = APIRouter()
+        router = APIRouter(dependencies=[Depends(get_current_user)])
 
         @router.post("/statement/parse-ocr")
         async def parse_ocr(file: UploadFile = File(...)):
