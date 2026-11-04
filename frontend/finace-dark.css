@@ -101,7 +101,7 @@ button { font-family: 'Outfit', sans-serif; cursor: pointer }
   border-bottom: 1px solid var(--border) !important;
   background: transparent !important;
 }
-.sb-icon, .brand-icon {
+.brand-icon {
   width: 38px !important; height: 38px !important;
   background: linear-gradient(135deg,var(--teal),#006B66) !important;
   border-radius: 10px !important;
@@ -511,51 +511,6 @@ html[data-theme="light"] .profile-card, html[data-theme="light"] .profile-sectio
   background: #ffffff !important; border-color: #e2e8f0 !important;
 }
 html[data-theme="light"] .stat-card { background: #ffffff !important; border-color: #e2e8f0 !important; }
-
-/* ── THEME TOGGLE BUTTON ────────────────────────────────────── */
-.theme-toggle-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: calc(100% - 32px);
-  margin: 0 16px 12px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--glass);
-  color: var(--mu);
-  font-family: 'Outfit', sans-serif;
-  font-size: .75rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all .2s;
-  justify-content: space-between;
-}
-.theme-toggle-btn:hover {
-  background: var(--glassh);
-  border-color: var(--borderh);
-  color: var(--text);
-}
-.theme-toggle-pill {
-  width: 32px;
-  height: 17px;
-  border-radius: 9px;
-  background: var(--border);
-  position: relative;
-  transition: background .2s;
-  flex-shrink: 0;
-}
-.theme-toggle-pill::after {
-  content: '';
-  position: absolute;
-  top: 2px; left: 2px;
-  width: 13px; height: 13px;
-  border-radius: 50%;
-  background: var(--mu);
-  transition: all .2s;
-}
-html[data-theme="light"] .theme-toggle-pill { background: rgba(8,145,178,0.3) }
-html[data-theme="light"] .theme-toggle-pill::after { left: 17px; background: #0891b2 }
 
 /* ============================================================
    DARK MODE — element-level fixes for hardcoded colors

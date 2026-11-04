@@ -2,183 +2,159 @@
 <html lang="en">
 
 <head>
+  <script src="theme-controller.js"></script>
+  <script src="auth-session.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <title>Finace — Smart Finance Assistant</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
   <link rel="stylesheet" href="./finace-dark.css" />
+  <link rel="stylesheet" href="theme-common.css" />
   <!-- Apply saved theme immediately to avoid flash -->
   <script>try{var t=localStorage.getItem('ft_theme')||localStorage.getItem('theme')||'light';document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+
+  <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <script src="cursor-light.js" defer></script>
   <style>
-    /* ═══════════════════════════════════════
-       FINACE AI CHAT — DARK THEME OVERRIDE
-    ═══════════════════════════════════════ */
-    :root{--teal:#00D4C8;--violet:#8B5CF6;--bg:#080c14;--bg2:#0d1220;--glass:rgba(255,255,255,.04);--glassh:rgba(255,255,255,.08);--border:rgba(255,255,255,.08);--text:#f0f4ff;--mu:rgba(255,255,255,.45);--green:#00E87A;--red:#FF4D6A;--gold:#FFB020;}
-    html,body{background:var(--bg)!important;color:var(--text)!important;font-family:'Outfit','Inter',sans-serif!important;overflow:hidden!important;}
-
-    /* Sidebar */
-    .sidebar{background:rgba(10,14,25,.97)!important;border-right:1px solid var(--border)!important;box-shadow:none!important;}
-    .sidebar-brand{border-bottom:1px solid var(--border)!important;}
-    .brand-name{color:var(--text)!important;}
-    .brand-sub{color:var(--mu)!important;}
-    .nav-item{color:var(--mu)!important;font-family:'Outfit',sans-serif!important;}
-    .nav-item:hover{background:var(--glassh)!important;color:var(--text)!important;}
-    .nav-item.active{background:linear-gradient(135deg,var(--teal),#006B66)!important;color:#000!important;box-shadow:0 4px 14px rgba(0,212,200,.25)!important;}
-    .sidebar-user{border-top:1px solid var(--border)!important;}
-    .user-row-sb{background:var(--glass)!important;}
-    .user-name{color:var(--text)!important;}
-    .user-email{color:var(--mu)!important;}
-    .logout-btn{color:var(--red)!important;}
-    .logout-btn:hover{background:rgba(255,77,106,.08)!important;}
-
-    /* Top nav */
-    .chat-top-nav{background:rgba(8,12,20,.92)!important;border-bottom:1px solid var(--border)!important;backdrop-filter:blur(20px)!important;}
-    .rate-btn{background:rgba(255,176,32,.08)!important;border:1px solid rgba(255,176,32,.2)!important;color:var(--gold)!important;}
-    .theme-toggle-btn{width:36px!important;height:36px!important;padding:0!important;border-radius:50%!important;background:var(--glass)!important;border:1px solid var(--border)!important;color:var(--mu)!important;display:flex!important;align-items:center!important;justify-content:center!important;font-size:.9rem!important;flex-shrink:0!important;}
-    .theme-toggle-btn:hover{border-color:rgba(0,212,200,.4)!important;background:rgba(0,212,200,.08)!important;}
-    .login-btn{background:linear-gradient(135deg,var(--teal),#006B66)!important;border:none!important;color:#000!important;font-weight:700!important;}
-    .login-btn:hover{background:linear-gradient(135deg,#00B8AC,var(--teal))!important;}
-
-    /* Topic cards */
-    .topics-title{color:var(--text)!important;}
-    .topic-card{background:var(--glass)!important;border:1px solid var(--border)!important;}
-    .topic-card:hover{border-color:rgba(0,212,200,.35)!important;background:rgba(0,212,200,.06)!important;box-shadow:0 4px 16px rgba(0,212,200,.1)!important;transform:translateY(-2px)!important;}
-    .topic-name{color:var(--teal)!important;}
-    .topic-desc{color:var(--mu)!important;}
-
-    /* Chat area */
-    .chat-header{background:var(--bg2)!important;border:1px solid var(--border)!important;border-bottom:none!important;}
-    .chat-title{color:var(--text)!important;}
-    .new-chat-btn{background:linear-gradient(135deg,var(--teal),#006B66)!important;color:#000!important;box-shadow:0 4px 12px rgba(0,212,200,.25)!important;}
-    .chat-messages{background:rgba(8,12,20,.6)!important;border:1px solid var(--border)!important;backdrop-filter:blur(10px)!important;}
-    .chat-messages::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1)!important;}
-
-    /* AI & user bubbles */
-    .ai-bubble{background:rgba(255,255,255,.04)!important;border:1px solid rgba(255,255,255,.08)!important;}
-    .ai-bubble p,.ai-bubble li{color:rgba(240,244,255,.88)!important;}
-    .ai-bubble strong{color:var(--text)!important;}
-    .chat-msg-list li{color:rgba(240,244,255,.8)!important;}
-    .chat-msg-list li::before{color:var(--teal)!important;}
-    .chat-msg-time{color:rgba(255,255,255,.25)!important;}
-    .user-bubble{background:linear-gradient(135deg,var(--teal),#006B66)!important;}
-    .user-bubble p{color:#000!important;font-weight:500!important;}
-
-    /* Input area */
-    .chat-input-box{background:rgba(255,255,255,.04)!important;border:1.5px solid rgba(255,255,255,.1)!important;box-shadow:none!important;}
-    .chat-input-box:focus-within{border-color:rgba(0,212,200,.4)!important;box-shadow:0 0 0 3px rgba(0,212,200,.08)!important;}
-    .chat-input-box input{color:var(--text)!important;}
-    .chat-input-box input::placeholder{color:rgba(255,255,255,.3)!important;}
-    .send-btn{background:linear-gradient(135deg,var(--teal),#006B66)!important;color:#000!important;font-weight:700!important;box-shadow:0 3px 10px rgba(0,212,200,.3)!important;}
-    .send-btn:hover{box-shadow:0 5px 14px rgba(0,212,200,.4)!important;}
-    .chat-tip{color:rgba(255,255,255,.25)!important;}
-    .file-preview-pill{background:rgba(0,212,200,.08)!important;border:1px solid rgba(0,212,200,.2)!important;color:var(--teal)!important;}
-    .star-chat-btn{background:none!important;border:none!important;color:rgba(255,255,255,.3)!important;}
-    .star-chat-btn:hover{color:var(--gold)!important;}
-
-    /* AI response formatting */
-    .ai-header-1{color:var(--text)!important;border-bottom:1px solid rgba(255,255,255,.08)!important;}
-    .ai-header-2{color:rgba(240,244,255,.9)!important;border-bottom:1px solid rgba(255,255,255,.06)!important;}
-    .ai-header-3{color:rgba(255,255,255,.6)!important;}
-    .ai-h1,.ai-h2,.ai-h3{color:var(--text)!important;}
-    .ai-list-num{color:var(--teal)!important;}
-    .ai-list-bullet{color:var(--teal)!important;}
-    .ai-list-text{color:rgba(240,244,255,.88)!important;}
-
-    /* Auth modal */
-    .auth-overlay{background:rgba(0,0,0,.8)!important;backdrop-filter:blur(8px)!important;}
-    .auth-modal{background:var(--bg2)!important;border:1px solid var(--border)!important;}
-    .auth-logo-name{color:var(--text)!important;}
-    .auth-logo-sub{color:var(--mu)!important;}
-    .auth-title{color:var(--text)!important;}
-    .auth-sub{color:var(--mu)!important;}
-    .auth-field label{color:var(--mu)!important;}
-    .auth-field input{background:rgba(255,255,255,.05)!important;border:1.5px solid var(--border)!important;color:var(--text)!important;border-radius:12px!important;}
-    .auth-field input:focus{border-color:rgba(0,212,200,.5)!important;background:rgba(0,212,200,.04)!important;}
-    .auth-field input::placeholder{color:rgba(255,255,255,.28)!important;}
-    .auth-submit{background:linear-gradient(135deg,var(--teal),#006B66)!important;color:#000!important;font-weight:700!important;}
-    .auth-err{background:rgba(255,77,106,.08)!important;border:1px solid rgba(255,77,106,.25)!important;color:var(--red)!important;}
-    .auth-ok{background:rgba(0,232,122,.08)!important;border:1px solid rgba(0,232,122,.25)!important;color:var(--green)!important;}
-    .auth-switch{color:var(--mu)!important;}
-    .auth-switch a{color:var(--teal)!important;}
-    .auth-close{color:var(--mu)!important;}
-    .auth-close:hover{color:var(--red)!important;}
-    .otp-box{background:rgba(255,255,255,.05)!important;border:1.5px solid var(--border)!important;color:var(--text)!important;}
-    .otp-box:focus{border-color:rgba(0,212,200,.5)!important;}
-    .otp-hint,.otp-resend{color:var(--mu)!important;}
-
-    /* Onboarding */
-    .onboard-overlay{background:rgba(0,0,0,.85)!important;backdrop-filter:blur(10px)!important;}
-    .onboard-box{background:var(--bg2)!important;border:1px solid var(--border)!important;}
-    .onboard-title{color:var(--text)!important;}
-    .onboard-stepbadge{background:rgba(0,212,200,.12)!important;color:var(--teal)!important;}
-    .onboard-skip{color:var(--mu)!important;}
-    .onboard-progress{background:rgba(255,255,255,.08)!important;}
-    .onboard-bar{background:linear-gradient(90deg,var(--teal),#006B66)!important;}
-    .oq-label{color:var(--text)!important;}
-    .oq-input{background:rgba(255,255,255,.05)!important;border:1.5px solid var(--border)!important;color:var(--text)!important;}
-    .oq-input:focus{border-color:rgba(0,212,200,.5)!important;}
-    .oq-opt{background:rgba(255,255,255,.04)!important;border:1.5px solid rgba(255,255,255,.1)!important;color:var(--mu)!important;}
-    .oq-opt:hover{border-color:rgba(0,212,200,.3)!important;color:var(--text)!important;}
-    .oq-opt.sel{background:rgba(0,212,200,.1)!important;border-color:rgba(0,212,200,.45)!important;color:var(--teal)!important;}
-    .onboard-next{background:linear-gradient(135deg,var(--teal),#006B66)!important;color:#000!important;font-weight:700!important;}
-    .onboard-back{background:var(--glass)!important;border:1px solid var(--border)!important;color:var(--mu)!important;}
-    .congrats-banner{background:rgba(0,232,122,.08)!important;border:1px solid rgba(0,232,122,.2)!important;color:var(--green)!important;}
-    .onboard-done h2,.onboard-done p{color:var(--text)!important;}
-
-    /* Toast */
-    .toast{background:rgba(13,18,32,.95)!important;border:1px solid var(--border)!important;backdrop-filter:blur(12px)!important;}
-
-    /* Gold rate details modal */
-    .rate-details-overlay,.rate-details-modal{background:var(--bg2)!important;border-color:var(--border)!important;color:var(--text)!important;}
+    html[data-theme="dark"] body.capitalio-chat-page { --chat-scrim:rgba(3,5,8,.72); }
+    html[data-theme="light"] body.capitalio-chat-page { --chat-scrim:rgba(24,30,40,.42); }
+    html[data-theme] body.capitalio-chat-page { --gold:var(--cap-warning); --gold-dim:color-mix(in srgb,var(--cap-warning) 12%,transparent); overflow:hidden!important; }
+    html[data-theme] body.capitalio-chat-page .main { min-height:0; overflow:hidden!important; }
+    html[data-theme] body.capitalio-chat-page .ai-page { width:100%; min-height:0; height:100%; overflow:hidden; background:transparent!important; color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page .sb-sub { text-transform:none!important; letter-spacing:normal!important; }
+    html[data-theme] body.capitalio-chat-page .sb-name,
+    html[data-theme] body.capitalio-chat-page .sb-uname { color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page .sb-user-row { gap:12px!important; margin:0 0 8px!important; padding:0!important; border-radius:8px!important; }
+    html[data-theme] body.capitalio-chat-page .sb-user-row:hover { background:transparent!important; }
+    html[data-theme] body.capitalio-chat-page .sb-av { background:var(--cap-icon)!important; color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page .sidebar .nav-item { position:static!important; overflow:visible!important; border-radius:8px!important; }
+    html[data-theme] body.capitalio-chat-page .sidebar .nav-item::before { content:none!important; }
+    html[data-theme] body.capitalio-chat-page .sb-logout:hover { border-color:var(--red-dim)!important; background:var(--red-dim)!important; color:var(--red)!important; }
+    html[data-theme] body.capitalio-chat-page .chat-top-nav { min-height:64px; background:var(--cap-nav)!important; border-bottom:1px solid var(--cap-border)!important; color:var(--cap-text)!important; box-shadow:inset 0 -1px 0 rgba(255,255,255,.025),0 1px 2px rgba(0,0,0,.12)!important; }
+    html[data-theme] body.capitalio-chat-page .rate-btn { border:1px solid var(--cap-border)!important; border-radius:8px!important; background:var(--cap-raised)!important; color:var(--cap-text)!important; box-shadow:inset 0 1px 0 rgba(255,255,255,.08)!important; }
+    html[data-theme] body.capitalio-chat-page .gold-cta { color:var(--cap-warning)!important; }
+    html[data-theme] body.capitalio-chat-page .login-btn { border:1px solid var(--cap-edge)!important; border-radius:8px!important; background:var(--cap-btn)!important; color:var(--cap-on-btn)!important; box-shadow:0 3px 10px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.18)!important; }
+    html[data-theme] body.capitalio-chat-page .uab-av { border:1px solid var(--cap-edge)!important; border-radius:8px!important; background:var(--cap-icon)!important; color:#F2F4F7!important; }
+    html[data-theme] body.capitalio-chat-page :is(.topics-title,.chat-title) { color:var(--cap-text)!important; font-weight:600!important; }
+    html[data-theme] body.capitalio-chat-page .topics-section { padding:16px clamp(16px,2.2vw,32px) 0; }
+    html[data-theme] body.capitalio-chat-page .topic-card { border:1px solid var(--cap-border)!important; border-radius:10px!important; background:color-mix(in srgb,var(--cap-panel) 84%,transparent)!important; color:var(--cap-text)!important; box-shadow:var(--cap-card-shadow),inset 0 1px 0 rgba(255,255,255,.06)!important; -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
+    html[data-theme] body.capitalio-chat-page .topic-card:hover { border-color:var(--cap-edge)!important; background:color-mix(in srgb,var(--cap-panel) 90%,transparent)!important; box-shadow:var(--cap-hover-shadow)!important; }
+    html[data-theme] body.capitalio-chat-page .topic-name { color:var(--cap-secondary)!important; }
+    html[data-theme] body.capitalio-chat-page .topic-desc { color:var(--cap-muted)!important; }
+    html[data-theme] body.capitalio-chat-page .chat-area { min-height:0; padding:14px clamp(16px,2.2vw,32px) 0; }
+    html[data-theme] body.capitalio-chat-page .chat-header { flex:0 0 auto; border:1px solid var(--cap-border)!important; border-bottom:0!important; border-radius:10px 10px 0 0; background:color-mix(in srgb,var(--cap-panel) 86%,transparent)!important; color:var(--cap-text)!important; box-shadow:inset 0 1px 0 rgba(255,255,255,.07); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+    html[data-theme] body.capitalio-chat-page .new-chat-btn,
+    html[data-theme] body.capitalio-chat-page .send-btn { border:1px solid var(--cap-edge)!important; border-radius:8px!important; background:var(--cap-btn)!important; color:var(--cap-on-btn)!important; box-shadow:0 3px 10px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.18)!important; font-family:'Outfit',sans-serif!important; }
+    html[data-theme] body.capitalio-chat-page :is(.new-chat-btn,.send-btn):hover { background:var(--cap-btn-hover)!important; box-shadow:var(--cap-hover-shadow)!important; }
+    html[data-theme] body.capitalio-chat-page .chat-messages { min-height:0; border:1px solid var(--cap-border)!important; border-radius:0 0 10px 10px; background:color-mix(in srgb,var(--cap-surface) 86%,transparent)!important; color:var(--cap-text)!important; box-shadow:inset 0 1px 0 rgba(255,255,255,.04)!important; -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
+    html[data-theme] body.capitalio-chat-page .ai-bubble { border:1px solid var(--cap-border)!important; border-radius:10px!important; background:color-mix(in srgb,var(--cap-panel) 84%,transparent)!important; color:var(--cap-text)!important; box-shadow:var(--cap-card-shadow),inset 0 1px 0 rgba(255,255,255,.05)!important; -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+    html[data-theme] body.capitalio-chat-page :is(.ai-bubble p,.ai-bubble li,.chat-msg-list li,.ai-list-text) { color:var(--cap-secondary)!important; }
+    html[data-theme] body.capitalio-chat-page :is(.ai-bubble strong,.ai-header-1,.ai-header-2,.ai-h1,.ai-h2,.ai-h3) { color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page :is(.ai-header-1,.ai-header-2) { border-color:var(--cap-border)!important; }
+    html[data-theme] body.capitalio-chat-page :is(.chat-msg-list li::before,.ai-list-num,.ai-list-bullet) { color:var(--cap-accent)!important; }
+    html[data-theme] body.capitalio-chat-page .ai-header-3 { color:var(--cap-secondary)!important; }
+    html[data-theme] body.capitalio-chat-page .chat-msg-time { color:var(--cap-muted)!important; }
+    html[data-theme] body.capitalio-chat-page .user-bubble { border:1px solid var(--cap-edge)!important; background:color-mix(in srgb,var(--cap-raised) 86%,transparent)!important; color:var(--cap-text)!important; box-shadow:var(--cap-card-shadow),inset 0 1px 0 rgba(255,255,255,.08)!important; -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+    html[data-theme] body.capitalio-chat-page .user-bubble p { color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page .chat-input-area { flex:0 0 auto; padding:10px clamp(16px,2.2vw,32px) 14px; background:color-mix(in srgb,var(--cap-panel) 84%,transparent)!important; -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+    html[data-theme] body.capitalio-chat-page .chat-input-box { display:flex; align-items:center; gap:8px; min-width:0; border:1px solid var(--cap-edge)!important; border-radius:10px!important; background:color-mix(in srgb,var(--cap-raised) 88%,transparent)!important; box-shadow:inset 0 1px 2px rgba(0,0,0,.12),0 0 18px color-mix(in srgb,var(--cap-accent) 7%,transparent)!important; -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+    html[data-theme] body.capitalio-chat-page .chat-input-box:focus-within { border-color:var(--cap-focus)!important; box-shadow:var(--ds-focus-ring)!important; }
+    html[data-theme] body.capitalio-chat-page .chat-input-box input { min-width:0; flex:1; background:transparent!important; color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page .chat-input-box input::placeholder { color:var(--cap-muted)!important; opacity:1; }
+    html[data-theme] body.capitalio-chat-page :is(.chat-attach-btn,.file-preview-remove) { flex:0 0 auto; border:0!important; background:transparent!important; color:var(--cap-secondary)!important; cursor:pointer; }
+    html[data-theme] body.capitalio-chat-page :is(.chat-attach-btn,.file-preview-remove):hover { color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page .file-preview-pill { border:1px solid var(--cap-border)!important; border-radius:8px!important; background:var(--cap-raised)!important; color:var(--cap-secondary)!important; }
+    html[data-theme] body.capitalio-chat-page .chat-tip { color:var(--cap-muted)!important; }
+    html[data-theme] body.capitalio-chat-page .star-chat-btn { color:var(--cap-muted)!important; }
+    html[data-theme] body.capitalio-chat-page .star-chat-btn:hover:not(:disabled) { color:var(--cap-warning)!important; }
+    html[data-theme] body.capitalio-chat-page :is(.auth-modal,.onboard-box) { border:1px solid var(--cap-edge)!important; border-radius:12px!important; background:var(--cap-card)!important; color:var(--cap-text)!important; box-shadow:var(--cap-card-shadow)!important; }
+    html[data-theme] body.capitalio-chat-page :is(.auth-title,.auth-logo-name,.onboard-title,.oq-label,.onboard-done h2,.onboard-done p) { color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page :is(.auth-sub,.auth-logo-sub,.auth-field label,.auth-switch,.otp-hint,.otp-resend,.onboard-skip) { color:var(--cap-muted)!important; }
+    html[data-theme] body.capitalio-chat-page :is(.auth-field input,.otp-box,.oq-input,.oq-opt) { border:1px solid var(--cap-edge)!important; border-radius:8px!important; background:var(--cap-raised)!important; color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page :is(.auth-field input::placeholder,.oq-input::placeholder) { color:var(--cap-muted)!important; opacity:1; }
+    html[data-theme] body.capitalio-chat-page :is(.auth-submit,.onboard-next) { border:1px solid var(--cap-edge)!important; border-radius:8px!important; background:var(--cap-btn)!important; color:var(--cap-on-btn)!important; }
+    html[data-theme] body.capitalio-chat-page :is(.auth-close,.onboard-back) { border:1px solid var(--cap-border)!important; border-radius:8px!important; background:var(--cap-raised)!important; color:var(--cap-secondary)!important; }
+    html[data-theme] body.capitalio-chat-page .oq-opt.sel { border-color:var(--cap-edge)!important; background:var(--cap-hover)!important; color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page :is(.auth-err,.auth-ok,.congrats-banner) { border-radius:8px!important; }
+    html[data-theme] body.capitalio-chat-page .auth-overlay,
+    html[data-theme] body.capitalio-chat-page .onboard-overlay { background:var(--chat-scrim)!important; }
+    html[data-theme] body.capitalio-chat-page .toast { border:1px solid var(--cap-edge)!important; border-radius:10px!important; background:var(--cap-card)!important; color:var(--cap-text)!important; box-shadow:var(--cap-card-shadow)!important; }
+    html[data-theme] body.capitalio-chat-page .rate-details-overlay { background:var(--chat-scrim)!important; }
+    html[data-theme] body.capitalio-chat-page .rate-details-modal { border:1px solid var(--cap-edge)!important; border-radius:12px!important; background:var(--cap-card)!important; color:var(--cap-text)!important; box-shadow:var(--cap-card-shadow)!important; }
+    html[data-theme] body.capitalio-chat-page :is(button,a,input,[tabindex]):focus-visible { outline:2px solid var(--cap-focus)!important; outline-offset:2px; }
+    html[data-theme] body.capitalio-chat-page :is(button:disabled,[aria-disabled="true"]) { opacity:.58; cursor:not-allowed; }
+    @media(max-width:860px) {
+      html[data-theme] body.capitalio-chat-page .app { display:grid!important; grid-template-rows:auto minmax(0,1fr); height:100vh!important; height:100svh!important; min-height:0; padding:0; overflow:hidden!important; }
+      html[data-theme] body.capitalio-chat-page .sb-brand { grid-column:1; grid-row:1; margin:0!important; padding:12px 16px!important; }
+      html[data-theme] body.capitalio-chat-page .sb-icon { width:34px!important; height:34px!important; flex-basis:34px!important; }
+      html[data-theme] body.capitalio-chat-page .sb-user { display:flex!important; grid-column:2; grid-row:1; align-self:center; align-items:center; gap:4px; max-width:260px; padding:6px 10px!important; }
+      html[data-theme] body.capitalio-chat-page .sb-user::before { display:none!important; }
+      html[data-theme] body.capitalio-chat-page .sb-user-row { margin:0!important; }
+      html[data-theme] body.capitalio-chat-page .sb-av { width:34px!important; height:34px!important; flex-basis:34px!important; }
+      html[data-theme] body.capitalio-chat-page .sb-uemail,
+      html[data-theme] body.capitalio-chat-page .sb-section { display:none!important; }
+      html[data-theme] body.capitalio-chat-page .sb-nav { flex-direction:row!important; gap:6px!important; padding:0 12px 10px!important; }
+      html[data-theme] body.capitalio-chat-page .sidebar .nav-item { flex:0 0 auto!important; width:auto!important; margin:0!important; padding:8px 10px!important; font-size:.78rem!important; white-space:nowrap; }
+      html[data-theme] body.capitalio-chat-page .sb-logout { width:auto!important; flex:0 0 auto; padding:7px 8px!important; white-space:nowrap; }
+      html[data-theme] body.capitalio-chat-page .main { height:auto!important; min-height:0!important; overflow:hidden!important; border-radius:0!important; }
+      html[data-theme] body.capitalio-chat-page .ai-page { height:100%!important; min-height:0!important; }
+    }
+    @media(max-width:560px) {
+      html[data-theme] body.capitalio-chat-page .topics-section { padding:12px 14px 0; }
+      html[data-theme] body.capitalio-chat-page .topics-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      html[data-theme] body.capitalio-chat-page .chat-area { padding:10px 14px 0; }
+      html[data-theme] body.capitalio-chat-page .chat-input-area { padding:8px 14px 10px; }
+      html[data-theme] body.capitalio-chat-page .chat-input-box { flex-wrap:wrap; padding:6px; }
+      html[data-theme] body.capitalio-chat-page .chat-input-box input { flex-basis:calc(100% - 50px); }
+      html[data-theme] body.capitalio-chat-page .chat-input-box .send-btn { margin-left:auto; }
+    }
   </style>
+  <link rel="stylesheet" href="cookie-consent.css" />
+  <script src="cookie-consent.js" defer></script>
 </head>
 
-<body>
+<body class="capitalio-page capitalio-chat-page">
   <div class="app">
     <aside class="sidebar">
-      <div class="sidebar-brand">
-        <div class="brand-icon" style="background:none;box-shadow:none;padding:0;overflow:hidden">
-          <img src="FinaceLogo.jpeg" alt="Finace"
-            style="width:42px;height:42px;object-fit:contain;border-radius:12px" />
+      <div class="sb-brand">
+        <div class="sb-icon">
+          <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
+            onerror="this.style.display='none';this.parentElement.innerHTML='💼'" />
         </div>
         <div>
-          <div class="brand-name">Finace</div>
-          <div class="brand-sub">Smart Finance Assistant</div>
+          <div class="sb-name">Finace</div>
+          <div class="sb-sub">Smart Finance Assistant</div>
         </div>
       </div>
-      <nav class="sidebar-nav">
-        <button class="nav-item" onclick="window.location.href='Home.html'"> <span>🏠</span> Home</button>
-        <button class="nav-item" id="nav-dash" onclick="goToDashboard();setNav(this)"> <span class="ni-icon">⊞</span>
-          Dashboard</button>
-        <button class="nav-item" id="nav-invest" onclick="goToInvestment();setNav(this)"> <span
-            class="ni-icon">📈</span> Investments</button>
-        <button class="nav-item" id="nav-suggestions" onclick="goToSuggestions();setNav(this)"> <span
-            class="ni-icon">⭐</span> Suggestions</button>
-        <button class="nav-item" id="nav-assets" onclick="goToAssets();setNav(this)"> <span class="ni-icon">⚖️</span>
-          Net Worth</button>
+      <nav class="sb-nav">
+        <div class="sb-section">Menu</div>
+        <button class="nav-item" onclick="window.location.href='Home.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 8 7-5 7 5v8a1 1 0 0 1-1 1h-4v-5H8v5H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+        <button class="nav-item" id="nav-dash" onclick="window.location.href='dashboard.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></svg>Dashboard</button>
+        <button class="nav-item" id="nav-invest" onclick="window.location.href='investment.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15.5 7.2 11l3 2.5L17 6"/><path d="M12.5 6H17v4.5"/></svg>Investments</button>
+        <button class="nav-item" id="nav-suggestions" onclick="window.location.href='suggestions.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 1.7 5.3L17 9l-5.3 1.7L10 16l-1.7-5.3L3 9l5.3-1.7z"/><path d="m16 13 .8 2.2L19 16l-2.2.8L16 19l-.8-2.2L13 16l2.2-.8z"/></svg>Suggestions</button>
+        <button class="nav-item" id="nav-assets" onclick="window.location.href='networth.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 5h10M6 5l-3 6h6zM14 5l-3 6h6zM7 17h6"/></svg>Net Worth</button>
+        <button class="nav-item" onclick="window.location.href='Notifications.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0c0 6 2 6 2 7H3c0-1 2-1 2-7M8 17a2 2 0 0 0 4 0"/></svg>Notifications</button>
+        <button class="nav-item active" id="nav-ai" aria-current="page" onclick="window.location.href='index.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2h7A2.5 2.5 0 0 1 16 4.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.5a2.5 2.5 0 0 1-1-2z"/><path d="M7 6.5h6M7 9.5h4"/></svg>AI Chatbot</button>
       </nav>
-      <div class="sidebar-user">
-        <div class="user-row-sb">
-          <!-- clicking avatar or name → profile -->
-          <div class="user-av" id="sidebar-av" style="cursor:pointer" title="My Profile" onclick="goToProfile()">?</div>
-          <div>
-            <div class="user-name" id="sidebar-name" style="cursor:pointer" onclick="goToProfile()">Guest</div>
-            <div class="user-email" id="sidebar-email">Not logged in</div>
+      <div class="sb-user">
+        <div class="sb-user-row">
+          <a class="sb-av" id="sb-av" href="profile.html" title="My Profile" aria-label="Open profile">G</a>
+          <div class="sb-profile-copy">
+            <a class="sb-uname" id="sb-uname" href="profile.html">Guest</a>
+            <div class="sb-uemail" id="sb-uemail">Not logged in</div>
           </div>
         </div>
-        <button class="logout-btn" id="sidebar-logout-btn" onclick="doLogout()" style="display: none;">→ Logout</button>
+        <button class="sb-logout" id="sb-logout-btn" style="display:none" onclick="doLogout()">→ Logout</button>
       </div>
     </aside>
-    <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
-
     <main class="main">
       <!-- AI PAGE -->
       <div id="page-ai" class="page active ai-page">
 
         <!-- Top Nav Bar -->
         <div class="chat-top-nav">
-          <button class="hamburger-btn" onclick="toggleSidebar()">☰</button>
           <button class="rate-btn" id="rate-btn" onclick="showRateDetails()">
             <span class="coin gold-coin">Au</span>
             <span id="gold-val">—</span>
@@ -197,9 +173,7 @@
               <div class="uab-av" id="uab-initials" style="width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #4f46e5, #7c3aed); display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700; color: #fff;">?</div>
             </div>
             <!-- Theme toggle — rightmost -->
-            <button class="theme-toggle-btn" id="theme-toggle-btn" onclick="toggleTheme()" title="Toggle theme">
-              <span class="theme-icon" id="theme-icon">🌙</span>
-            </button>
+            <div id="finace-theme-toggle" aria-label="Theme"></div>
           </div>
         </div>
 
@@ -267,15 +241,12 @@
         <div class="chat-input-area">
           <div class="file-preview-pill" id="file-preview">
             <span>📎</span><span id="file-preview-name">file.pdf</span>
-            <button onclick="clearFile()"
-              style="border:none;background:none;cursor:pointer;color:#9ca3af;font-size:.82rem;line-height:1;padding:0 2px;margin-left:3px">✕</button>
+            <button class="file-preview-remove" onclick="clearFile()">✕</button>
           </div>
           <div class="chat-input-box">
             <input type="file" id="file" style="display:none" accept=".pdf,.txt,.csv,.xlsx,.docx"
               onchange="onFileSelected(this)" />
-            <button onclick="document.getElementById('file').click()"
-              style="border:none;background:none;cursor:pointer;padding:5px 7px;border-radius:7px;color:#8892a4;font-size:1.05rem;flex-shrink:0"
-              onmouseover="this.style.color='#4f46e5'" onmouseout="this.style.color='#8892a4'">📎</button>
+            <button class="chat-attach-btn" onclick="document.getElementById('file').click()" aria-label="Attach a file">📎</button>
             <input type="text" id="message"
               placeholder="Ask me anything about finance, loans, investments, credit scores…" />
             <button class="send-btn" onclick="sendMessage()">✈ Send</button>
@@ -294,9 +265,9 @@
     <div class="auth-modal">
       <button class="auth-close" onclick="closeAuth()">✕</button>
       <div class="auth-logo">
-        <div class="auth-logo-icon" style="background:none;box-shadow:none;padding:0;overflow:hidden">
-          <img src="FinaceLogo.jpeg" alt="Finace"
-            style="width:36px;height:36px;object-fit:contain;border-radius:10px" />
+        <div class="auth-logo-icon">
+          <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
+            style="width:42px;height:42px;object-fit:contain" />
         </div>
         <div>
           <div class="auth-logo-name">Finace</div>
@@ -321,7 +292,6 @@
     let obAnswers = {};
     let P = { income: 0, expenses: 0, savings: 0, tsavings: 0, debt: 0, emi: 0, risk: '', horizon: '', goals: [] };
     let metalRates = { gold: 0, silver: 0 };
-    let sidebarOpen = false;
     let obStep = 0;
     let OB_STEPS = [];
     let currentPopupSuggestion = '';
@@ -591,13 +561,13 @@
       if (loggedInAvatar) loggedInAvatar.style.display = 'block';
 
       // Show sidebar logout button
-      const sidebarLogoutBtn = document.getElementById('sidebar-logout-btn');
+      const sidebarLogoutBtn = document.getElementById('sb-logout-btn');
       if (sidebarLogoutBtn) sidebarLogoutBtn.style.display = 'flex';
 
       document.getElementById('uab-initials').textContent = u.initials;
-      document.getElementById('sidebar-name').textContent = u.fullName;
-      document.getElementById('sidebar-email').textContent = u.email;
-      document.getElementById('sidebar-av').textContent = u.initials;
+      document.getElementById('sb-uname').textContent = u.fullName;
+      document.getElementById('sb-uemail').textContent = u.email;
+      document.getElementById('sb-av').textContent = u.initials;
 
       // Hide topics after login (show only AI)
       document.getElementById('topics-section')?.classList.add('hidden');
@@ -610,45 +580,8 @@
       if (banner) banner.style.display = 'none';
     }
 
-    function toggleSidebar() {
-      const sb = document.querySelector('.sidebar');
-      const ov = document.getElementById('sidebar-overlay');
-      sb.classList.toggle('open');
-      ov.classList.toggle('open');
-    }
-
     function doLogout() {
-      currentUser = null;
-
-      // Hide ALL logout buttons
-      document.querySelectorAll('.logout-btn, .avatar-dropdown-menu .adm-item.danger').forEach(btn => {
-        btn?.classList.add('hidden');
-      });
-
-      // Hide sidebar logout button
-      const sidebarLogoutBtn = document.getElementById('sidebar-logout-btn');
-      if (sidebarLogoutBtn) sidebarLogoutBtn.style.display = 'none';
-
-      try {
-        localStorage.removeItem('ft_user');
-        localStorage.removeItem('ft_ob');
-        localStorage.removeItem('ft_P');
-      } catch (_) { }
-
-      const loginBtn = document.getElementById('login-btn');
-      if (loginBtn) loginBtn.style.display = 'flex';
-
-      // Hide simple avatar
-      const loggedInAvatar = document.getElementById('logged-in-avatar');
-      if (loggedInAvatar) loggedInAvatar.style.display = 'none';
-
-      document.getElementById('sidebar-name').textContent = 'Guest';
-      document.getElementById('sidebar-email').textContent = 'Not logged in';
-      document.getElementById('sidebar-av').textContent = '?';
-
-      syncAiPage();
-      showToast('👋', 'Logged out successfully.');
-      location.reload();
+      window.finaceAuth.logout();
     }
 
     /* ── ONBOARDING ─────────────────────────────────────────── */
@@ -877,6 +810,58 @@
       return type === 'bot' ? d.querySelector('.ai-bubble') : d;
     }
 
+    function startThinkingAnimation(bubble) {
+      const text = bubble.querySelector('.t-think-text');
+      if (!text) return () => {};
+
+      const messages = [
+        'Thinking through your question',
+        'Reviewing the key details',
+        'Preparing a clear answer',
+        'Checking the context'
+      ];
+      const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let messageIndex = 0;
+      let intervalId = null;
+      let timeoutId = null;
+      let frameId = null;
+
+      const clearAnimation = () => {
+        window.clearInterval(intervalId);
+        window.clearTimeout(timeoutId);
+        if (frameId !== null) window.cancelAnimationFrame(frameId);
+        intervalId = timeoutId = frameId = null;
+        text.classList.remove('is-exit', 'is-enter-start');
+      };
+
+      const rotateMessage = () => {
+        text.classList.add('is-exit');
+        timeoutId = window.setTimeout(() => {
+          messageIndex = (messageIndex + 1) % messages.length;
+          text.textContent = messages[messageIndex];
+          text.classList.remove('is-exit');
+          text.classList.add('is-enter-start');
+          frameId = window.requestAnimationFrame(() => {
+            frameId = null;
+            text.classList.remove('is-enter-start');
+          });
+        }, 180);
+      };
+
+      const syncMotionPreference = () => {
+        clearAnimation();
+        if (!motionPreference.matches) intervalId = window.setInterval(rotateMessage, 1900);
+      };
+
+      motionPreference.addEventListener('change', syncMotionPreference);
+      syncMotionPreference();
+
+      return () => {
+        clearAnimation();
+        motionPreference.removeEventListener('change', syncMotionPreference);
+      };
+    }
+
     /* ── SEND MESSAGE ───────────────────────────────────────── */
     async function sendMessage() {
       const msgEl = document.getElementById('message');
@@ -892,15 +877,20 @@
       const loadDiv = document.createElement('div');
       loadDiv.className = 'msg-row'; loadDiv.dataset.msgText = '';
       loadDiv.innerHTML = `<div class="ai-bubble-container">
-        <div class="ai-bubble thinking-bubble"><span class="thinking-dots">Thinking<span>.</span><span>.</span><span>.</span></span></div>
+        <div class="ai-bubble t-think" role="status">
+          <span class="t-think-sizer" aria-hidden="true">Thinking through your question</span>
+          <span class="t-think-text">Thinking through your question</span>
+        </div>
         <button class="star-chat-btn" disabled>☆</button>
       </div>`;
       wrap.appendChild(loadDiv); wrap.scrollTop = wrap.scrollHeight;
       const thinkBubble = loadDiv.querySelector('.ai-bubble');
       const starBtn = loadDiv.querySelector('.star-chat-btn');
+      const stopThinking = startThinkingAnimation(thinkBubble);
 
       const form = new FormData();
       form.append('message', message);
+      if (chatHistory.length) form.append('chat_history', JSON.stringify(chatHistory));
       if (file) form.append('file', file);
       if (currentUser) form.append('user_id', currentUser.id);
       clearFile();
@@ -911,25 +901,18 @@
       let reply = '';
       try {
         const res = await fetch(API + '/chat', { method: 'POST', body: form });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `AI request failed (${res.status}).`);
         reply = data.reply || 'No response.';
-      } catch (_) {
-        const userCtx = currentUser
-          ? `User: ${currentUser.fullName} | Income: ₹${P.income} | Field: ${obAnswers['ob-field'] || '?'} | Insurance: ${obAnswers['ob-insurance'] || '?'} | Emergency: ${obAnswers['ob-emergency'] || '?'}`
-          : 'Guest user — no profile data available';
-        const sys = `You are Finace's Smart Finance Assistant for Indian earners. Be warm, friendly, concise. Use bullets for lists. End with a next step. Never guarantee returns.\n${userCtx}`;
-        try {
-          const res = await fetch('https://api.anthropic.com/v1/messages', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: 'claude-sonnet-4-20250514', max_tokens: 800, system: sys, messages: chatHistory })
-          });
-          const data = await res.json();
-          reply = data.content?.map(c => c.text || '').join('') || 'Sorry, something went wrong.';
-        } catch (e) { reply = 'Error connecting to AI server.'; }
+      } catch (error) {
+        console.error('Chat request failed:', error);
+        reply = 'Finace AI is temporarily unavailable. Please try again shortly.';
+      } finally {
+        stopThinking();
       }
 
       thinkBubble.innerHTML = formatReply(reply);
-      thinkBubble.classList.remove('thinking-bubble');
+      thinkBubble.classList.remove('t-think');
       loadDiv.dataset.msgText = reply;
       starBtn.disabled = false;
       chatHistory.push({ role: 'assistant', content: reply });
@@ -991,8 +974,8 @@
             return;
           }
         }
-        document.getElementById('gold-val').textContent = '₹6,500';
-        document.getElementById('silver-val').textContent = '₹75';
+        document.getElementById('gold-val').textContent = 'Unavailable';
+        document.getElementById('silver-val').textContent = 'Unavailable';
       }
     }
     function showRateDetails() { showToast('🪙', 'Gold & silver rates are live market prices'); }
@@ -1005,9 +988,14 @@
     document.addEventListener('click', () => { const m = document.getElementById('avatar-menu'); if (m) m.classList.remove('open'); });
 
     /* ── THEME ──────────────────────────────────────────────── */
-    function initTheme() { setTheme(localStorage.getItem('ft_theme') || localStorage.getItem('theme') || 'light'); }
-    function toggleTheme() { const c = document.documentElement.getAttribute('data-theme') || 'light', n = c === 'light' ? 'dark' : 'light'; setTheme(n); localStorage.setItem('ft_theme', n); }
-    function setTheme(theme) { document.documentElement.setAttribute('data-theme', theme); const icon = document.getElementById('theme-icon'); if (icon) icon.textContent = theme === 'dark' ? '☀️' : '🌙'; }
+    function initTheme() { setTheme(localStorage.getItem('ft_theme') || localStorage.getItem('theme') || 'dark'); }
+    function toggleTheme() { const c = document.documentElement.getAttribute('data-theme') || 'dark', n = c === 'light' ? 'dark' : 'light'; setTheme(n); }
+    function setTheme(theme) {
+      if (window.finaceTheme) window.finaceTheme.setTheme(theme);
+      else document.documentElement.setAttribute('data-theme', theme);
+      const icon = document.getElementById('theme-icon');
+      if (icon) icon.textContent = theme === 'dark' ? '☀️' : '🌙';
+    }
 
     /* ── DOM READY ──────────────────────────────────────────── */
     document.addEventListener('DOMContentLoaded', () => {
@@ -1028,7 +1016,7 @@
       if (msgInput) msgInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
 
       // Wire sidebar avatar → profile
-      ['sidebar-av'].forEach(id => {
+      ['sb-av'].forEach(id => {
         const el = document.getElementById(id);
         if (el) { el.style.cursor = 'pointer'; el.addEventListener('click', () => goToProfile()); }
       });
@@ -1111,35 +1099,6 @@
 
     .ai-bubble .ai-para-break {
       height: 8px
-    }
-
-    .thinking-bubble {
-      opacity: .7
-    }
-
-    .thinking-dots span {
-      animation: blink 1.2s infinite
-    }
-
-    .thinking-dots span:nth-child(2) {
-      animation-delay: .2s
-    }
-
-    .thinking-dots span:nth-child(3) {
-      animation-delay: .4s
-    }
-
-    @keyframes blink {
-
-      0%,
-      80%,
-      100% {
-        opacity: 0
-      }
-
-      40% {
-        opacity: 1
-      }
     }
 
     .ai-bubble-container {
@@ -1356,6 +1315,58 @@
       border-color: #4f46e5;
       color: #4f46e5;
       transform: translateY(-1px);
+    }
+
+    html[data-theme] body.capitalio-chat-page .suggestion-overlay {
+      padding:clamp(16px,4vh,32px);background:var(--chat-scrim)!important;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)
+    }
+    html[data-theme] body.capitalio-chat-page .suggestion-modal {
+      display:flex;flex-direction:column;width:min(560px,calc(100vw - 32px));max-height:min(88vh,760px);overflow:hidden;
+      border:1px solid var(--cap-edge)!important;border-radius:12px!important;background:var(--cap-card)!important;color:var(--cap-text)!important;
+      box-shadow:0 28px 80px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.08)!important
+    }
+    html[data-theme] body.capitalio-chat-page .suggestion-header {
+      display:flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:18px 22px;
+      border:0;border-bottom:1px solid var(--cap-border)!important;border-radius:0;background:var(--cap-raised)!important;text-align:left
+    }
+    html[data-theme] body.capitalio-chat-page .suggestion-icon {
+      flex:0 0 auto;margin:0;background:none!important;color:var(--cap-secondary)!important;font-size:1.3rem;
+      -webkit-text-fill-color:currentColor
+    }
+    html[data-theme] body.capitalio-chat-page .suggestion-header h3 {
+      flex:1;margin:0;background:none!important;color:var(--cap-text)!important;font-size:1.05rem;font-weight:650;text-align:left;
+      -webkit-text-fill-color:currentColor
+    }
+    html[data-theme] body.capitalio-chat-page .suggestion-close {
+      position:static;flex:0 0 34px;width:34px;height:34px;border:1px solid var(--cap-border)!important;border-radius:8px!important;
+      background:var(--cap-surface)!important;color:var(--cap-secondary)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:none
+    }
+    html[data-theme] body.capitalio-chat-page .suggestion-close:hover { transform:none;background:var(--cap-hover)!important;border-color:var(--cap-edge)!important;color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page .suggestion-content { display:flex;flex:1;flex-direction:column;min-height:0;overflow-y:auto;padding:18px 22px 20px;background:transparent!important; }
+    html[data-theme] body.capitalio-chat-page .suggestion-text {
+      max-height:min(54vh,500px);overflow:auto;margin-bottom:16px;padding:18px 20px;border:1px solid var(--cap-border)!important;border-radius:10px!important;
+      background:var(--cap-raised)!important;color:var(--cap-secondary)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)!important;font-size:.9rem;line-height:1.65
+    }
+    html[data-theme] body.capitalio-chat-page .suggestion-text::before { height:2px;background:linear-gradient(90deg,var(--cap-edge),transparent); }
+    html[data-theme] body.capitalio-chat-page .suggestion-text :is(strong,.ai-h1,.ai-h2) { color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page .suggestion-text em { color:var(--cap-secondary)!important; }
+    html[data-theme] body.capitalio-chat-page .suggestion-text :is(.ai-h1,.ai-h2) { border-color:var(--cap-border)!important; }
+    html[data-theme] body.capitalio-chat-page .suggestion-text :is(.ai-h3,.ai-list-num,.ai-list-bullet) { color:var(--cap-accent)!important; }
+    html[data-theme] body.capitalio-chat-page .suggestion-text .ai-list-text { color:var(--cap-secondary)!important; }
+    html[data-theme] body.capitalio-chat-page .suggestion-text::-webkit-scrollbar-track { background:var(--cap-surface); }
+    html[data-theme] body.capitalio-chat-page .suggestion-text::-webkit-scrollbar-thumb { background:var(--cap-edge); }
+    html[data-theme] body.capitalio-chat-page .suggestion-actions { justify-content:flex-end;gap:8px;flex-wrap:wrap; }
+    html[data-theme] body.capitalio-chat-page .suggestion-btn { min-width:0;min-height:38px;padding:9px 14px;border:1px solid var(--cap-border)!important;border-radius:8px!important;font-family:'Outfit',sans-serif;font-size:.82rem;font-weight:600; }
+    html[data-theme] body.capitalio-chat-page .suggestion-btn.primary { border-color:var(--cap-edge)!important;background:var(--cap-btn)!important;color:var(--cap-on-btn)!important;box-shadow:0 3px 10px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.18)!important; }
+    html[data-theme] body.capitalio-chat-page .suggestion-btn.primary:hover { transform:translateY(-1px);background:var(--cap-btn-hover)!important;box-shadow:var(--cap-hover-shadow)!important; }
+    html[data-theme] body.capitalio-chat-page .suggestion-btn.secondary { border-color:var(--cap-border)!important;background:var(--cap-surface)!important;color:var(--cap-secondary)!important;backdrop-filter:none; }
+    html[data-theme] body.capitalio-chat-page .suggestion-btn.secondary:hover { transform:none;border-color:var(--cap-edge)!important;background:var(--cap-hover)!important;color:var(--cap-text)!important; }
+    html[data-theme] body.capitalio-chat-page .suggestion-btn:disabled { opacity:.58;cursor:not-allowed; }
+    @media(max-width:640px) {
+      html[data-theme] body.capitalio-chat-page .suggestion-header { padding:14px 16px; }
+      html[data-theme] body.capitalio-chat-page .suggestion-content { padding:14px 16px 16px; }
+      html[data-theme] body.capitalio-chat-page .suggestion-actions { justify-content:stretch; }
+      html[data-theme] body.capitalio-chat-page .suggestion-btn { flex:1 1 auto; }
     }
   </style>
   <script src="index_fix.js"></script>

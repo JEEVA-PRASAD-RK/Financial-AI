@@ -2,12 +2,12 @@
 <html lang="en">
 
 <head>
+  <script src="theme-controller.js"></script>
+  <script src="auth-session.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <title>Investment Details — Finace</title>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap"
-    rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="finace-dark.css" />
   <!-- Apply saved theme before render -->
   <script>try{var t=localStorage.getItem('ft_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
@@ -36,7 +36,7 @@
       --border-accent: rgba(0,212,200,0.2);
       --text-primary: #f0f4ff;
       --text-secondary: #9ba3bf;
-      --text-muted: #6b7280;
+      --text-muted: #8D96A5;
       --green: #10b981;
       --green-bg: rgba(16,185,129,0.12);
       --green-bd: rgba(16,185,129,0.3);
@@ -214,12 +214,16 @@
     }
 
     .top-nav-title {
-      font-size: 1rem;
-      font-weight: 700;
+      min-width: 0;
       color: var(--text-primary);
-      display: flex;
-      align-items: center;
-      gap: 10px
+    }
+
+    .top-nav-title h1 {
+      margin: 0;
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+      line-height: 1
     }
 
     .top-nav-icon {
@@ -429,64 +433,78 @@
     }
 
     /* ── Light mode overrides for investment-detail.html ── */
-    html[data-theme="light"] {
-      --bg-base: #f1f5f9;
-      --bg-card: #ffffff;
-      --bg-card2: #f8fafc;
-      --bg-hover: #f1f5f9;
-      --border: rgba(0,0,0,0.08);
-      --border-accent: rgba(8,145,178,0.3);
-      --text-primary: #0f172a;
-      --text-secondary: #475569;
-      --text-muted: #94a3b8;
-      --green: #16a34a;
-      --green-bg: rgba(22,163,74,0.08);
-      --green-bd: rgba(22,163,74,0.25);
-      --red: #dc2626;
-      --red-bg: rgba(220,38,38,0.08);
-      --amber: #d97706;
-      --amber-bg: rgba(217,119,6,0.08);
-      --teal: #0891b2;
-      --teal-dark: #0e7490;
-      --white: #ffffff;
-    }
-    html[data-theme="light"] html,
-    html[data-theme="light"] body { background: #f1f5f9 !important; color: #0f172a !important; }
-    html[data-theme="light"] .sidebar { background: #ffffff !important; border-right-color: #e2e8f0 !important; }
-    html[data-theme="light"] .top-nav { background: rgba(255,255,255,0.96) !important; border-bottom-color: #e2e8f0 !important; }
-    html[data-theme="light"] .detail-hero { background: #ffffff !important; border-color: #e2e8f0 !important; }
-    html[data-theme="light"] .detail-hero h1 { color: #0f172a !important; }
-    html[data-theme="light"] .detail-hero p  { color: #475569 !important; }
-    html[data-theme="light"] .detail-info-box { background: #ffffff !important; border-color: #e2e8f0 !important; }
-    html[data-theme="light"] .detail-info-box .label { color: #64748b !important; }
-    html[data-theme="light"] .detail-info-box .val   { color: #0f172a !important; }
-    html[data-theme="light"] .detail-section { background: #ffffff !important; border-color: #e2e8f0 !important; }
-    html[data-theme="light"] .detail-section h2 { color: #0f172a !important; border-bottom-color: #e2e8f0 !important; }
-    html[data-theme="light"] .detail-section p,
-    html[data-theme="light"] .detail-section li { color: #475569 !important; }
-    html[data-theme="light"] .detail-section strong { color: #0f172a !important; }
-    html[data-theme="light"] .example-box { background: rgba(8,145,178,0.05) !important; border-color: rgba(8,145,178,0.2) !important; }
-    html[data-theme="light"] .example-box h4 { color: #0891b2 !important; }
-    html[data-theme="light"] .example-box p  { color: #475569 !important; }
-    html[data-theme="light"] .sb-user-row { background: #f8fafc !important; }
-    html[data-theme="light"] .sb-name  { color: #0f172a !important; }
-    html[data-theme="light"] .sb-sub   { color: #64748b !important; }
-    html[data-theme="light"] .sb-uname { color: #0f172a !important; }
-    html[data-theme="light"] .nav-item { color: #64748b !important; }
-    html[data-theme="light"] .nav-item:hover { background: #f1f5f9 !important; color: #0f172a !important; }
-    html[data-theme="light"] .nav-item.active { background: linear-gradient(135deg,#0e7490,#0891b2) !important; color: #fff !important; }
-    html[data-theme="light"] .top-nav-title { color: #0f172a !important; }
-    html[data-theme="light"] .tb-back { background: #f1f5f9 !important; border-color: rgba(8,145,178,0.25) !important; color: #0891b2 !important; }
   </style>
+  <link rel="stylesheet" href="theme-common.css" />
+  <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script src="cursor-light.js" defer></script>
+  <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <style>
+    html[data-theme] body.capitalio-page {
+      --bg: var(--cap-canvas);
+      --bg-base: var(--cap-canvas);
+      --bg-card: var(--cap-surface);
+      --bg-card2: var(--cap-raised);
+      --bg-hover: var(--cap-hover);
+      --border: var(--cap-border);
+      --border-accent: var(--cap-edge);
+      --text-primary: var(--cap-text);
+      --text-secondary: var(--cap-secondary);
+      --text-muted: var(--cap-muted);
+      --green: var(--cap-positive);
+      --green-bg: color-mix(in srgb, var(--cap-positive) 12%, transparent);
+      --green-bd: color-mix(in srgb, var(--cap-positive) 30%, transparent);
+      --red: var(--cap-negative);
+      --red-bg: color-mix(in srgb, var(--cap-negative) 12%, transparent);
+      --amber: var(--cap-warning);
+      --amber-bg: color-mix(in srgb, var(--cap-warning) 12%, transparent);
+      --teal: var(--cap-accent);
+      --teal-dark: var(--cap-edge);
+      --white: var(--cap-surface);
+      --sh-sm: var(--cap-card-shadow);
+      --sh-md: var(--cap-hover-shadow);
+    }
+    html[data-theme] body.capitalio-page .content {
+      max-width: none;
+    }
+    html[data-theme] body.capitalio-page .detail-hero-icon {
+      border: 1px solid var(--cap-edge);
+      border-radius: 8px;
+      background: var(--cap-icon);
+      color: #F2F4F7;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
+    }
+    html[data-theme] body.capitalio-page .detail-section h2 {
+      color: var(--cap-text);
+      border-bottom-color: var(--cap-border);
+    }
+    html[data-theme] body.capitalio-page .detail-section :is(p,li,div) {
+      color: var(--cap-secondary);
+    }
+    html[data-theme] body.capitalio-page .detail-section strong {
+      color: var(--cap-text);
+    }
+    html[data-theme] body.capitalio-page .example-box {
+      border-color: var(--cap-edge);
+      background: var(--cap-raised);
+    }
+    html[data-theme] body.capitalio-page .example-box h4 {
+      color: var(--cap-text);
+    }
+    html[data-theme] body.capitalio-page .example-box p {
+      color: var(--cap-secondary);
+    }
+  </style>
+  <link rel="stylesheet" href="cookie-consent.css" />
+  <script src="cookie-consent.js" defer></script>
 </head>
 
-<body>
+<body class="capitalio-page capitalio-investment-detail-page">
   <div class="layout">
     <aside class="sidebar">
       <div class="sb-brand">
-        <div style="width:42px;height:42px;border-radius:12px;overflow:hidden;flex-shrink:0">
-          <img src="FinaceLogo.jpeg" alt="Finace"
-            style="width:42px;height:42px;object-fit:contain;border-radius:12px" />
+        <div class="sb-icon">
+          <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
+            onerror="this.style.display='none';this.parentElement.textContent='💼'" />
         </div>
         <div>
           <div class="sb-name">Finace</div>
@@ -494,30 +512,37 @@
         </div>
       </div>
       <nav class="sb-nav">
-        <button class="nav-item" onclick="window.location.href='Home.html'">🏠 Home</button>
-        <button class="nav-item" onclick="window.location.href='dashboard.html'">⊞ Dashboard</button>
-        <button class="nav-item active">📈 Investments</button>
-        <button class="nav-item" onclick="window.location.href='suggestions.html'">⭐ Suggestions</button>
-        <button class="nav-item" onclick="window.location.href='networth.html'">⚖️ Net Worth</button>
+        <div class="sb-section">Menu</div>
+        <button class="nav-item" onclick="window.location.href='Home.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 8 7-5 7 5v8a1 1 0 0 1-1 1h-4v-5H8v5H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+        <button class="nav-item" onclick="window.location.href='dashboard.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></svg>Dashboard</button>
+        <button class="nav-item active" aria-current="page"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15.5 7.2 11l3 2.5L17 6"/><path d="M12.5 6H17v4.5"/></svg>Investments</button>
+        <button class="nav-item" onclick="window.location.href='suggestions.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 1.7 5.3L17 9l-5.3 1.7L10 16l-1.7-5.3L3 9l5.3-1.7z"/><path d="m16 13 .8 2.2L19 16l-2.2.8L16 19l-.8-2.2L13 16l2.2-.8z"/></svg>Suggestions</button>
+        <button class="nav-item" onclick="window.location.href='networth.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 5h10M6 5l-3 6h6zM14 5l-3 6h6zM7 17h6"/></svg>Net Worth</button>
+        <button class="nav-item" onclick="window.location.href='Notifications.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0c0 6 2 6 2 7H3c0-1 2-1 2-7M8 17a2 2 0 0 0 4 0"/></svg>Notifications</button>
+        <button class="nav-item" onclick="window.location.href='index.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2h7A2.5 2.5 0 0 1 16 4.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.5a2.5 2.5 0 0 1-1-2z"/><path d="M7 6.5h6M7 9.5h4"/></svg>AI Chatbot</button>
       </nav>
       <div class="sb-user">
         <div class="sb-user-row">
-          <div class="sb-av" id="sb-av" title="My Profile" onclick="window.location.href='profile.html'">F</div>
-          <div>
-            <div class="sb-uname" id="sb-uname" onclick="window.location.href='profile.html'">User</div>
+          <a class="sb-av" id="sb-av" href="profile.html" title="My Profile" aria-label="Open profile">G</a>
+          <div class="sb-profile-copy">
+            <a class="sb-uname" id="sb-uname" href="profile.html">Guest</a>
+            <div class="sb-uemail" id="sb-uemail">Not logged in</div>
           </div>
         </div>
-        <button class="sb-logout" onclick="doLogout()">→ Logout</button>
+        <button class="sb-logout" id="sb-logout-btn" style="display:none" onclick="doLogout()">→ Logout</button>
       </div>
     </aside>
 
     <div class="main">
       <div class="top-nav">
         <div class="top-nav-title">
-          <div class="top-nav-icon">📈</div>
-          <span id="page-title">Investment Details</span>
+          <h1 id="page-title">Investment Details</h1>
+          <div class="tn-meta"><span>Smart Finance Assistant</span><i class="tn-dot"></i><span>All values in <b>INR</b></span></div>
         </div>
-        <a class="tb-back" href="investment.html">← Back to Investments</a>
+        <div class="top-nav-right">
+          <a class="tb-back" href="investment.html">← Back to Investments</a>
+          <div id="finace-theme-toggle" aria-label="Theme"></div>
+        </div>
       </div>
       <div class="content" id="detail-content">
         <p style="color:var(--text-muted);padding:40px;text-align:center">Loading…</p>
@@ -622,7 +647,7 @@
       document.getElementById('page-title').textContent = d.name + ' Details';
 
       document.getElementById('detail-content').innerHTML = `
-        <div class="detail-hero">
+        <div class="detail-hero card">
           <div class="detail-hero-icon">${d.icon}</div>
           <div>
             <h1>${d.name}</h1>
@@ -631,33 +656,33 @@
         </div>
 
         <div class="detail-info-strip">
-          <div class="detail-info-box"><div class="label">Returns</div><div class="val">${d.returnRange}</div></div>
-          <div class="detail-info-box"><div class="label">Lock-in</div><div class="val">${d.lockIn}</div></div>
-          <div class="detail-info-box"><div class="label">Risk</div><div class="val"><span class="inv-risk ${d.riskClass}">${d.risk}</span></div></div>
-          <div class="detail-info-box"><div class="label">Tax Benefit</div><div class="val" style="font-size:.78rem">${d.taxInfo}</div></div>
+          <div class="detail-info-box card"><div class="label">Returns</div><div class="val">${d.returnRange}</div></div>
+          <div class="detail-info-box card"><div class="label">Lock-in</div><div class="val">${d.lockIn}</div></div>
+          <div class="detail-info-box card"><div class="label">Risk</div><div class="val"><span class="inv-risk ${d.riskClass}">${d.risk}</span></div></div>
+          <div class="detail-info-box card"><div class="label">Tax Benefit</div><div class="val" style="font-size:.78rem">${d.taxInfo}</div></div>
         </div>
 
-        <div class="detail-section">
+        <div class="detail-section card">
           <h2><span>⚙️</span> How It Works</h2>
           <div>${formatText(d.howItWorks)}</div>
         </div>
 
-        <div class="detail-section">
+        <div class="detail-section card">
           <h2><span>✅</span> Advantages</h2>
           <ul>${d.advantages.map(a => '<li>' + a + '</li>').join('')}</ul>
         </div>
 
-        <div class="detail-section">
+        <div class="detail-section card">
           <h2><span>⚠️</span> Risks & Considerations</h2>
           <ul>${d.risks.map(r => '<li>' + r + '</li>').join('')}</ul>
         </div>
 
-        <div class="detail-section">
+        <div class="detail-section card">
           <h2><span>💰</span> Taxation Details</h2>
           <div>${formatText(d.taxation)}</div>
         </div>
 
-        <div class="detail-section">
+        <div class="detail-section card">
           <h2><span>📌</span> Real-World Example</h2>
           <div class="example-box">
             <h4>Example Scenario</h4>
@@ -671,37 +696,23 @@
     }
 
     function loadSession() {
-      try {
-        const s = localStorage.getItem('ft_user');
-        if (s) {
-          const u = JSON.parse(s);
-          document.getElementById('sb-av').textContent = u.initials || '?';
-          document.getElementById('sb-uname').textContent = u.fullName || u.name;
-        }
-      } catch (_) {}
+      const user = window.finaceAuth.getUser();
+      if (!user) return;
+      document.getElementById('sb-av').textContent = user.initials || (user.fullName || user.name || 'U')[0].toUpperCase();
+      document.getElementById('sb-uname').textContent = user.fullName || user.name || 'User';
+      document.getElementById('sb-uemail').textContent = user.email || '—';
+      document.getElementById('sb-logout-btn').style.display = '';
     }
 
     function doLogout() {
-      localStorage.removeItem('ft_user');
-      localStorage.removeItem('ft_ob');
-      localStorage.removeItem('ft_P');
-      window.location.href = 'Home.html';
+      window.finaceAuth.logout();
     }
 
     document.addEventListener('DOMContentLoaded', () => { loadSession(); loadPage(); });
   </script>
 
-  <!-- AI FLOAT BUTTON -->
-  <div style="position:fixed;bottom:28px;right:28px;z-index:9000;display:flex;flex-direction:column;align-items:flex-end;gap:8px">
-    <div style="background:rgba(0,212,200,0.12);border:1px solid rgba(0,212,200,0.3);border-radius:20px;padding:5px 12px;font-size:.68rem;font-weight:600;color:#00D4C8;backdrop-filter:blur(8px);white-space:nowrap">
-      Chat with AI Advisor ✦
-    </div>
-    <button onclick="window.location.href='index.html'"
-      style="display:flex;align-items:center;gap:9px;background:linear-gradient(135deg,#00D4C8,#006B66);border:none;color:#fff;padding:11px 20px;border-radius:14px;font-size:.83rem;font-weight:700;cursor:pointer;box-shadow:0 8px 28px rgba(0,212,200,0.35);transition:all .25s;font-family:Inter,sans-serif"
-      onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 12px 36px rgba(0,212,200,0.45)'"
-      onmouseout="this.style.transform='';this.style.boxShadow='0 8px 28px rgba(0,212,200,0.35)'">
-      🤖 Ask AI Advisor
-    </button>
+  <div class="ai-advisor-wrap">
+    <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
   </div>
 
 </body>
