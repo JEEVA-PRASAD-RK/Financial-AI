@@ -2,10 +2,12 @@
 <html lang="en">
 
 <head>
+  <script src="theme-controller.js"></script>
+  <script src="auth-session.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <title>Investments — Finace</title>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="finace-dark.css" />
   <!-- Apply saved theme before page renders to avoid flash -->
   <script>try{var t=localStorage.getItem('ft_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
@@ -16,7 +18,8 @@
     .layout{display:flex;min-height:100vh}
     .sidebar{width:240px;flex-shrink:0;background:var(--white);border-right:1px solid var(--sl200);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;box-shadow:2px 0 8px rgba(0,0,0,.04);z-index:10}
     .sb-brand{padding:22px 20px 18px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--sl200)}
-    .sb-icon{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--violet),var(--indigo));display:flex;align-items:center;justify-content:center;font-size:1.2rem;color:#fff;flex-shrink:0;box-shadow:0 4px 12px rgba(124,58,237,.35)}
+    .sb-icon{width:42px;height:42px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .sb-icon img{display:block;width:100%;height:100%;object-fit:contain}
     .sb-name{font-size:.95rem;font-weight:700;color:var(--sl900);line-height:1.2}
     .sb-sub{font-size:.72rem;color:var(--sl500)}
     .sb-nav{flex:1;padding:16px 12px}
@@ -95,237 +98,26 @@
     .sb-logout.hidden,.logout-btn.hidden{display:none!important}
     .toast.show{transform:translateY(0) scale(1);opacity:1}
     @media(max-width:1100px){.inv-grid{grid-template-columns:repeat(3,1fr)}}
-    @media(max-width:860px){.sidebar{display:none}.inv-grid{grid-template-columns:repeat(2,1fr)}.content{padding:18px 14px}}
+    @media(max-width:860px){.inv-grid{grid-template-columns:repeat(2,1fr)}.content{padding:18px 14px}}
     @media(max-width:500px){.inv-grid{grid-template-columns:1fr}.calc-row{grid-template-columns:1fr}}
   </style>
 
-  <style>
-    /* ══════════════════════════════════════════
-       DARK THEME OVERRIDE — only when dark
-    ══════════════════════════════════════════ */
-    html[data-theme="dark"] {
-      --white: #111827;
-      --sl50:  rgba(255,255,255,.04);
-      --sl100: rgba(255,255,255,.05);
-      --sl200: rgba(255,255,255,.08);
-      --sl300: rgba(255,255,255,.12);
-      --sl500: rgba(255,255,255,.45);
-      --sl900: #f0f4ff;
-      --indigo: #00D4C8;
-      --indigo-light: rgba(0,212,200,.1);
-      --indigo-mid:   rgba(0,212,200,.25);
-      --violet: #8B5CF6;
-      --green:  #00E87A;
-      --green-bg: rgba(0,232,122,.08);
-      --green-bd: rgba(0,232,122,.3);
-      --red:    #FF4D6A;
-      --red-bg: rgba(255,77,106,.08);
-      --amber:  #FFB020;
-      --amber-bg: rgba(255,176,32,.08);
-      --sh-sm: 0 2px 8px rgba(0,0,0,.4);
-      --sh-md: 0 4px 16px rgba(0,0,0,.5);
-      --sh-indigo: 0 4px 20px rgba(0,212,200,.2);
-    }
 
-    html[data-theme="dark"] body {
-      background: #080c14 !important;
-      color: #f0f4ff !important;
-      font-family: 'Outfit', sans-serif !important;
-    }
-
-    /* ── Sidebar ── */
-    html[data-theme="dark"] .sidebar {
-      background: rgba(10,14,25,.97) !important;
-      border-right: 1px solid rgba(255,255,255,.08) !important;
-    }
-    html[data-theme="dark"] .sb-brand { border-bottom: 1px solid rgba(255,255,255,.08) !important; }
-    html[data-theme="dark"] .sb-name  { color: #f0f4ff !important; }
-    html[data-theme="dark"] .sb-sub, html[data-theme="dark"] .sb-uemail { color: rgba(255,255,255,.45) !important; }
-    html[data-theme="dark"] .nav-item { color: rgba(255,255,255,.45) !important; }
-    html[data-theme="dark"] .nav-item:hover { background: rgba(255,255,255,.06) !important; color: #f0f4ff !important; }
-    html[data-theme="dark"] .nav-item.active {
-      background: linear-gradient(135deg,#00D4C8,#006B66) !important;
-      color: #000 !important;
-      box-shadow: 0 4px 14px rgba(0,212,200,.25) !important;
-    }
-    html[data-theme="dark"] .sb-user { border-top: 1px solid rgba(255,255,255,.08) !important; }
-    html[data-theme="dark"] .sb-user-row { background: rgba(255,255,255,.04) !important; }
-    html[data-theme="dark"] .sb-uname { color: #f0f4ff !important; }
-    html[data-theme="dark"] .sb-logout { color: #FF4D6A !important; }
-    html[data-theme="dark"] .sb-logout:hover { background: rgba(255,77,106,.08) !important; }
-
-    /* ── Top nav ── */
-    html[data-theme="dark"] .top-nav {
-      background: rgba(8,12,20,.92) !important;
-      border-bottom: 1px solid rgba(255,255,255,.08) !important;
-      box-shadow: none !important;
-    }
-    html[data-theme="dark"] .top-nav * { color: #f0f4ff !important; }
-
-    /* ── Investment cards ── */
-    html[data-theme="dark"] .inv-card {
-      background: rgba(255,255,255,.04) !important;
-      border: 1px solid rgba(255,255,255,.08) !important;
-    }
-    html[data-theme="dark"] .inv-card:hover {
-      border-color: rgba(0,212,200,.35) !important;
-      background: rgba(0,212,200,.04) !important;
-      box-shadow: 0 10px 40px rgba(0,0,0,.5) !important;
-    }
-    html[data-theme="dark"] .inv-card h3 { color: #f0f4ff !important; }
-    html[data-theme="dark"] .inv-card-desc { color: rgba(255,255,255,.45) !important; }
-    html[data-theme="dark"] .inv-card-footer { border-top: 1px solid rgba(255,255,255,.08) !important; }
-    html[data-theme="dark"] .inv-card-footer span { color: #00D4C8 !important; }
-    html[data-theme="dark"] .inv-card-arrow { color: rgba(255,255,255,.35) !important; }
-
-    /* ── Page header ── */
-    html[data-theme="dark"] .page-header h1 { color: #f0f4ff !important; }
-    html[data-theme="dark"] .page-header p  { color: rgba(255,255,255,.45) !important; }
-
-    /* ══════════════════════════════════════
-       MODAL — dark theme
-    ══════════════════════════════════════ */
-    html[data-theme="dark"] .modal-box {
-      background: #0d1220 !important;
-      border: 1px solid rgba(255,255,255,.1) !important;
-      color: #f0f4ff !important;
-      box-shadow: 0 28px 70px rgba(0,0,0,.7) !important;
-    }
-    html[data-theme="dark"] .modal-header {
-      background: #0d1220 !important;
-      border-bottom: 1px solid rgba(255,255,255,.08) !important;
-      border-radius: 22px 22px 0 0 !important;
-    }
-    html[data-theme="dark"] .modal-header h2 { color: #f0f4ff !important; }
-    html[data-theme="dark"] .modal-close { color: rgba(255,255,255,.4) !important; }
-    html[data-theme="dark"] .modal-close:hover {
-      background: rgba(255,77,106,.12) !important;
-      color: #FF4D6A !important;
-    }
-    html[data-theme="dark"] .modal-desc { color: rgba(240,244,255,.8) !important; }
-    html[data-theme="dark"] .modal-info-item {
-      background: rgba(255,255,255,.05) !important;
-      border: 1px solid rgba(255,255,255,.08) !important;
-    }
-    html[data-theme="dark"] .modal-info-label { color: rgba(255,255,255,.45) !important; }
-    html[data-theme="dark"] .modal-info-val   { color: #f0f4ff !important; }
-    html[data-theme="dark"] .calc-section { border-top: 1px solid rgba(255,255,255,.08) !important; }
-    html[data-theme="dark"] .calc-title   { color: #f0f4ff !important; }
-    html[data-theme="dark"] .calc-field label { color: rgba(255,255,255,.45) !important; }
-    html[data-theme="dark"] .calc-field input,
-    html[data-theme="dark"] .calc-field select {
-      background: rgba(255,255,255,.05) !important;
-      border: 1.5px solid rgba(255,255,255,.1) !important;
-      color: #f0f4ff !important;
-    }
-    html[data-theme="dark"] .calc-field input:focus,
-    html[data-theme="dark"] .calc-field select:focus {
-      border-color: rgba(0,212,200,.5) !important;
-      background: rgba(0,212,200,.04) !important;
-    }
-    html[data-theme="dark"] .calc-field input::placeholder { color: rgba(255,255,255,.28) !important; }
-    html[data-theme="dark"] .calc-field select option {
-      background: #0d1220 !important;
-      color: #f0f4ff !important;
-    }
-    html[data-theme="dark"] input[type="range"] { background: rgba(255,255,255,.12) !important; }
-    html[data-theme="dark"] .calc-range-label   { color: rgba(255,255,255,.45) !important; }
-    html[data-theme="dark"] .calc-range-val     { color: #00D4C8 !important; }
-    html[data-theme="dark"] .live-price-warn { color: #FFB020 !important; }
-    html[data-theme="dark"] .toast {
-      background: rgba(13,18,32,.95) !important;
-      border: 1px solid rgba(255,255,255,.08) !important;
-    }
-
-    /* ══════════════════════════════════════
-       LIGHT THEME OVERRIDES
-    ══════════════════════════════════════ */
-    html[data-theme="light"] body {
-      background: #f1f5f9 !important;
-      color: #0f172a !important;
-    }
-    html[data-theme="light"] .sidebar {
-      background: #ffffff !important;
-      border-right: 1px solid #e2e8f0 !important;
-    }
-    html[data-theme="light"] .sb-name  { color: #0f172a !important; }
-    html[data-theme="light"] .sb-sub, html[data-theme="light"] .sb-uemail { color: #64748b !important; }
-    html[data-theme="light"] .nav-item { color: #475569 !important; }
-    html[data-theme="light"] .nav-item:hover { background: #f1f5f9 !important; color: #0f172a !important; }
-    html[data-theme="light"] .nav-item.active {
-      background: linear-gradient(135deg,#4f46e5,#7c3aed) !important;
-      color: #fff !important;
-    }
-    html[data-theme="light"] .sb-user-row { background: #f8fafc !important; }
-    html[data-theme="light"] .sb-uname { color: #0f172a !important; }
-    html[data-theme="light"] .top-nav {
-      background: rgba(255,255,255,0.96) !important;
-      border-bottom: 1px solid #e2e8f0 !important;
-    }
-    html[data-theme="light"] .top-nav * { color: #0f172a !important; }
-    html[data-theme="light"] .page-header h1 { color: #0f172a !important; }
-    html[data-theme="light"] .page-header p  { color: #475569 !important; }
-    html[data-theme="light"] .inv-card {
-      background: #ffffff !important;
-      border: 1px solid #e2e8f0 !important;
-    }
-    html[data-theme="light"] .inv-card h3 { color: #0f172a !important; }
-    html[data-theme="light"] .inv-card-desc { color: #475569 !important; }
-    html[data-theme="light"] .inv-card-footer { border-top: 1px solid #e2e8f0 !important; }
-    html[data-theme="light"] .inv-card-footer span { color: #4f46e5 !important; }
-    html[data-theme="light"] .inv-card-arrow { color: #94a3b8 !important; }
-
-    /* Modal — light */
-    html[data-theme="light"] .modal-box {
-      background: #ffffff !important;
-      border: 1px solid #e2e8f0 !important;
-      color: #0f172a !important;
-      box-shadow: 0 28px 70px rgba(0,0,0,.15) !important;
-    }
-    html[data-theme="light"] .modal-header {
-      background: #ffffff !important;
-      border-bottom: 1px solid #e2e8f0 !important;
-    }
-    html[data-theme="light"] .modal-header h2 { color: #0f172a !important; }
-    html[data-theme="light"] .modal-close { color: #64748b !important; }
-    html[data-theme="light"] .modal-desc { color: #374151 !important; }
-    html[data-theme="light"] .modal-info-item {
-      background: #f8fafc !important;
-      border: 1px solid #e2e8f0 !important;
-    }
-    html[data-theme="light"] .modal-info-label { color: #64748b !important; }
-    html[data-theme="light"] .modal-info-val   { color: #0f172a !important; }
-    html[data-theme="light"] .calc-section { border-top: 2px solid #e2e8f0 !important; }
-    html[data-theme="light"] .calc-title   { color: #0f172a !important; }
-    html[data-theme="light"] .calc-field label { color: #475569 !important; }
-    html[data-theme="light"] .calc-field input,
-    html[data-theme="light"] .calc-field select {
-      background: #f8fafc !important;
-      border: 1.5px solid #e2e8f0 !important;
-      color: #0f172a !important;
-    }
-    html[data-theme="light"] .calc-field input::placeholder { color: #94a3b8 !important; }
-    html[data-theme="light"] .calc-field select option {
-      background: #ffffff !important;
-      color: #0f172a !important;
-    }
-    html[data-theme="light"] input[type="range"] { background: #e2e8f0 !important; }
-    html[data-theme="light"] .calc-range-label   { color: #475569 !important; }
-    html[data-theme="light"] .calc-range-val     { color: #4f46e5 !important; }
-    html[data-theme="light"] .toast {
-      background: #0f172a !important;
-      border: 1px solid #334155 !important;
-    }
-  </style>
+  <link rel="stylesheet" href="theme-common.css" />
+  <script src="cursor-light.js" defer></script>
+  <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <link rel="stylesheet" href="cookie-consent.css" />
+  <script src="cookie-consent.js" defer></script>
 </head>
 
-<body>
+<body class="capitalio-page capitalio-investments-page">
   <div class="aurora"><div class="aurora-1"></div><div class="aurora-2"></div><div class="aurora-3"></div></div>
   <div class="layout" style="position:relative;z-index:1">
     <aside class="sidebar">
       <div class="sb-brand">
-        <div class="sb-icon" style="background:none;box-shadow:none;padding:0;overflow:hidden">
-          <img src="FinaceLogo.jpeg" alt="Finace" style="width:42px;height:42px;object-fit:contain;border-radius:12px"/>
+        <div class="sb-icon">
+          <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace" />
         </div>
         <div>
           <div class="sb-name">Finace</div>
@@ -333,17 +125,20 @@
         </div>
       </div>
       <nav class="sb-nav">
-        <a class="nav-item" href="Home.html"><span>🏠</span> Home</a>
-        <a class="nav-item" href="dashboard.html"><span>⊞</span> Dashboard</a>
-        <a class="nav-item active" href="investment.html"><span>📈</span> Investments</a>
-        <a class="nav-item" href="suggestions.html"><span>⭐</span> Suggestions</a>
-        <a class="nav-item" href="networth.html"><span>⚖️</span> Net Worth</a>
+        <div class="sb-section">Menu</div>
+        <a class="nav-item" href="Home.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 8 7-5 7 5v8a1 1 0 0 1-1 1h-4v-5H8v5H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+        <a class="nav-item" href="dashboard.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></svg>Dashboard</a>
+        <a class="nav-item active" href="investment.html" aria-current="page"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15.5 7.2 11l3 2.5L17 6"/><path d="M12.5 6H17v4.5"/></svg>Investments</a>
+        <a class="nav-item" href="suggestions.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 1.7 5.3L17 9l-5.3 1.7L10 16l-1.7-5.3L3 9l5.3-1.7z"/><path d="m16 13 .8 2.2L19 16l-2.2.8L16 19l-.8-2.2L13 16l2.2-.8z"/></svg>Suggestions</a>
+        <a class="nav-item" href="networth.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 5h10M6 5l-3 6h6zM14 5l-3 6h6zM7 17h6"/></svg>Net Worth</a>
+        <a class="nav-item" href="Notifications.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0c0 6 2 6 2 7H3c0-1 2-1 2-7M8 17a2 2 0 0 0 4 0"/></svg>Notifications</a>
+        <a class="nav-item" href="index.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2h7A2.5 2.5 0 0 1 16 4.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.5a2.5 2.5 0 0 1-1-2z"/><path d="M7 6.5h6M7 9.5h4"/></svg>AI Chatbot</a>
       </nav>
       <div class="sb-user">
         <div class="sb-user-row">
-          <div class="sb-av" id="sb-av" title="My Profile" onclick="window.location.href='profile.html'">?</div>
-          <div>
-            <div class="sb-uname" id="sb-uname" onclick="window.location.href='profile.html'">Guest</div>
+          <a class="sb-av" id="sb-av" href="profile.html" title="My Profile" aria-label="Open profile">?</a>
+          <div class="sb-profile-copy">
+            <a class="sb-uname" id="sb-uname" href="profile.html">Guest</a>
             <div class="sb-uemail" id="sb-uemail">Not logged in</div>
           </div>
         </div>
@@ -354,7 +149,11 @@
     <div class="main">
       <div class="top-nav">
         <div class="top-nav-title">
-          <div class="top-nav-icon">📈</div>Investment Plans
+          <h1>Investments</h1>
+          <div class="tn-meta"><span>Smart Finance Assistant</span><i class="tn-dot"></i><span>All values in <b>INR</b></span></div>
+        </div>
+        <div class="top-nav-right">
+          <div id="finace-theme-toggle" aria-label="Theme"></div>
         </div>
       </div>
       <div class="content">
@@ -410,8 +209,7 @@
     }
 
     function doLogout() {
-      localStorage.removeItem('ft_user'); localStorage.removeItem('ft_ob'); localStorage.removeItem('ft_P');
-      window.location.href = 'Home.html';
+      window.finaceAuth.logout();
     }
 
     /* ── Hardcoded fallback rates (approximate Indian market rates) ── */
@@ -601,12 +399,8 @@
     });
   </script>
 
-  <!-- AI FLOAT BUTTON -->
-  <div style="position:fixed;bottom:28px;right:28px;z-index:9000">
-    <button onclick="window.location.href='index.html'"
-      style="display:flex;align-items:center;gap:9px;background:linear-gradient(135deg,#00D4C8,#006B66);border:none;color:#000;font-weight:700;padding:11px 20px;border-radius:14px;font-size:.83rem;cursor:pointer;box-shadow:0 8px 28px rgba(0,212,200,0.35);transition:all .25s;font-family:Inter,sans-serif"
-      onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 12px 36px rgba(0,212,200,0.45)'"
-      onmouseout="this.style.transform='';this.style.boxShadow='0 8px 28px rgba(0,212,200,0.35)'">🤖 Ask AI Advisor</button>
+  <div class="ai-advisor-wrap">
+    <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
   </div>
 </body>
 </html>

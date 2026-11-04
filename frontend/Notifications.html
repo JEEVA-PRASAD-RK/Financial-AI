@@ -1,192 +1,203 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script src="theme-controller.js"></script>
+  <script src="auth-session.js"></script>
+  <script src="notification-actions.js"></script>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
   <title>Notifications — Finace</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
-  <link rel="stylesheet" href="finace-dark.css" />
   <!-- Apply saved theme before render to avoid flash -->
   <script>try{var t=localStorage.getItem('ft_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
   <style>
-    :root {
-      --bg: #080c14; --bg2: #0d1220;
-      --teal: #00D4C8; --teal-dim: rgba(0,212,200,0.12);
-      --violet: #8B5CF6; --violet-dim: rgba(139,92,246,0.12);
-      --green: #00E87A; --green-dim: rgba(0,232,122,0.1);
-      --gold: #FFB020; --gold-dim: rgba(255,176,32,0.1);
-      --red: #FF4D6A; --red-dim: rgba(255,77,106,0.12);
-      --orange: #FF7043; --orange-dim: rgba(255,112,67,0.12);
-      --amber: #FFB020; --amber-dim: rgba(255,176,32,0.12);
-      --glass: rgba(255,255,255,0.04); --glassh: rgba(255,255,255,0.07);
-      --border: rgba(255,255,255,0.08); --borderh: rgba(0,212,200,0.3);
-      --mu: rgba(255,255,255,0.45); --text: #f0f4ff;
-      --sidebar-w: 230px;
-    }
-    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-    html,body{height:100%;font-family:'Outfit',sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden}
-    a{text-decoration:none;color:inherit}
-    button{font-family:'Outfit',sans-serif;cursor:pointer}
+/* ═══ Finace page kit — mirrors dashboard.html. All colours resolve to the shared --cap-* tokens
+   from theme-common.css, so Lunar Metal / Obsidian Black follow the existing theme controller. ═══ */
+:root { --radius: 12px; --radius-sm: 8px; --ease: cubic-bezier(.2,.7,.2,1); }
+*, *::before, *::after { box-sizing: border-box; }
+html { min-height: 100%; }
+body { margin: 0; min-height: 100vh; overflow-x: hidden; }
+button, input, textarea, select { font: inherit; }
+button { color: inherit; }
+a { color: inherit; text-decoration: none; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--cap-focus); outline-offset: 2px; }
 
-    /* AURORA */
-    .aurora{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-    .aurora-1{position:absolute;width:700px;height:700px;border-radius:50%;background:radial-gradient(circle,rgba(0,212,200,0.07) 0%,transparent 70%);top:-200px;left:-100px;animation:drift1 18s ease-in-out infinite}
-    .aurora-2{position:absolute;width:600px;height:600px;border-radius:50%;background:radial-gradient(circle,rgba(139,92,246,0.07) 0%,transparent 70%);bottom:-150px;right:-100px;animation:drift2 22s ease-in-out infinite}
-    @keyframes drift1{0%,100%{transform:translate(0,0)}50%{transform:translate(60px,40px)}}
-    @keyframes drift2{0%,100%{transform:translate(0,0)}50%{transform:translate(-50px,-30px)}}
+/* dashboard variable names → shared Capitalio tokens */
+html[data-theme] body.capitalio-page {
+  --tx-pri: var(--cap-text); --tx-sec: var(--cap-secondary); --tx-muted: var(--cap-muted);
+  --border2: var(--cap-edge);
+  --bg-card: var(--cap-surface); --bg-card2: var(--cap-raised); --bg-hover: var(--cap-hover);
+  --card-bg: var(--cap-card); --sh-card: var(--cap-card-shadow); --sh-hover: var(--cap-hover-shadow);
+  --icon-badge: var(--cap-icon); --icon-badge-fg: #F2F4F7;
+  --green-dim: color-mix(in srgb, var(--cap-positive) 12%, transparent);
+  --red-dim: color-mix(in srgb, var(--cap-negative) 12%, transparent);
+  --amber-dim: color-mix(in srgb, var(--cap-warning) 12%, transparent);
+  --orange: var(--cap-warning);
+  --orange-dim: color-mix(in srgb, var(--cap-warning) 12%, transparent);
+  --stripe: rgba(0,0,0,.22);
+}
 
-    /* LAYOUT */
-    .layout{display:flex;min-height:100vh;position:relative;z-index:1}
+/* page header (dashboard .page-header-row) */
+.page-header-row, .ph-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 20px; flex-wrap: wrap; }
+.page-header-row h1, .ph-row h1 { margin: 0 0 6px; font-size: clamp(1.3rem, 2vw, 1.65rem); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+.page-header-row p, .ph-row p { margin: 0; font-size: .84rem; line-height: 1.5; }
 
-    /* SIDEBAR */
-    .sidebar{width:var(--sidebar-w);flex-shrink:0;background:rgba(13,18,32,0.92);border-right:1px solid var(--border);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;z-index:10;backdrop-filter:blur(20px)}
-    .sb-brand{padding:20px 18px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border)}
-    .sb-logo{width:38px;height:38px;border-radius:10px;overflow:hidden;flex-shrink:0}
-    .sb-logo img{width:100%;height:100%;object-fit:contain}
-    .sb-name{font-size:.92rem;font-weight:800;color:var(--text)}
-    .sb-sub{font-size:.6rem;color:var(--mu);text-transform:uppercase;letter-spacing:1.5px;margin-top:1px}
-    .sb-nav{flex:1;padding:14px 10px;overflow-y:auto}
-    .nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;font-size:.84rem;font-weight:500;color:var(--mu);cursor:pointer;transition:all .18s;margin-bottom:3px;border:none;background:none;width:100%;text-align:left;font-family:inherit;text-decoration:none}
-    .nav-item:hover{background:var(--glass);color:var(--text)}
-    .nav-item.active{background:linear-gradient(135deg,rgba(0,212,200,0.18),rgba(139,92,246,0.12));color:var(--teal);border:1px solid rgba(0,212,200,0.2);font-weight:600}
-    .sb-user{padding:14px;border-top:1px solid var(--border)}
-    .sb-av{width:34px;height:34px;border-radius:8px;background:linear-gradient(135deg,var(--teal),var(--violet));display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:800;color:#000;flex-shrink:0;cursor:pointer}
-    .sb-uname{font-size:.82rem;font-weight:600;color:var(--text);cursor:pointer}
-    .sb-uemail{font-size:.68rem;color:var(--mu);word-break:break-all}
-    .sb-logout{display:flex;align-items:center;gap:7px;padding:7px 10px;border-radius:7px;font-size:.78rem;font-weight:500;color:var(--red);cursor:pointer;border:none;background:none;font-family:inherit;width:100%;transition:background .15s;margin-top:6px}
-    .sb-logout:hover{background:rgba(255,77,106,0.1)}
+/* cards (dashboard .card / .card-head / .card-title / .card-tag) */
+.card { display: flex; flex-direction: column; gap: 20px; min-width: 0; isolation: isolate; overflow: hidden; padding: 16px; transition: border-color .2s var(--ease); }
+.card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; min-height: 0; padding: 0; }
+.card-title, .card-head-title { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 1.1rem; font-weight: 500; line-height: 1.5; }
+.card-body { padding: 0; }
+.card-tag, .card-badge { padding: 4px 12px; border-radius: 8px; font-size: .8rem; font-weight: 400; line-height: 1.25; white-space: nowrap; }
+.edit-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 12px; border-radius: 6px; font-size: .8rem; font-weight: 500; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.06); }
 
-    /* MAIN */
-    .main{flex:1;display:flex;flex-direction:column;min-width:0}
-    .top-nav{background:rgba(8,12,20,0.92);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;backdrop-filter:blur(20px);position:sticky;top:0;z-index:50}
-    .tn-title{font-size:1rem;font-weight:700;display:flex;align-items:center;gap:10px}
-    .tn-icon{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--teal),#00A89E);display:flex;align-items:center;justify-content:center;font-size:.85rem;color:#000}
-    .tn-actions{display:flex;gap:8px;align-items:center}
-    .btn-mark-all{background:var(--glass);border:1px solid var(--border);color:var(--mu);padding:7px 14px;border-radius:8px;font-size:.74rem;font-weight:500;transition:all .2s}
-    .btn-mark-all:hover{border-color:var(--borderh);color:var(--text)}
+/* summary cards (dashboard .sum-card) */
+.sum-card { position: relative; display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "label icon" "val val" "chg chg"; align-items: center; row-gap: 24px; min-width: 0; min-height: 168px; overflow: hidden; padding: 16px; transition: transform .22s var(--ease), border-color .22s var(--ease), box-shadow .22s var(--ease); }
+.sum-card:hover { transform: translateY(-2px); }
+.sum-label { grid-area: label; margin: 0; overflow: hidden; font-size: 1rem; font-weight: 400; line-height: 1.5; letter-spacing: 0; text-overflow: ellipsis; text-transform: none; white-space: nowrap; }
+.sum-icon { grid-area: icon; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: 0; padding: 7px; border-radius: 8px; }
+.sum-icon svg { width: 100%; height: 100%; }
+.sum-val { grid-area: val; align-self: end; font-size: clamp(1.4rem, 1.9vw, 1.875rem); font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+.sum-change { grid-area: chg; align-self: start; min-height: 16px; margin: -12px 0 0; font-size: .76rem; line-height: 1.3; color: var(--cap-muted); }
+.sum-card.g-green .sum-val { color: var(--cap-positive) !important; }
+.sum-card.g-red .sum-val { color: var(--cap-negative) !important; }
 
-    .content{padding:24px 28px 40px;flex:1}
+/* buttons: secondary action (dashboard .edit-btn look) */
+.btn-quiet { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--cap-edge); border-radius: 6px; background: var(--cap-raised); color: var(--cap-text); font-size: .8rem; font-weight: 500; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.06); transition: all .18s var(--ease); }
+.btn-quiet:hover { border-color: var(--cap-muted); background: var(--cap-hover); }
+.btn-quiet.neg { color: var(--cap-negative); }
+.btn-quiet.neg:hover { border-color: color-mix(in srgb, var(--cap-negative) 40%, transparent); background: color-mix(in srgb, var(--cap-negative) 10%, transparent); }
 
-    /* STATS BAR */
-    .stats-bar{display:flex;gap:10px;margin-bottom:22px;flex-wrap:wrap}
-    .stat-pill{background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:7px 16px;font-size:.72rem;display:flex;align-items:center;gap:7px;transition:all .2s}
-    .stat-pill:hover{border-color:var(--borderh);background:var(--glassh)}
-    .sp-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
-    .sp-label{color:var(--mu)}
-    .sp-val{font-weight:700}
+/* toast (dashboard .toast) */
+.toast { position: fixed; right: 22px; bottom: 22px; z-index: 13000; display: flex; align-items: center; gap: 9px; max-width: 340px; padding: 11px 15px; border: 1px solid var(--cap-edge); border-radius: 12px; background: var(--cap-card); box-shadow: var(--cap-hover-shadow); color: var(--cap-text); font-size: .77rem; font-weight: 600; }
 
-    /* FILTER TABS */
-    .filter-tabs{display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap}
-    .ftab{padding:7px 16px;border-radius:20px;font-size:.76rem;font-weight:500;border:1px solid var(--border);background:var(--glass);color:var(--mu);cursor:pointer;transition:all .2s}
-    .ftab:hover{border-color:var(--borderh);color:var(--text)}
-    .ftab.active{background:var(--teal-dim);border-color:rgba(0,212,200,0.4);color:var(--teal);font-weight:600}
+/* scrollbars (dashboard) */
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--cap-muted) 45%, transparent); background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--cap-muted) 75%, transparent); background-clip: padding-box; }
 
-    /* SECTION LABEL */
-    .sec-label{font-size:.6rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--mu);margin-bottom:10px;display:flex;align-items:center;gap:10px}
-    .sec-label::after{content:'';flex:1;height:1px;background:var(--border)}
+@keyframes popIn { from { transform: translateY(7px) scale(.985); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
-    /* NOTIFICATION CARDS */
-    .notif-list{display:flex;flex-direction:column;gap:10px;margin-bottom:24px}
-    .notif-card{background:var(--glass);border:1px solid var(--border);border-radius:14px;padding:16px 18px;display:flex;gap:14px;align-items:flex-start;transition:all .25s;animation:fadeUp .35s ease both;position:relative;overflow:hidden}
-    .notif-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:0 2px 2px 0}
-    .notif-card:hover{border-color:rgba(255,255,255,0.14);background:var(--glassh)}
-    .notif-card.unread{border-color:rgba(0,212,200,0.18)}
-    .notif-card.unread::after{content:'';position:absolute;top:14px;right:14px;width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 8px rgba(0,212,200,0.6)}
+/* Ask AI Advisor button (dashboard .ai-advisor-*) */
+.ai-advisor-wrap { position: fixed; right: 26px; bottom: 24px; z-index: 9000; }
+.ai-advisor-fab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: 1px solid var(--border2); border-radius: 12px; background: var(--card-bg); color: var(--tx-pri); box-shadow: var(--sh-card); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); cursor: pointer; font-size: .77rem; font-weight: 650; transition: transform .2s var(--ease), border-color .2s var(--ease), box-shadow .2s var(--ease); }
+.ai-advisor-fab span { color: var(--tx-sec); }
+.ai-advisor-fab:hover { transform: translateY(-2px); border-color: var(--tx-muted); box-shadow: var(--sh-hover); }
 
-    /* Normal reminders */
-    .notif-card.type-liab::before{background:var(--red)}
-    .notif-card.type-asset::before{background:var(--green)}
+/* top bar right-hand group (dashboard .top-nav-right) */
+.top-nav-right { display: flex; align-items: center; gap: 12px; }
+#finace-theme-toggle { display: flex; align-items: center; min-height: 34px; }
 
-    /* Snooze states */
-    .notif-card.snooze-1::before{background:var(--amber)}
-    .notif-card.snooze-2::before{background:var(--orange)}
+/* ═══ Notifications — page components (kit above supplies the dashboard base) ═══ */
+.top-nav-right .btn-mark-all { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border-radius: 6px; font-size: .8rem; font-weight: 500; transition: all .18s var(--ease); }
 
-    /* Warning cards */
-    .notif-card.warn-orange{background:rgba(255,112,67,0.07);border:1.5px solid rgba(255,112,67,0.35)}
-    .notif-card.warn-orange::before{background:var(--orange);width:4px}
-    .notif-card.warn-yellow{background:rgba(255,176,32,0.07);border:1.5px solid rgba(255,176,32,0.35)}
-    .notif-card.warn-yellow::before{background:var(--amber);width:4px}
+.stats-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.stat-pill { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: .78rem; }
+.sp-dot { width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; }
+.sp-val { font-weight: 600; }
 
-    .notif-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0}
-    .notif-icon.liab{background:rgba(255,77,106,0.15)}
-    .notif-icon.asset{background:rgba(0,232,122,0.12)}
-    .notif-icon.warn-o{background:rgba(255,112,67,0.2)}
-    .notif-icon.warn-y{background:rgba(255,176,32,0.2)}
+.filter-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.ftab { padding: 7px 14px; font-size: .8rem; font-weight: 500; cursor: pointer; transition: all .18s var(--ease); }
 
-    .notif-body{flex:1;min-width:0}
-    .notif-warn-badge{display:inline-flex;align-items:center;gap:5px;font-size:.6rem;font-weight:700;padding:2px 9px;border-radius:4px;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px}
-    .nwb-orange{background:rgba(255,112,67,0.2);color:var(--orange);border:1px solid rgba(255,112,67,0.3)}
-    .nwb-yellow{background:rgba(255,176,32,0.18);color:var(--amber);border:1px solid rgba(255,176,32,0.3)}
-    .notif-title{font-size:.88rem;font-weight:700;color:var(--text);margin-bottom:4px;line-height:1.3}
-    .notif-desc{font-size:.76rem;color:var(--mu);line-height:1.6;margin-bottom:12px}
-    .notif-desc .amt{font-weight:700;color:var(--text)}
-    .notif-desc .name{font-weight:600;color:var(--teal)}
-    .notif-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-    .btn-yes{padding:7px 18px;border-radius:8px;border:1px solid rgba(0,232,122,0.4);background:rgba(0,232,122,0.12);color:var(--green);font-size:.78rem;font-weight:600;transition:all .2s;font-family:'Outfit',sans-serif}
-    .btn-yes:hover{background:rgba(0,232,122,0.2);border-color:rgba(0,232,122,0.6);transform:translateY(-1px)}
-    .btn-no{padding:7px 16px;border-radius:8px;border:1px solid var(--border);background:var(--glass);color:var(--mu);font-size:.78rem;font-weight:500;transition:all .2s;font-family:'Outfit',sans-serif}
-    .btn-no:hover{border-color:rgba(255,255,255,0.2);color:var(--text)}
-    .notif-meta{font-size:.65rem;color:var(--mu);margin-top:8px;display:flex;align-items:center;gap:10px}
-    .meta-tag{background:var(--glass);border:1px solid var(--border);border-radius:4px;padding:1px 7px;font-size:.6rem}
+.sec-label { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: .72rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+.sec-label::after { content: ""; flex: 1; height: 1px; }
 
-    /* EMPTY STATE */
-    .empty-state{text-align:center;padding:60px 20px}
-    .empty-icon{font-size:2.8rem;margin-bottom:14px}
-    .empty-state h3{font-size:1rem;font-weight:700;margin-bottom:6px}
-    .empty-state p{font-size:.8rem;color:var(--mu)}
+.notif-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
+.notif-card { position: relative; display: flex; align-items: flex-start; gap: 14px; overflow: hidden; padding: 16px 18px; animation: fadeUp .3s var(--ease) both; transition: border-color .2s var(--ease), box-shadow .2s var(--ease); }
+.notif-card::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; border-radius: 0 2px 2px 0; background: transparent; }
+.notif-card.type-liab::before { background: var(--cap-negative); }
+.notif-card.type-asset::before { background: var(--cap-positive); }
+.notif-card.snooze-1::before, .notif-card.snooze-2::before { background: var(--cap-warning); }
+.notif-card.warn-orange::before, .notif-card.warn-yellow::before { width: 4px; background: var(--cap-warning); }
+.notif-card.unread::after { content: ""; position: absolute; top: 16px; right: 16px; width: 7px; height: 7px; border-radius: 50%; background: var(--cap-accent); box-shadow: 0 0 0 3px var(--cap-accent-soft); }
+html[data-theme] body.capitalio-notifications-page .notif-card.unread { border-color: var(--cap-edge) !important; }
+html[data-theme] body.capitalio-notifications-page .notif-card.warn-orange,
+html[data-theme] body.capitalio-notifications-page .notif-card.warn-yellow { border-color: color-mix(in srgb, var(--cap-warning) 45%, var(--cap-border)) !important; background: linear-gradient(color-mix(in srgb, var(--cap-warning) 7%, transparent), color-mix(in srgb, var(--cap-warning) 7%, transparent)), var(--cap-card) !important; }
+/* cards the script tints inline (net-worth change cards) */
+html[data-theme] body.capitalio-notifications-page .notif-card[style*="rgba(0,232,122"] { border-color: color-mix(in srgb, var(--cap-positive) 40%, var(--cap-border)) !important; background: linear-gradient(color-mix(in srgb, var(--cap-positive) 7%, transparent), color-mix(in srgb, var(--cap-positive) 7%, transparent)), var(--cap-card) !important; }
+html[data-theme] body.capitalio-notifications-page .notif-card[style*="rgba(255,77,106"] { border-color: color-mix(in srgb, var(--cap-negative) 40%, var(--cap-border)) !important; background: linear-gradient(color-mix(in srgb, var(--cap-negative) 7%, transparent), color-mix(in srgb, var(--cap-negative) 7%, transparent)), var(--cap-card) !important; }
+.notif-card[style*="opacity:.6"] { opacity: .62; }
 
-    /* AI FLOAT */
-    .ai-float{position:fixed;bottom:28px;right:28px;z-index:150}
-    .ai-btn{display:flex;align-items:center;gap:10px;padding:0 20px 0 6px;height:50px;border-radius:99px;background:linear-gradient(135deg,var(--violet),#4f46e5);border:none;font-size:.82rem;font-weight:700;color:#fff;box-shadow:0 8px 28px rgba(139,92,246,.55);transition:all .25s;cursor:pointer}
-    .ai-btn:hover{transform:translateY(-2px);box-shadow:0 14px 36px rgba(139,92,246,.65)}
-    .ai-btn-icon{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:1.2rem}
+.notif-icon { display: flex; flex: 0 0 40px; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--cap-border); border-radius: 8px; font-size: 1.05rem; }
+.notif-icon.liab { background: var(--red-dim); color: var(--cap-negative); }
+.notif-icon.asset { background: var(--green-dim); color: var(--cap-positive); }
+.notif-icon.warn-o, .notif-icon.warn-y { background: var(--amber-dim); color: var(--cap-warning); }
+.notif-icon[style*="rgba(0,232,122"] { background: var(--green-dim) !important; }
+.notif-icon[style*="rgba(255,77,106"] { background: var(--red-dim) !important; }
 
-    /* TOAST */
-    .toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(80px);background:rgba(13,18,32,.98);border:1px solid var(--border);border-radius:10px;padding:10px 18px;font-size:.78rem;display:flex;align-items:center;gap:8px;z-index:400;transition:transform .3s cubic-bezier(.25,.8,.25,1),opacity .3s;opacity:0;white-space:nowrap;backdrop-filter:blur(12px)}
-    .toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.notif-body { flex: 1; min-width: 0; }
+.notif-warn-badge { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 8px; padding: 3px 10px; border-radius: 8px; font-size: .68rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.nwb-orange, .nwb-yellow { background: var(--amber-dim); color: var(--cap-warning); border: 1px solid color-mix(in srgb, var(--cap-warning) 35%, transparent); }
+.notif-title { margin-bottom: 4px; font-size: .95rem; font-weight: 500; line-height: 1.35; }
+.notif-desc { margin-bottom: 12px; font-size: .82rem; line-height: 1.6; }
+.notif-desc .amt { font-weight: 600; }
+.notif-desc .name { font-weight: 500; }
+.notif-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.btn-yes, .btn-no { min-height: 34px; padding: 6px 16px; border-radius: 8px; font-size: .82rem; font-weight: 500; cursor: pointer; transition: all .18s var(--ease); }
+.btn-yes:hover { transform: translateY(-1px); }
+.notif-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: .72rem; }
+.meta-tag { padding: 2px 8px; border: 1px solid var(--cap-border); border-radius: 6px; font-size: .68rem; }
 
-    /* CONFIRM MODAL */
-    .confirm-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(8px);z-index:300;display:none;align-items:center;justify-content:center;padding:20px}
-    .confirm-overlay.open{display:flex}
-    .confirm-box{background:#0d1220;border:1px solid rgba(0,212,200,0.2);border-radius:18px;padding:28px 28px 24px;max-width:420px;width:100%;animation:popIn .3s ease}
-    @keyframes popIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
-    .confirm-icon{font-size:2rem;margin-bottom:12px;text-align:center}
-    .confirm-title{font-size:1rem;font-weight:800;margin-bottom:6px;text-align:center}
-    .confirm-desc{font-size:.8rem;color:var(--mu);line-height:1.6;text-align:center;margin-bottom:20px}
-    .confirm-actions{display:flex;gap:10px;justify-content:center}
-    .cbtn-confirm{padding:10px 24px;border-radius:10px;background:linear-gradient(135deg,var(--green),#00a858);border:none;color:#000;font-family:'Outfit',sans-serif;font-size:.84rem;font-weight:700;cursor:pointer;transition:all .2s}
-    .cbtn-confirm:hover{opacity:.88;transform:translateY(-1px)}
-    .cbtn-cancel{padding:10px 20px;border-radius:10px;background:var(--glass);border:1px solid var(--border);color:var(--mu);font-family:'Outfit',sans-serif;font-size:.84rem;font-weight:500;cursor:pointer;transition:all .2s}
-    .cbtn-cancel:hover{border-color:var(--borderh);color:var(--text)}
+.empty-state { padding: 56px 20px; text-align: center; }
+.empty-icon { margin-bottom: 14px; font-size: 2.4rem; }
+.empty-state h3 { margin-bottom: 6px; font-size: 1.05rem; font-weight: 500; }
+.empty-state p { font-size: .84rem; }
 
-    @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.confirm-overlay { position: fixed; inset: 0; z-index: 10000; display: none; align-items: center; justify-content: center; padding: 16px; -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); }
+.confirm-overlay.open { display: flex; }
+.confirm-box { width: 100%; max-width: 420px; padding: 26px 26px 22px; animation: popIn .24s var(--ease); }
+.confirm-icon { margin-bottom: 12px; font-size: 2rem; text-align: center; }
+.confirm-title { margin-bottom: 6px; font-size: 1.05rem; font-weight: 600; text-align: center; }
+.confirm-desc { margin-bottom: 20px; font-size: .84rem; line-height: 1.6; text-align: center; }
+.confirm-actions { display: flex; justify-content: center; gap: 10px; }
+.cbtn-confirm, .cbtn-cancel { min-height: 38px; padding: 9px 22px; border-radius: 8px; font-size: .84rem; font-weight: 500; cursor: pointer; transition: all .18s var(--ease); }
+.cbtn-confirm:hover { transform: translateY(-1px); }
 
-    @media(max-width:900px){.sidebar{display:none}.content{padding:16px 16px 30px}}
+.toast { left: 50%; right: auto; bottom: 30px; opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(16px); transition: opacity .25s var(--ease), transform .25s var(--ease); }
+.toast.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+
+@media (max-width: 640px) {
+  .top-nav-right { flex-wrap: wrap; }
+  .notif-card { padding: 14px; gap: 12px; }
+  .confirm-box { padding: 22px 18px 18px; }
+}
+
   </style>
+
+  <link rel="stylesheet" href="theme-common.css" />
+  <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script src="cursor-light.js" defer></script>
+  <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <link rel="stylesheet" href="cookie-consent.css" />
+  <script src="cookie-consent.js" defer></script>
 </head>
-<body>
+<body class="capitalio-page capitalio-notifications-page">
 <div class="aurora"><div class="aurora-1"></div><div class="aurora-2"></div></div>
 
 <div class="layout">
   <!-- SIDEBAR -->
   <aside class="sidebar">
     <div class="sb-brand">
-      <div class="sb-logo"><img src="FinaceLogo.jpeg" alt="Finace"/></div>
-      <div><div class="sb-name">Finace</div><div class="sb-sub">Smart Finance</div></div>
+      <div class="sb-icon"><img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"/></div>
+      <div><div class="sb-name">Finace</div><div class="sb-sub">Smart Finance Assistant</div></div>
     </div>
     <nav class="sb-nav">
-      <a class="nav-item" href="Home.html">🏠 Home</a>
-      <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
-      <a class="nav-item" href="investment.html">📈 Investments</a>
-      <a class="nav-item" href="suggestions.html">⭐ Suggestions</a>
-      <a class="nav-item" href="networth.html">⚖️ Net Worth</a>
-      <a class="nav-item active" href="notifications.html">🔔 Notifications</a>
-    </nav>
+        <div class="sb-section">Menu</div>
+        <a class="nav-item" href="Home.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 8 7-5 7 5v8a1 1 0 0 1-1 1h-4v-5H8v5H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+        <a class="nav-item" href="dashboard.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></svg>Dashboard</a>
+        <a class="nav-item" href="investment.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15.5 7.2 11l3 2.5L17 6"/><path d="M12.5 6H17v4.5"/></svg>Investments</a>
+        <a class="nav-item" href="suggestions.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 1.7 5.3L17 9l-5.3 1.7L10 16l-1.7-5.3L3 9l5.3-1.7z"/><path d="m16 13 .8 2.2L19 16l-2.2.8L16 19l-.8-2.2L13 16l2.2-.8z"/></svg>Suggestions</a>
+        <a class="nav-item" href="networth.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 5h10M6 5l-3 6h6zM14 5l-3 6h6zM7 17h6"/></svg>Net Worth</a>
+        <a class="nav-item active" href="Notifications.html" aria-current="page"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0c0 6 2 6 2 7H3c0-1 2-1 2-7M8 17a2 2 0 0 0 4 0"/></svg>Notifications</a>
+        <a class="nav-item" href="index.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2h7A2.5 2.5 0 0 1 16 4.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.5a2.5 2.5 0 0 1-1-2z"/><path d="M7 6.5h6M7 9.5h4"/></svg>AI Chatbot</a>
+      </nav>
     <div class="sb-user">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-        <div class="sb-av" id="sbAv" onclick="window.location.href='profile.html'">?</div>
-        <div style="min-width:0">
-          <div class="sb-uname" id="sbName">Guest</div>
+      <div class="sb-user-row">
+        <a class="sb-av" id="sbAv" href="profile.html" title="My Profile" aria-label="Open profile">?</a>
+        <div class="sb-profile-copy">
+          <a class="sb-uname" id="sbName" href="profile.html">Guest</a>
           <div class="sb-uemail" id="sbEmail">Not logged in</div>
         </div>
       </div>
@@ -197,12 +208,14 @@
   <main class="main">
     <!-- TOP NAV -->
     <div class="top-nav">
-      <div class="tn-title">
-        <div class="tn-icon">🔔</div>Notifications
+      <div class="top-nav-title">
+        <h1>Notifications</h1>
+        <div class="tn-meta"><span>Smart Finance Assistant</span><i class="tn-dot"></i><span>All values in <b>INR</b></span></div>
       </div>
-      <div class="tn-actions">
+      <div class="top-nav-right">
         <button class="btn-mark-all" onclick="markAllRead()">✓ Mark all read</button>
         <button class="btn-mark-all" onclick="clearDismissed()">🗑 Clear dismissed</button>
+        <div id="finace-theme-toggle" aria-label="Theme"></div>
       </div>
     </div>
 
@@ -264,11 +277,9 @@
 </div>
 
 <!-- AI FLOAT -->
-<div class="ai-float">
-  <button class="ai-btn" onclick="window.location.href='index.html'">
-    <div class="ai-btn-icon">🤖</div>Ask AI Advisor
-  </button>
-</div>
+  <div class="ai-advisor-wrap">
+    <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
+  </div>
 
 <!-- TOAST -->
 <div class="toast" id="toast"><span id="toastIcon">✅</span> <span id="toastText"></span></div>
@@ -306,8 +317,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 });
 
 function logout() {
-  localStorage.removeItem('ft_user');
-  window.location.href = 'Home.html';
+  window.finaceAuth.logout();
 }
 
 // ── GENERATE REMINDERS FROM NETWORTH DATA ──
@@ -599,83 +609,35 @@ async function executeYes() {
     return;
   }
 
-  console.log('[executeYes] n.itemId:', n.itemId, 'currentUser:', currentUser?.id, 'amount:', n.amount);
-  console.log('[executeYes] URL will be:', `${API}/networth/record-payment/${n.itemId}`);
-
-  n.status = 'paid';
-  n.isWarning = false;
-  n.isRead = true;
-  n.updatedAt = new Date().toISOString();
-  console.log('[executeYes] Notification status set to paid');
-
-  // Reduce the amount from networth if logged in
-  if (currentUser && n.itemId) {
-    try {
-      const fd = new FormData();
-      fd.append('user_id', currentUser.id);
-      fd.append('amount_paid', n.amount);
-      const resp = await fetch(`${API}/networth/record-payment/${n.itemId}`, { method: 'POST', body: fd });
-      const result = await resp.json();
-      // Use the actual new value from DB, not local calculation
-      n.outstanding = result.new_value;
-      // Push net worth change notification
-      if (result.net_worth !== undefined) {
-        pushNWChangeNotif(result.net_worth + n.amount, result.net_worth, `Payment: ${n.name}`, 'payment');
-      }
-    } catch(e) {
-      console.warn('[Payment] Could not update networth:', e.message);
-      n.outstanding = Math.max(0, n.outstanding - n.amount);
+  try {
+    const { notification: updated, result } = await window.FinaceNotificationActions.markPaid(n, {
+      apiBase: API,
+      userId: currentUser && currentUser.id,
+      allowLocalOnly: true
+    });
+    notifications = notifications.map(item => item.id === savedId ? updated : item);
+    if (result && result.net_worth !== undefined) {
+      pushNWChangeNotif(result.net_worth + Number(n.amount || 0), result.net_worth, `Payment: ${n.name}`, 'payment');
     }
-} else {
-    console.log('[executeYes] No user or itemId, updating local only');
-    n.outstanding = Math.max(0, n.outstanding - n.amount);
+    persistNotifs();
+    showToast('✅', `Payment recorded! ${n.name} updated.`);
+    render();
+  } catch (error) {
+    console.warn('[Payment] Could not update networth:', error.message);
+    showToast('!', error.message || 'Payment could not be recorded.');
+    render();
   }
-
-  persistNotifs();
-  console.log('[executeYes] Notifications persisted');
-
-  showToast('✅', `Payment recorded! ${n.name} updated.`);
-  console.log('[executeYes] Toast shown');
-
-  render();
-  console.log('[executeYes] ✓ Complete - page re-rendered');
 }
 
 function handleNo(id) {
   const n = notifications.find(x => x.id === id);
   if (!n) return;
-
-  n.snoozeCount++;
-  n.isRead = false;
-
-  const now = new Date();
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const daysLeft = daysInMonth - now.getDate();
-
-  if (n.snoozeCount === 1) {
-    // Snooze 15 days
-    const until = new Date();
-    until.setDate(until.getDate() + 15);
-    n.snoozeUntil = until.toISOString();
-    n.status = 'snoozed';
-    showToast('🔔', `Reminder snoozed for 15 days.`);
-  } else if (n.snoozeCount === 2) {
-    // Remind day before month end
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    monthEnd.setDate(monthEnd.getDate() - 1);
-    n.snoozeUntil = monthEnd.toISOString();
-    n.status = 'snoozed';
-    showToast('🔔', `Will remind you again before month end.`);
-  } else {
-    // Escalate to warning
-    n.isWarning = true;
-    n.status = 'warned';
-    n.snoozeUntil = null;
-    showToast('⚠️', `Reminder escalated — please pay before month end!`);
-  }
-
+  const { notification: updated, message } = window.FinaceNotificationActions.markNotYet(n);
+  notifications = notifications.map(item => item.id === id ? updated : item);
   persistNotifs();
   render();
+  const icon = updated.status === 'warned' ? '⚠️' : '🔔';
+  showToast(icon, message);
 }
 
 function closeConfirm() {
@@ -799,36 +761,5 @@ function checkMonthReset() {
 }
 checkMonthReset();
 </script>
-  <!-- Notification-specific light mode extras -->
-  <style>
-    html[data-theme="light"] .notif-card { background: #ffffff !important; border-color: #e2e8f0 !important; color: #0f172a !important; }
-    html[data-theme="light"] .notif-card:hover { background: #f8fafc !important; border-color: #cbd5e1 !important; }
-    html[data-theme="light"] .notif-card.unread { border-color: rgba(8,145,178,0.3) !important; }
-    html[data-theme="light"] .notif-card.warn-orange { background: rgba(220,38,38,0.04) !important; border-color: rgba(220,38,38,0.25) !important; }
-    html[data-theme="light"] .notif-card.warn-yellow { background: rgba(217,119,6,0.04) !important; border-color: rgba(217,119,6,0.25) !important; }
-    html[data-theme="light"] .notif-title { color: #0f172a !important; }
-    html[data-theme="light"] .notif-desc { color: #64748b !important; }
-    html[data-theme="light"] .notif-desc .amt { color: #0f172a !important; }
-    html[data-theme="light"] .notif-desc .name { color: #0891b2 !important; }
-    html[data-theme="light"] .sec-label { color: #64748b !important; }
-    html[data-theme="light"] .sec-label::after { background: #e2e8f0 !important; }
-    html[data-theme="light"] .stat-pill { background: #ffffff !important; border-color: #e2e8f0 !important; }
-    html[data-theme="light"] .sp-label { color: #64748b !important; }
-    html[data-theme="light"] .ftab { background: #ffffff !important; border-color: #e2e8f0 !important; color: #64748b !important; }
-    html[data-theme="light"] .ftab:hover { border-color: #0891b2 !important; color: #0891b2 !important; }
-    html[data-theme="light"] .ftab.active { background: rgba(8,145,178,0.1) !important; border-color: #0891b2 !important; color: #0891b2 !important; }
-    html[data-theme="light"] .btn-mark-all { background: #f1f5f9 !important; border-color: #e2e8f0 !important; color: #64748b !important; }
-    html[data-theme="light"] .btn-mark-all:hover { color: #0f172a !important; border-color: #94a3b8 !important; }
-    html[data-theme="light"] .meta-tag { background: #f1f5f9 !important; border-color: #e2e8f0 !important; }
-    html[data-theme="light"] .btn-no { background: #f8fafc !important; border-color: #e2e8f0 !important; color: #64748b !important; }
-    html[data-theme="light"] .btn-no:hover { color: #0f172a !important; border-color: #94a3b8 !important; }
-    html[data-theme="light"] .confirm-box { background: #ffffff !important; border-color: #e2e8f0 !important; }
-    html[data-theme="light"] .confirm-desc { color: #64748b !important; }
-    html[data-theme="light"] .confirm-title { color: #0f172a !important; }
-    html[data-theme="light"] .cbtn-cancel { background: #f1f5f9 !important; border-color: #e2e8f0 !important; color: #64748b !important; }
-    html[data-theme="light"] .empty-state h3 { color: #0f172a !important; }
-    html[data-theme="light"] .empty-state p { color: #64748b !important; }
-  </style>
-  <script>(function(){try{if(localStorage.getItem("finace_theme")==="light")document.body.classList.add("light-theme")}catch(e){}})();</script>
 </body>
 </html>
