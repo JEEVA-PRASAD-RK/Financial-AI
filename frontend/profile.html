@@ -194,14 +194,13 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
   .auth-content { padding: 0 20px 24px; }
 }
 
-  </style>
+  .profile-card:not(.edit-mode) .edit-only-row { display: none; }
+</style>
 
   <link rel="stylesheet" href="theme-common.css" />
   <script src="cursor-light.js" defer></script>
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
-  <link rel="stylesheet" href="cookie-consent.css" />
-  <script src="cookie-consent.js" defer></script>
 </head>
 
 <body class="capitalio-page capitalio-profile-page">
@@ -331,6 +330,7 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
         </div>
       </div>
     </div>
+  </div><!-- /register-modal (this closing tag was missing, which hid the toast and AI button) -->
 
     <!-- OTP MODAL -->
     <div class="modal-overlay" id="otp-modal">
@@ -362,7 +362,8 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
     <div class="toast" id="toast"><span id="toast-icon">✅</span> <span id="toast-text">Done!</span></div>
 
     <script>
-      const API = 'http://127.0.0.1:8000';
+      const API = window.FINACE_API_BASE || 'http://127.0.0.1:8000';
+      const esc = value => window.finaceUI ? window.finaceUI.escapeHtml(value) : String(value ?? '');
       let currentUser = null;
       let obAnswers = {};
       let pendingRegistration = null;
@@ -571,10 +572,10 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
         updateSidebar();
         document.getElementById('profile-content').innerHTML = `
     <div class="not-logged-in">
-      <div class="not-logged-in-icon">👤</div>
+      <div class="not-logged-in-icon" aria-hidden="true" style="display:inline-flex;width:56px;height:56px;padding:13px;border:1px solid var(--cap-edge);border-radius:14px;background:var(--icon-badge,linear-gradient(180deg,#4A5465,#232A36));color:var(--icon-badge-fg,#F2F4F7);font-size:0"><svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div>
       <h2>You're not logged in</h2>
       <p>Log in to view and manage your financial profile, update your income details, and get personalised recommendations.</p>
-      <button class="login-cta" onclick="window.location.href='auth.html'">→ Login / Register</button>
+      <button class="login-cta" onclick="window.location.href='auth.html'">Sign in or create an account</button>
     </div>`;
       }
 
@@ -585,7 +586,7 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
         const fullName = currentUser.fullName || currentUser.name || 'User';
         const email = currentUser.email || '—';
         const dob = currentUser.dob;
-        const dobFmt = dob ? new Date(dob).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';
+        const dobFmt = dob ? new Date(String(dob).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';
         const memberSince = (() => {
           const raw = currentUser.created_at;
           if (!raw) return 'Recently';
@@ -607,8 +608,8 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
 
         document.getElementById('profile-content').innerHTML = `
     <div class="profile-header">
-      <div class="profile-avatar"><div class="profile-avatar-inner">${fullName.charAt(0).toUpperCase()}</div><div class="profile-avatar-badge">✓</div></div>
-      <div class="profile-info"><h1>${fullName}</h1><div class="profile-email"><span>📧</span> ${email}</div>
+      <div class="profile-avatar"><div class="profile-avatar-inner">${esc(fullName.charAt(0).toUpperCase())}</div><div class="profile-avatar-badge">✓</div></div>
+      <div class="profile-info"><h1>${esc(fullName)}</h1><div class="profile-email"><span>📧</span> ${esc(email)}</div>
 
       </div>
     </div>
@@ -616,10 +617,10 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
       <div class="profile-card" id="card-account">
         <div class="profile-card-header"><div class="profile-card-title"><div class="profile-card-title-icon">👤</div>Account Information</div></div>
         <div class="profile-card-body">
-          <div class="profile-info-row"><div class="profile-info-label">Full Name</div><div class="profile-info-value">${fullName}</div></div>
+          <div class="profile-info-row"><div class="profile-info-label">Full Name</div><div class="profile-info-value">${esc(fullName)}</div></div>
           <div class="profile-info-row"><div class="profile-info-label">Date of Birth</div><div class="profile-info-value">${dobFmt}</div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Gender</div><div class="profile-info-value">${gender || '<span class="profile-info-empty">Not specified</span>'}</div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Member Since</div><div class="profile-info-value">${memberSince}</div></div>
+          <div class="profile-info-row"><div class="profile-info-label">Gender</div><div class="profile-info-value">${gender ? esc(gender) : '<span class="profile-info-empty">Not specified</span>'}</div></div>
+          <div class="profile-info-row"><div class="profile-info-label">Member Since</div><div class="profile-info-value">${esc(memberSince)}</div></div>
         </div>
       </div>
       <div class="profile-card" id="card-contact-professional">
@@ -628,8 +629,9 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
           <div class="action-buttons" style="display:none" id="contact-actions"><button class="save-btn" onclick="saveContactProfessional()"><span>💾</span> Save</button><button class="cancel-btn" onclick="cancelEdit('contact')"><span>✕</span> Cancel</button></div>
         </div>
         <div class="profile-card-body">
-          <div class="profile-info-row"><div class="profile-info-label">Email Address</div><div class="profile-info-value" id="display-email">${email}</div><div class="edit-field" style="width:100%"><input type="email" id="edit-email" value="${email}" placeholder="your@email.com" style="width:100%"/></div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Working Field</div><div class="profile-info-value" id="display-field">${field || '<span class="profile-info-empty">Not specified</span>'}</div><div class="edit-field" style="width:100%"><select id="edit-field" style="width:100%"><option value="">Select working field</option>${['IT / Tech', 'Finance', 'Healthcare', 'Education', 'Business', 'Government', 'Student', 'Other'].map(o => `<option${field === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
+          <div class="profile-info-row"><div class="profile-info-label">Email Address</div><div class="profile-info-value" id="display-email">${esc(email)}</div><div class="edit-field" style="width:100%"><input type="email" id="edit-email" value="${esc(email)}" placeholder="your@email.com" autocomplete="email" style="width:100%"/></div></div>
+          <div class="profile-info-row edit-only-row"><div class="profile-info-label">Current password</div><div class="edit-field" style="width:100%"><input type="password" id="edit-email-password" placeholder="Needed only to change your email" autocomplete="current-password" style="width:100%"/></div></div>
+          <div class="profile-info-row"><div class="profile-info-label">Working Field</div><div class="profile-info-value" id="display-field">${field ? esc(field) : '<span class="profile-info-empty">Not specified</span>'}</div><div class="edit-field" style="width:100%"><select id="edit-field" style="width:100%"><option value="">Select working field</option>${['IT / Tech', 'Finance', 'Healthcare', 'Education', 'Business', 'Government', 'Student', 'Other'].map(o => `<option${field === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
         </div>
       </div>
       <div class="profile-card" id="card-financial">
@@ -638,8 +640,8 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
           <div class="action-buttons" style="display:none" id="financial-actions"><button class="save-btn" onclick="saveFinancial()"><span>💾</span> Save</button><button class="cancel-btn" onclick="cancelEdit('financial')"><span>✕</span> Cancel</button></div>
         </div>
         <div class="profile-card-body">
-          <div class="profile-info-row"><div class="profile-info-label">Monthly Income</div><div class="profile-info-value" id="display-income">${income ? '₹' + parseFloat(income).toLocaleString('en-IN') : '<span class="profile-info-empty">Not set</span>'}</div><div class="edit-field inp-wrap" style="width:100%"><span class="inp-pre">₹</span><input type="number" id="edit-income" placeholder="50000" value="${income || ''}" style="width:100%;padding-left:32px"/></div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Monthly Expense</div><div class="profile-info-value" id="display-expense">${expense ? '₹' + parseFloat(expense).toLocaleString('en-IN') : '<span class="profile-info-empty">Not set</span>'}</div><div class="edit-field inp-wrap" style="width:100%"><span class="inp-pre">₹</span><input type="number" id="edit-expense" placeholder="30000" value="${expense || ''}" style="width:100%;padding-left:32px"/></div></div>
+          <div class="profile-info-row"><div class="profile-info-label">Monthly Income</div><div class="profile-info-value" id="display-income">${income ? '₹' + parseFloat(income).toLocaleString('en-IN') : '<span class="profile-info-empty">Not set</span>'}</div><div class="edit-field inp-wrap" style="width:100%"><span class="inp-pre">₹</span><input type="number" id="edit-income" placeholder="50000" value="${esc(income || '')}" style="width:100%;padding-left:32px"/></div></div>
+          <div class="profile-info-row"><div class="profile-info-label">Monthly Expense</div><div class="profile-info-value" id="display-expense">${expense ? '₹' + parseFloat(expense).toLocaleString('en-IN') : '<span class="profile-info-empty">Not set</span>'}</div><div class="edit-field inp-wrap" style="width:100%"><span class="inp-pre">₹</span><input type="number" id="edit-expense" placeholder="30000" value="${esc(expense || '')}" style="width:100%;padding-left:32px"/></div></div>
           ${income && expense ? `<div class="savings-bar-container"><div class="savings-label">Savings Rate</div><div class="savings-bar-track"><div class="savings-bar-fill" style="width:${savingsRate}%;background:linear-gradient(90deg,var(--teal),#00A89E)"></div></div><div class="savings-percent">${savingsRate}% of income saved</div></div>` : ''}
         </div>
       </div>
@@ -649,8 +651,8 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
           <div class="action-buttons" style="display:none" id="safety-actions"><button class="save-btn" onclick="saveSafety()"><span>💾</span> Save</button><button class="cancel-btn" onclick="cancelEdit('safety')"><span>✕</span> Cancel</button></div>
         </div>
         <div class="profile-card-body">
-          <div class="profile-info-row"><div class="profile-info-label">Insurance</div><div class="profile-info-value" id="display-insurance">${ins || '<span class="profile-info-empty">Not specified</span>'}</div><div class="edit-field" style="width:100%"><select id="edit-insurance" style="width:100%"><option value="">Select insurance status</option>${['Yes — Health', 'Yes — Life', 'Both', 'No'].map(o => `<option${ins === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Emergency Fund</div><div class="profile-info-value" id="display-emergency">${emergency || '<span class="profile-info-empty">Not specified</span>'}</div><div class="edit-field" style="width:100%"><select id="edit-emergency" style="width:100%"><option value="">Select emergency fund status</option>${['Yes, 3-6 months', 'Yes, 6+ months', 'Working on it', 'Not yet'].map(o => `<option${emergency === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
+          <div class="profile-info-row"><div class="profile-info-label">Insurance</div><div class="profile-info-value" id="display-insurance">${ins ? esc(ins) : '<span class="profile-info-empty">Not specified</span>'}</div><div class="edit-field" style="width:100%"><select id="edit-insurance" style="width:100%"><option value="">Select insurance status</option>${['Yes — Health', 'Yes — Life', 'Both', 'No'].map(o => `<option${ins === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
+          <div class="profile-info-row"><div class="profile-info-label">Emergency Fund</div><div class="profile-info-value" id="display-emergency">${emergency ? esc(emergency) : '<span class="profile-info-empty">Not specified</span>'}</div><div class="edit-field" style="width:100%"><select id="edit-emergency" style="width:100%"><option value="">Select emergency fund status</option>${['Yes, 3-6 months', 'Yes, 6+ months', 'Working on it', 'Not yet'].map(o => `<option${emergency === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
           <div id="insurance-congrats" class="congrats-banner" style="${['Yes — Health', 'Yes — Life', 'Both'].includes(ins) ? 'display:flex' : 'display:none'}"><span>🎉</span> Great! You're on the right track with insurance coverage!</div>
         </div>
       </div>
@@ -679,16 +681,24 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
       async function saveContactProfessional() {
         if (!currentUser) { showToast('❌', 'Please log in first'); return; }
         const email = document.getElementById('edit-email')?.value.trim();
+        const password = document.getElementById('edit-email-password')?.value || '';
         const field = document.getElementById('edit-field')?.value;
-        if (!email) { showToast('❌', 'Please enter a valid email'); return; }
+        if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) { showToast('❌', 'Please enter a valid email'); return; }
+        const emailChanged = email.toLowerCase() !== String(currentUser.email || '').toLowerCase();
+        if (emailChanged && !password) { showToast('🔒', 'Enter your current password to change your email.'); document.getElementById('edit-email-password')?.focus(); return; }
         const btn = document.querySelector('#contact-actions .save-btn');
         if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span> Saving...'; }
         try {
-          const fd1 = new FormData(); fd1.append('user_id', currentUser.id); fd1.append('email', email);
-          const res1 = await fetch(API + '/update-email', { method: 'POST', body: fd1 });
-          if (!res1.ok) throw new Error('Email update failed');
+          let savedEmail = currentUser.email;
+          if (emailChanged) {
+            const fd1 = new FormData(); fd1.append('user_id', currentUser.id); fd1.append('email', email); fd1.append('current_password', password);
+            const res1 = await fetch(API + '/update-email', { method: 'POST', body: fd1 });
+            const data1 = await res1.json().catch(() => ({}));
+            if (!res1.ok) throw new Error(data1.detail || 'Email update failed');
+            savedEmail = data1.email || email;
+          }
           await saveToBackend({ work_field: field });
-          currentUser.email = email;
+          currentUser.email = savedEmail;
           if (!currentUser.profile) currentUser.profile = {};
           currentUser.profile.work_field = field;
           obAnswers['ob-field'] = field;
@@ -765,14 +775,8 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
 
       document.addEventListener('DOMContentLoaded', loadUser);
     </script>
-    <div
-      style="position:fixed;bottom:28px;right:28px;z-index:9000;display:flex;flex-direction:column;align-items:flex-end;gap:8px">
-
-      <button onclick="window.location.href='index.html'"
-        style="display:flex;align-items:center;gap:9px;background:linear-gradient(135deg,#00D4C8,#006B66);border:none;color:#fff;padding:11px 20px;border-radius:14px;font-size:.83rem;font-weight:700;cursor:pointer;box-shadow:0 8px 28px rgba(0,212,200,0.35);transition:all .25s;font-family:Inter,sans-serif"
-        onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 12px 36px rgba(0,212,200,0.45)'"
-        onmouseout="this.style.transform='';this.style.boxShadow='0 8px 28px rgba(0,212,200,0.35)'">🤖 Ask AI
-        Advisor</button>
+    <div class="ai-advisor-wrap">
+      <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
     </div>
 </body>
 

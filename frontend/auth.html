@@ -3,6 +3,7 @@
 
 <head>
   <script src="theme-controller.js"></script>
+  <script src="auth-session.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1.0" />
     <title>Finace — Sign In</title>
@@ -599,7 +600,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                         </div>
                     </div>
 
-                    <button class="submit-btn" id="li-btn" onclick="doLogin()">Sign In</button>
+                    <button class="submit-btn" id="li-btn" onclick="once('login', doLogin)">Sign In</button>
 
                     <div class="divider">or</div>
                     <p style="text-align:center;font-size:0.78rem;color:var(--mu)">
@@ -686,7 +687,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                             aria-label="Registration code digit 6" />
                     </div>
 
-                    <button class="submit-btn" id="otp-reg-btn" onclick="doVerifyRegOTP()">Verify &amp; Continue
+                    <button class="submit-btn" id="otp-reg-btn" onclick="once('verify-reg', doVerifyRegOTP)">Verify &amp; Continue
                         →</button>
 
                     <div class="otp-resend">
@@ -744,7 +745,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                             aria-label="Password reset code digit 6" />
                     </div>
 
-                    <button class="submit-btn" id="fp-otp-btn" onclick="verifyForgotOTP()">Verify OTP →</button>
+                    <button class="submit-btn" id="fp-otp-btn" onclick="once('verify-forgot', verifyForgotOTP)">Verify OTP →</button>
 
                     <div class="otp-resend">
                         Didn't get it?&nbsp;<button type="button" onclick="sendForgotOTP(true)">Resend OTP</button>
@@ -822,7 +823,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
     </div>
 
     <script>
-        const API = 'http://127.0.0.1:8000';
+        const API = window.FINACE_API_BASE || 'http://127.0.0.1:8000';
         let fpEmail = '';
         let fpToken = '';
         let regPendingEmail = '';
@@ -1118,10 +1119,30 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
         }
 
         async function apiPost(path, formData) {
-            const res = await fetch(API + path, { method: 'POST', body: formData });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || 'Request failed');
+            let res;
+            try {
+                res = await fetch(API + path, { method: 'POST', body: formData });
+            } catch (_) {
+                throw new Error("Can't reach Finace right now. Check your connection and try again.");
+            }
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const detail = typeof data.detail === 'string' ? data.detail
+                    : res.status === 429 ? 'Too many attempts. Please wait a few minutes and try again.'
+                    : res.status >= 500 ? 'The server had a problem. Please try again shortly.'
+                    : 'Request failed. Please check your details and try again.';
+                throw new Error(detail);
+            }
             return data;
+        }
+
+        // One request at a time per form: auto-submit on the last OTP digit,
+        // Enter and button clicks could otherwise fire the same call twice.
+        const inFlight = new Set();
+        function once(key, run) {
+            if (inFlight.has(key)) return;
+            inFlight.add(key);
+            Promise.resolve().then(run).finally(() => inFlight.delete(key));
         }
 
         /* ── SECTION SWITCHING ── */
@@ -1158,7 +1179,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
             fd.append('email', email);
             fd.append('password', pass);
 
-            apiPost('/login', fd)
+            return apiPost('/login', fd)
                 .then(data => {
                     const user = {
                         id: data.user.id,
@@ -1205,7 +1226,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                     regPendingName = name;
                     document.getElementById('otp-reg-sub').textContent = `We sent a code to ${email}`;
                     showSection('section-otp-reg');
-                    setupOTPInputs('r', 6, doVerifyRegOTP);
+                    setupOTPInputs('r', 6, () => once('verify-reg', doVerifyRegOTP));
                     setTimeout(() => document.getElementById('rotp0').focus(), 100);
                 })
                 .catch(err => {
@@ -1224,7 +1245,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
             fd.append('email', regPendingEmail);
             fd.append('otp', otp);
 
-            apiPost('/verify-otp', fd)
+            return apiPost('/verify-otp', fd)
                 .then(data => {
                     const user = {
                         id: data.user.id,
@@ -1274,7 +1295,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                     if (!resend) {
                         document.getElementById('fp-otp-sub').textContent = `We sent a 6-digit code to ${email}`;
                         showSection('section-forgot-otp');
-                        setupOTPInputs('f', 6, verifyForgotOTP);
+                        setupOTPInputs('f', 6, () => once('verify-forgot', verifyForgotOTP));
                         setTimeout(() => document.getElementById('fotp0').focus(), 100);
                     } else {
                         showMsg('fp-otp-ok', '✓ New OTP sent to ' + email, 'ok');
@@ -1303,7 +1324,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
             fd.append('email', fpEmail);
             fd.append('otp', otp);
 
-            apiPost('/verify-forgot-otp', fd)
+            return apiPost('/verify-forgot-otp', fd)
                 .then(data => {
                     fpToken = data.token || '';
                     setBtnLoading('fp-otp-btn', false, 'Verify OTP →');
@@ -1554,12 +1575,17 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
             return [0, 1, 2, 3, 4, 5].map(i => document.getElementById(prefix + 'otp' + i)?.value || '').join('');
         }
 
+        const otpHandlers = {};
         function setupOTPInputs(prefix, count, onComplete) {
+            otpHandlers[prefix] = onComplete;
+            const complete = () => otpHandlers[prefix] && otpHandlers[prefix]();
             for (let i = 0; i < count; i++) {
                 const el = document.getElementById(prefix + 'otp' + i);
                 if (!el) continue;
                 el.value = '';
                 el.classList.remove('filled');
+                if (el.dataset.otpWired === '1') continue;
+                el.dataset.otpWired = '1';
 
                 el.addEventListener('input', () => {
                     el.value = el.value.replace(/[^0-9]/g, '');
@@ -1569,7 +1595,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                     }
                     // Auto-submit when last digit entered
                     if (i === count - 1 && el.value) {
-                        setTimeout(onComplete, 200);
+                        setTimeout(complete, 200);
                     }
                 });
 
@@ -1588,7 +1614,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                     }
                     const lastFilled = Math.min(paste.length, count) - 1;
                     document.getElementById(prefix + 'otp' + lastFilled)?.focus();
-                    if (paste.length >= count) setTimeout(onComplete, 200);
+                    if (paste.length >= count) setTimeout(complete, 200);
                 });
             }
         }
@@ -1599,11 +1625,11 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
             const visible = document.querySelector('.form-section.visible');
             if (!visible || !visible.contains(e.target) || e.target.closest('button')) return;
             const id = visible.id;
-            if (id === 'section-login') doLogin();
+            if (id === 'section-login') once('login', doLogin);
             else if (id === 'section-register') doRegister();
-            else if (id === 'section-otp-reg') doVerifyRegOTP();
+            else if (id === 'section-otp-reg') once('verify-reg', doVerifyRegOTP);
             else if (id === 'section-forgot-email') sendForgotOTP();
-            else if (id === 'section-forgot-otp') verifyForgotOTP();
+            else if (id === 'section-forgot-otp') once('verify-forgot', verifyForgotOTP);
             else if (id === 'section-forgot-newpass') resetPassword();
         });
 
@@ -1611,11 +1637,14 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
 
         /* ── CHECK EXISTING SESSION ── */
         try {
-            const stored = localStorage.getItem('ft_user');
-            if (stored) {
-                const u = JSON.parse(stored);
-                if (u && u.id) redirectToApp();
+            const params = new URLSearchParams(location.search);
+            if (params.get('expired') === '1') {
+                showMsg('login-err', 'Your session has expired. Please sign in again.');
+                history.replaceState(null, '', location.pathname);
             }
+            const u = JSON.parse(localStorage.getItem('ft_user') || 'null');
+            const exp = (() => { try { return JSON.parse(atob(String(u.token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp; } catch (_) { return null; } })();
+            if (u && u.id && u.token && (!exp || exp * 1000 > Date.now())) redirectToApp();
         } catch (_) { }
     </script>
     <script src="finace-bg.js"></script>

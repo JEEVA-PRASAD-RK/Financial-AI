@@ -1061,28 +1061,43 @@ def parse_bank_pdf_to_finace_format(pdf_path: str) -> dict:
 def get_fastapi_router():
     """Return a FastAPI router with bank statement parsing endpoints."""
     try:
-        from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
-        from .auth import get_current_user
+        import logging
         import tempfile
 
+        from fastapi import APIRouter, File, UploadFile, Form, HTTPException, Depends
+        from starlette.concurrency import run_in_threadpool
+
+        from .auth import get_current_user
+
+        logger = logging.getLogger(__name__)
+        max_pdf_bytes = 10 * 1024 * 1024
+        max_text_chars = 500_000
         router = APIRouter(dependencies=[Depends(get_current_user)])
 
         @router.post("/statement/parse-ocr")
         async def parse_ocr(file: UploadFile = File(...)):
-            if not file.filename.lower().endswith(".pdf"):
-                raise HTTPException(400, "Only PDF files are supported")
+            if not (file.filename or "").lower().endswith(".pdf"):
+                raise HTTPException(400, "Only PDF bank statements are supported. Paste CSV/TXT content instead.")
+            data = await file.read(max_pdf_bytes + 1)
+            if len(data) > max_pdf_bytes:
+                raise HTTPException(413, "Statements can be up to 10 MB.")
+            if not data.startswith(b"%PDF"):
+                raise HTTPException(400, "That file is not a valid PDF.")
             with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
-                tmp.write(await file.read())
+                tmp.write(data)
                 tmp_path = tmp.name
             try:
-                result = parse_bank_pdf_to_finace_format(tmp_path)
+                # PDF parsing/OCR takes seconds of CPU. Running it on the event
+                # loop used to freeze the whole API for every user meanwhile.
+                result = await run_in_threadpool(parse_bank_pdf_to_finace_format, tmp_path)
                 if not result["transactions"]:
                     raise HTTPException(422, "No transactions found in this PDF.")
                 return result
             except HTTPException:
                 raise
-            except Exception as e:
-                raise HTTPException(500, f"Parse error: {str(e)}")
+            except Exception:
+                logger.exception("Bank statement parsing failed.")
+                raise HTTPException(422, "We couldn't read this statement. Try another PDF or paste the transactions as text.")
             finally:
                 try:
                     os.unlink(tmp_path)
@@ -1093,7 +1108,9 @@ def get_fastapi_router():
         async def parse_text_ep(text: str = Form(...)):
             if not text or len(text.strip()) < 10:
                 raise HTTPException(400, "No text provided.")
-            txns = parse_text_lines(text.strip())
+            if len(text) > max_text_chars:
+                raise HTTPException(413, "That text is too long. Paste one statement period at a time.")
+            txns = await run_in_threadpool(parse_text_lines, text.strip())
             if not txns:
                 raise HTTPException(422, "No transactions found in pasted text.")
             transactions = []

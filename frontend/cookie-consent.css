@@ -16,7 +16,7 @@
 #finace-cookie-consent {
   position: fixed;
   z-index: 10000;
-  right: 20px;
+  left: 20%;
   bottom: 20px;
   width: min(420px, calc(100vw - 32px));
   max-height: min(82vh, 720px);
@@ -200,7 +200,7 @@ html[data-theme="light"] #finace-cookie-settings {
 #finace-cookie-settings {
   position: fixed;
   z-index: 9999;
-  right: 20px;
+  left: 20%;
   bottom: 20px;
   min-height: 34px;
   padding: 6px 11px;
@@ -212,7 +212,7 @@ html[data-theme="light"] #finace-cookie-settings {
 
 @media (max-width: 480px) {
   #finace-cookie-consent {
-    right: 12px;
+    left: 12px;
     bottom: 12px;
     width: calc(100vw - 24px);
     max-height: 86vh;
@@ -223,7 +223,7 @@ html[data-theme="light"] #finace-cookie-settings {
   }
 
   #finace-cookie-settings {
-    right: 12px;
+    left: 12px;
     bottom: 12px;
   }
 

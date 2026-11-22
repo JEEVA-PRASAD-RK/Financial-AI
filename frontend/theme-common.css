@@ -1380,3 +1380,112 @@ html[data-theme] body.capitalio-page .hamburger-btn {
     transition: none;
   }
 }
+
+/* ── Consistency fixes (shared by every sidebar page) ────────────────────
+   Some pages also load the older finace-dark.css, which upper-cased the
+   brand and used a different subtitle style. Pin the dashboard's look. */
+html[data-theme] body.capitalio-page .sb-name {
+  text-transform: none !important;
+  letter-spacing: normal !important;
+}
+html[data-theme] body.capitalio-page .sb-sub {
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  color: var(--cap-muted) !important;
+}
+
+/* One guest banner style for every page (see finaceUI.showGuestBanner). */
+.finace-guest-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 9px clamp(16px, 2.2vw, 32px);
+  border-bottom: 1px solid var(--cap-border, #262D38);
+  background: color-mix(in srgb, var(--cap-raised, #181D26) 92%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--cap-secondary, #C2C9D4);
+  font-family: 'Outfit', sans-serif;
+  font-size: .8rem;
+  line-height: 1.35;
+}
+.finace-guest-banner__icon {
+  display: inline-flex;
+  flex: 0 0 26px;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border: 1px solid var(--cap-edge, #3A4352);
+  border-radius: 7px;
+  background: var(--icon-badge, linear-gradient(180deg, #4A5465, #232A36));
+  color: var(--icon-badge-fg, #F2F4F7);
+}
+.finace-guest-banner__icon svg,
+.finace-guest-banner__close svg { width: 100%; height: 100%; }
+.finace-guest-banner__text { flex: 1; min-width: 0; }
+.finace-guest-banner__cta {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border: 1px solid var(--btn-border, rgba(255,255,255,.35));
+  border-radius: 6px;
+  background: var(--cap-btn, linear-gradient(180deg, #E6EAF0, #BFC7D3));
+  color: var(--cap-on-btn, #0B0E13) !important;
+  font-size: .76rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35);
+}
+.finace-guest-banner__cta:hover { filter: brightness(1.05); }
+.finace-guest-banner__close {
+  display: inline-flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cap-muted, #8D96A5);
+  cursor: pointer;
+}
+.finace-guest-banner__close:hover { border-color: var(--cap-border, #262D38); color: var(--cap-text, #F2F4F7); }
+@media (max-width: 560px) {
+  .finace-guest-banner { flex-wrap: wrap; }
+  .finace-guest-banner__text { flex-basis: calc(100% - 80px); }
+}
+
+/* .sb-logout is forced to display:flex above, which also showed "Logout" to
+   guests; let the page's inline display:none / hidden attribute win again. */
+html[data-theme] body.capitalio-page .sb-logout[style*="display:none"],
+html[data-theme] body.capitalio-page .sb-logout[style*="display: none"],
+html[data-theme] body.capitalio-page .sb-logout[hidden] { display: none !important; }
+
+/* The "Ask AI" CTA rule above (button[onclick*="index.html"]) also turned the
+   sidebar "AI Chatbot" item into a bright button, but only on pages whose nav
+   uses <button>s. Keep nav items looking like nav items on every page. */
+html[data-theme] body.capitalio-page .nav-item[onclick*="index.html"]:not(.active) {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--cap-muted) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+html[data-theme] body.capitalio-page .nav-item[onclick*="index.html"]:not(.active):hover {
+  background: var(--cap-hover) !important;
+  color: var(--cap-text) !important;
+}
+
+/* Phone top bar: the avatar row could shrink to 0 width, letting the avatar
+   overlap the "Logout" button on every page. */
+@media (max-width: 860px) {
+  html[data-theme] body.capitalio-page .sb-user-row { flex: 0 0 auto !important; }
+}

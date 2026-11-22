@@ -170,8 +170,6 @@ html[data-theme] body.capitalio-notifications-page .notif-card[style*="rgba(255,
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
   <script src="cursor-light.js" defer></script>
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
-  <link rel="stylesheet" href="cookie-consent.css" />
-  <script src="cookie-consent.js" defer></script>
 </head>
 <body class="capitalio-page capitalio-notifications-page">
 <div class="aurora"><div class="aurora-1"></div><div class="aurora-2"></div></div>
@@ -270,8 +268,8 @@ html[data-theme] body.capitalio-notifications-page .notif-card[style*="rgba(255,
     <div class="confirm-title" id="confirmTitle">Confirm payment</div>
     <div class="confirm-desc" id="confirmDesc">Are you sure you paid this amount?</div>
     <div class="confirm-actions">
-      <button class="cbtn-cancel" onclick="closeConfirm(); console.log('[Button] Cancel clicked');">Cancel</button>
-      <button class="cbtn-confirm" id="confirmBtn" onclick="console.log('[Button] Confirm clicked'); executeYes();">Yes, confirm</button>
+      <button class="cbtn-cancel" onclick="closeConfirm()">Cancel</button>
+      <button class="cbtn-confirm" id="confirmBtn" onclick="executeYes()">Yes, confirm</button>
     </div>
   </div>
 </div>
@@ -285,7 +283,9 @@ html[data-theme] body.capitalio-notifications-page .notif-card[style*="rgba(255,
 <div class="toast" id="toast"><span id="toastIcon">✅</span> <span id="toastText"></span></div>
 
 <script>
-const API = 'http://127.0.0.1:8000';
+const API = window.FINACE_API_BASE || 'http://127.0.0.1:8000';
+const esc = value => window.finaceUI ? window.finaceUI.escapeHtml(value) : String(value ?? '');
+const MAX_NW_HISTORY = 50;
 let currentUser = null;
 let notifications = [];
 let currentFilter = 'all';
@@ -323,14 +323,22 @@ function logout() {
 // ── GENERATE REMINDERS FROM NETWORTH DATA ──
 async function generateReminders() {
   if (!currentUser) return;
-  notifications = loadNotifs().filter(n => n.userId === currentUser.id);
+  const now = new Date();
+  const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
+  // Keep only this month's reminders plus recent net-worth history. (The old
+  // month-reset ran before notifications were loaded, so past months' unpaid
+  // reminders piled up forever.)
+  const mine = loadNotifs().filter(n => n.userId === currentUser.id);
+  const history = mine.filter(n => n.type === 'nw_update')
+    .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
+    .slice(0, MAX_NW_HISTORY);
+  notifications = [...mine.filter(n => n.type !== 'nw_update' && n.monthKey === monthKey), ...history];
 
   try {
     const res = await fetch(`${API}/networth/all?user_id=${currentUser.id}`);
+    if (!res.ok) throw new Error(`Net worth request failed (${res.status})`);
     const data = await res.json();
     const allItems = [...(data.assets || []), ...(data.liabilities || [])];
-    const now = new Date();
-    const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
     const dayOfMonth = now.getDate();
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     const daysLeft = daysInMonth - dayOfMonth;
@@ -399,12 +407,12 @@ async function generateReminders() {
         warningType: isLiability ? 'orange' : 'yellow',
       };
       updateEscalation(notif, daysLeft, dayOfMonth);
-      console.log('[Notif] item id:', item.id, 'name:', item.name, 'type:', item.entry_type);
       notifications.push(notif);
     }
   } catch(e) {
+    // Keep the user's saved reminders; never mix sample data into a real account.
     console.warn('[Notifications]', e.message);
-    showDemoNotifications();
+    showToast('!', "Couldn't refresh reminders. Showing your saved ones.");
   }
 
   saveNotifs([...loadNotifs().filter(n => n.userId !== currentUser.id), ...notifications]);
@@ -510,9 +518,10 @@ function render() {
 
 function fmtAmt(n) {
   n = Math.round(parseFloat(n) || 0);
-  if (n >= 1e7) return '₹' + (n/1e7).toFixed(2) + 'Cr';
-  if (n >= 1e5) return '₹' + (n/1e5).toFixed(2) + 'L';
-  return '₹' + n.toLocaleString('en-IN');
+  const sign = n < 0 ? '−' : '', a = Math.abs(n);
+  if (a >= 1e7) return sign + '₹' + (a/1e7).toFixed(2) + 'Cr';
+  if (a >= 1e5) return sign + '₹' + (a/1e5).toFixed(2) + 'L';
+  return sign + '₹' + a.toLocaleString('en-IN');
 }
 
 function buildCard(n) {
@@ -541,8 +550,8 @@ function buildCard(n) {
   }
 
   const desc = isLiab
-    ? `Your <span class="name">${n.category}</span> ${n.label} of <span class="amt">${fmtAmt(n.amount)}</span> is due. Have you paid it this month?`
-    : `Your <span class="name">${n.category}</span> ${n.label} of <span class="amt">${fmtAmt(n.amount)}</span> is scheduled. Did it go through this month?`;
+    ? `Your <span class="name">${esc(n.category)}</span> ${esc(n.label)} of <span class="amt">${fmtAmt(n.amount)}</span> is due. Have you paid it this month?`
+    : `Your <span class="name">${esc(n.category)}</span> ${esc(n.label)} of <span class="amt">${fmtAmt(n.amount)}</span> is scheduled. Did it go through this month?`;
 
   const metaTags = [
     isLiab ? '<span class="meta-tag" style="color:var(--red)">Liability</span>' : '<span class="meta-tag" style="color:var(--green)">Asset</span>',
@@ -557,7 +566,7 @@ function buildCard(n) {
       <div class="notif-icon ${iconClass}">${emoji}</div>
       <div class="notif-body">
         ${warnBadge}
-        <div class="notif-title">${n.name} — ${n.label}</div>
+        <div class="notif-title">${esc(n.name)} — ${esc(n.label)}</div>
         <div class="notif-desc">${desc}</div>
         <div class="notif-actions">
           <button class="btn-yes" onclick="handleYes('${n.id}')">✓ Yes, ${isLiab ? 'paid' : 'done'}</button>
@@ -574,8 +583,8 @@ function buildPaidCard(n) {
     <div class="notif-card" style="opacity:.6" id="card_${n.id}">
       <div class="notif-icon" style="background:rgba(0,232,122,0.12)">✅</div>
       <div class="notif-body">
-        <div class="notif-title">${n.name} — ${n.label}</div>
-        <div class="notif-desc"><span class="amt">${fmtAmt(n.amount)}</span> ${isLiab ? 'paid' : 'confirmed'} this month. ${isLiab ? `Remaining balance: <span class="amt">${fmtAmt(n.outstanding)}</span>` : ''}</div>
+        <div class="notif-title">${esc(n.name)} — ${esc(n.label)}</div>
+        <div class="notif-desc"><span class="amt">${fmtAmt(n.amount)}</span> ${isLiab ? 'paid' : 'confirmed'} this month. ${isLiab ? `Remaining balance: <span class="amt">${fmtAmt(n.outstanding)}</span>` : `Holding now: <span class="amt">${fmtAmt(n.outstanding)}</span>`}</div>
         <div class="notif-meta"><span class="meta-tag" style="color:var(--green)">Completed this month</span></div>
       </div>
     </div>`;
@@ -583,19 +592,13 @@ function buildPaidCard(n) {
 
 // ── ACTIONS ──
 function handleYes(id) {
-  console.log('[handleYes] Called with id:', id);
   const n = notifications.find(x => x.id === id);
-  console.log('[handleYes] Found notification:', n);
-  if (!n) {
-    console.error('[handleYes] Notification not found!');
-    return;
-  }
+  if (!n) return;
   pendingYesId = id;
   const isLiab = n.entryType === 'liability';
   document.getElementById('confirmIcon').textContent = isLiab ? '💸' : '🏦';
   document.getElementById('confirmTitle').textContent = isLiab ? 'Confirm payment' : 'Confirm contribution';
-  document.getElementById('confirmDesc').innerHTML = `Mark <strong>${n.name}</strong> ${n.label} of <strong>${fmtAmt(n.amount)}</strong> as ${isLiab ? 'paid' : 'done'} this month?<br><br>${isLiab ? `The outstanding balance will be reduced by <strong>${fmtAmt(n.amount)}</strong>.` : 'This confirms your investment contribution for this month.'}`;
-  console.log('[handleYes] Opening confirm modal');
+  document.getElementById('confirmDesc').innerHTML = `Mark <strong>${esc(n.name)}</strong> ${esc(n.label)} of <strong>${fmtAmt(n.amount)}</strong> as ${isLiab ? 'paid' : 'done'} this month?<br><br>${isLiab ? `The outstanding balance will go down by <strong>${fmtAmt(n.amount)}</strong>.` : `<strong>${fmtAmt(n.amount)}</strong> will be added to this holding's value.`}`;
   document.getElementById('confirmOverlay').classList.add('open');
 }
 
@@ -617,10 +620,14 @@ async function executeYes() {
     });
     notifications = notifications.map(item => item.id === savedId ? updated : item);
     if (result && result.net_worth !== undefined) {
-      pushNWChangeNotif(result.net_worth + Number(n.amount || 0), result.net_worth, `Payment: ${n.name}`, 'payment');
+      // Paying a liability or adding to an asset both raise net worth.
+      const previous = result.previous_net_worth !== undefined
+        ? result.previous_net_worth
+        : result.net_worth - Number(result.amount_paid ?? n.amount ?? 0);
+      pushNWChangeNotif(previous, result.net_worth, `${n.entryType === 'liability' ? 'Payment' : 'Contribution'}: ${n.name}`, 'payment');
     }
     persistNotifs();
-    showToast('✅', `Payment recorded! ${n.name} updated.`);
+    showToast('✅', n.entryType === 'liability' ? `Payment recorded for ${n.name}.` : `Contribution added to ${n.name}.`);
     render();
   } catch (error) {
     console.warn('[Payment] Could not update networth:', error.message);
@@ -702,7 +709,7 @@ function buildNWCard(n) {
       <div class="notif-icon" style="background:${colorDim};color:${color};font-size:1.2rem">${emoji}</div>
       <div class="notif-body">
         <div style="font-size:.6rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--mu);margin-bottom:4px">Net Worth Update · ${actionLabel}</div>
-        <div class="notif-title" style="font-size:.92rem">${n.label}</div>
+        <div class="notif-title" style="font-size:.92rem">${esc(n.label)}</div>
         <div class="notif-desc" style="margin-top:6px">
           Net worth changed by
           <span style="font-weight:800;color:${color}">${arrow} ${sign}${fmtAmt(Math.abs(n.diff))}</span>
@@ -744,22 +751,7 @@ function pushNWChangeNotif(prevNW, newNW, label, action) {
   } catch(e) { console.warn('[NW notif]', e); }
 }
 
-function checkMonthReset() {
-  const now = new Date();
-  const mk = `${now.getFullYear()}-${now.getMonth()}`;
-  const lastKey = localStorage.getItem('finace_last_month_key');
-  if (lastKey !== mk) {
-    // New month — clear paid status so reminders reset, but keep nw_update history
-    notifications = notifications.map(n => {
-      if (n.type === 'nw_update') return n; // always keep NW change history
-      if (n.status === 'paid' || n.status === 'dismissed') return null;
-      return { ...n, status: 'pending', snoozeCount: 0, snoozeUntil: null, isRead: false, isWarning: false, monthKey: mk };
-    }).filter(Boolean);
-    localStorage.setItem('finace_last_month_key', mk);
-    persistNotifs();
-  }
-}
-checkMonthReset();
+// Month roll-over is handled in generateReminders().
 </script>
 </body>
 </html>
