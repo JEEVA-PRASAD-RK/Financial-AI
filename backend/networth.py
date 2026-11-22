@@ -10,31 +10,26 @@ Bug fixes:
     """
 
 from __future__ import annotations
-import json, math, httpx
+import json, logging, math
 from datetime import datetime, date
 from typing import Optional
-import mysql.connector
 from fastapi import APIRouter, HTTPException, Form, Query, Depends
 
-from .config import get_database_config, get_openrouter_api_key
+from . import db, limits, llm
 from .auth import get_current_user, require_user_id
 
-OPENROUTER_URL     = "https://openrouter.ai/api/v1/chat/completions"
-MODEL              = "openai/gpt-4o-mini"
-
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/networth", tags=["Net Worth"])
+
+MAX_META_CHARS = 100_000
+ENTRY_TYPES = ("asset", "liability")
 
 # ──────────────────────────────────────────────────────────────────────────────
 #  DB HELPER
 # ──────────────────────────────────────────────────────────────────────────────
 def db_exec(sql: str, params=None, fetch: bool = False):
-    conn = mysql.connector.connect(**get_database_config())
-    cur  = conn.cursor(dictionary=True)
-    cur.execute(sql, params or ())
-    rows    = cur.fetchall() if fetch else None
-    last_id = cur.lastrowid  if not fetch else None
-    conn.commit(); cur.close(); conn.close()
-    return rows if fetch else last_id
+    """Rows when ``fetch`` is true, otherwise the statement's lastrowid."""
+    return db.execute(sql, params, fetch=fetch)
 
 # ──────────────────────────────────────────────────────────────────────────────
 #  TABLE DEFINITIONS
@@ -197,7 +192,7 @@ def init_networth_tables():
         except Exception:
             pass  # Column already exists — ignore
 
-    print("[NetWorth] All tables ready OK")
+    logger.info("Net worth tables ready.")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -253,18 +248,23 @@ async def ai_classify_other(description: str) -> dict:
         'Liability cats: Home Loan, Personal Loan, Vehicle Loan, Education Loan, '
         'Credit Card Due, EMI / BNPL, Mortgage Loan, Other Liability'
     )
-    try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            res  = await c.post(OPENROUTER_URL,
-            headers={"Authorization": f"Bearer {get_openrouter_api_key()}"},
-            json={"model": MODEL, "messages": [{"role": "user", "content": prompt}]})
-            text = res.json()["choices"][0]["message"]["content"]
-            text = text.strip().lstrip("```json").lstrip("```").rstrip("```").strip()
-            return json.loads(text)
-    except Exception:
-        return {"entry_type": "asset", "category": "Other Asset",
+    fallback = {"entry_type": "asset", "category": "Other Asset",
                 "suggested_name": description[:60],
                 "notes": "Could not auto-classify. Please review manually."}
+    try:
+        parsed = llm.parse_json_reply(
+            await llm.chat([{"role": "user", "content": prompt}], temperature=0)
+        )
+    except (HTTPException, ValueError) as exc:
+        logger.info("AI classification fell back to defaults (%s).", type(exc).__name__)
+        return fallback
+    entry_type = str(parsed.get("entry_type", "")).strip().lower()
+    return {
+        "entry_type": entry_type if entry_type in ENTRY_TYPES else "asset",
+        "category": str(parsed.get("category") or fallback["category"])[:80],
+        "suggested_name": str(parsed.get("suggested_name") or fallback["suggested_name"])[:120],
+        "notes": str(parsed.get("notes") or "")[:400],
+    }
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -389,8 +389,14 @@ def _sync_attached_loan(user_id: int, asset_entry_id: int, asset_name: str,
     end_date   = loan_meta.get("loan_end_date") or loan_meta.get("end_date") or None
 
     existing = db_exec(
-        "SELECT linked_liab_id FROM assets_liabilities WHERE id=%s", (asset_entry_id,), fetch=True)
+        "SELECT linked_liab_id FROM assets_liabilities WHERE id=%s AND user_id=%s",
+        (asset_entry_id, user_id), fetch=True)
     linked_id = existing[0]["linked_liab_id"] if existing else None
+    if linked_id and not db_exec(
+        "SELECT id FROM assets_liabilities WHERE id=%s AND user_id=%s",
+        (linked_id, user_id), fetch=True,
+    ):
+        linked_id = None  # the linked liability was deleted on its own; recreate it
 
     loan_detail = {
         "loan_type":             liab_cat,
@@ -532,8 +538,61 @@ def get_detail(
     return item
 
 
+_DETAIL_TABLES = {
+    "Gold & Jewellery": "nw_gold", "Real Estate": "nw_real_estate", "Vehicle": "nw_vehicle",
+    "Fixed Deposit": "nw_deposit", "Market Investments": "nw_investment",
+    "Home Loan": "nw_loan", "Personal Loan": "nw_loan", "Vehicle Loan": "nw_loan",
+    "Education Loan": "nw_loan", "Loan": "nw_loan", "Credit Card Due": "nw_credit_card",
+    "EMI / BNPL": "nw_emi", "Mortgage Loan": "nw_mortgage",
+}
+
+
+def _validated_entry(entry_type: str, category: str, name: str, current_value: float,
+                     raw_meta: str) -> tuple[str, str, str, float, dict]:
+    entry_type = entry_type.strip().lower()
+    if entry_type not in ENTRY_TYPES:
+        raise HTTPException(400, detail="'entry_type' must be 'asset' or 'liability'.")
+    if not math.isfinite(current_value) or current_value < 0:
+        raise HTTPException(400, detail="'current_value' cannot be negative.")
+    name, category = name.strip()[:180], category.strip()[:80]
+    if not name:
+        raise HTTPException(400, detail="'name' is required.")
+    if not category:
+        raise HTTPException(400, detail="'category' is required.")
+    if len(raw_meta) > MAX_META_CHARS:
+        raise HTTPException(413, detail="Entry details are too large.")
+    try:
+        meta = json.loads(raw_meta or "{}")
+    except ValueError:
+        raise HTTPException(400, detail="Entry details are not valid JSON.") from None
+    if not isinstance(meta, dict):
+        raise HTTPException(400, detail="Entry details must be a JSON object.")
+    return entry_type, category, name, round(current_value, 2), meta
+
+
+def _save_details(user_id: int, entry_id: int, entry_type: str, category: str,
+                  name: str, meta: dict, *, is_update: bool) -> None:
+    saver = _DETAIL_SAVERS.get(category)
+    try:
+        if saver:
+            saver(entry_id, meta)
+    except Exception:
+        logger.exception("Saving net worth details failed for entry %s.", entry_id)
+    if entry_type != "asset":
+        return
+    # Loans attached to an asset (gold loan, home loan, mortgage asset, …) are
+    # tracked as their own liability. This used to run only for categories with
+    # a detail table, so a "Mortgage Asset" never got its liability.
+    pending = float(meta.get("loan_pending_amount") or meta.get("principal_outstanding") or 0) \
+        if meta.get("has_loan") else 0
+    if pending > 0:
+        _sync_attached_loan(user_id, entry_id, name, meta)
+    elif is_update:
+        _remove_linked_liability(entry_id, user_id)
+
+
 @router.post("/add")
-async def add_entry(
+def add_entry(
     user_id:       int   = Form(...),
     entry_type:    str   = Form(...),
     category:      str   = Form(...),
@@ -545,40 +604,21 @@ async def add_entry(
     current_user: dict = Depends(get_current_user),
 ):
     require_user_id(user_id, current_user)
-    entry_type = entry_type.strip().lower()
-    if entry_type not in ("asset", "liability"):
-        raise HTTPException(400, detail="'entry_type' must be 'asset' or 'liability'.")
-    if current_value < 0:
-        raise HTTPException(400, detail="'current_value' cannot be negative.")
-    if not name.strip():
-        raise HTTPException(400, detail="'name' is required.")
+    entry_type, category, name, value, meta = _validated_entry(
+        entry_type, category, name, current_value, raw_meta)
 
     entry_id = db_exec(
         """INSERT INTO assets_liabilities
         (user_id,entry_type,category,name,current_value,raw_meta,start_date,end_date)
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
-        (user_id, entry_type, category.strip(), name.strip(),
-        round(current_value, 2), raw_meta, start_date or None, end_date or None))
-
-    try:
-        meta   = json.loads(raw_meta)
-        saver  = _DETAIL_SAVERS.get(category)
-        if saver:
-            saver(entry_id, meta)
-            # FIX: check both has_loan flag and direct liability categories
-            if entry_type == "asset" and meta.get("has_loan"):
-                pending = float(meta.get("loan_pending_amount") or meta.get("principal_outstanding") or 0)
-                if pending > 0:
-                    _sync_attached_loan(user_id, entry_id, name.strip(), meta)
-    except Exception as e:
-        print(f"[NetWorth add detail] {e}")
-
-    return {"message": "Entry added ✓", **_build_summary(user_id)}
+        (user_id, entry_type, category, name, value, json.dumps(meta),
+         start_date or None, end_date or None))
+    _save_details(user_id, entry_id, entry_type, category, name, meta, is_update=False)
+    return {"message": "Entry added", **_build_summary(user_id)}
 
 
-# FIX 2: update_entry — return now properly at function level
 @router.put("/update/{entry_id}")
-async def update_entry(
+def update_entry(
     entry_id:      int,
     user_id:       int   = Form(...),
     entry_type:    str   = Form(...),
@@ -591,37 +631,25 @@ async def update_entry(
     current_user: dict = Depends(get_current_user),
 ):
     require_user_id(user_id, current_user)
-    existing = db_exec("SELECT id FROM assets_liabilities WHERE id=%s AND user_id=%s",
-    (entry_id, user_id), fetch=True)
+    entry_type, category, name, value, meta = _validated_entry(
+        entry_type, category, name, current_value, raw_meta)
+    existing = db_exec("SELECT id, category FROM assets_liabilities WHERE id=%s AND user_id=%s",
+                       (entry_id, user_id), fetch=True)
     if not existing:
         raise HTTPException(404, "Entry not found.")
 
-    entry_type = entry_type.strip().lower()
+    old_table = _DETAIL_TABLES.get(existing[0]["category"])
+    if old_table and old_table != _DETAIL_TABLES.get(category):
+        db_exec(f"DELETE FROM {old_table} WHERE entry_id=%s", (entry_id,))  # table name from a fixed map
+
     db_exec("""UPDATE assets_liabilities
     SET entry_type=%s,category=%s,name=%s,current_value=%s,
     raw_meta=%s,start_date=%s,end_date=%s
     WHERE id=%s AND user_id=%s""",
-    (entry_type, category.strip(), name.strip(), round(current_value, 2),
-    raw_meta, start_date or None, end_date or None, entry_id, user_id))
-
-    try:
-        meta  = json.loads(raw_meta)
-        saver = _DETAIL_SAVERS.get(category)
-        if saver:
-            saver(entry_id, meta)
-            if entry_type == "asset":
-                if meta.get("has_loan"):
-                    pending = float(meta.get("loan_pending_amount") or meta.get("principal_outstanding") or 0)
-                    if pending > 0:
-                        _sync_attached_loan(user_id, entry_id, name.strip(), meta)
-                    else:
-                        _remove_linked_liability(entry_id, user_id)
-                else:
-                    _remove_linked_liability(entry_id, user_id)
-    except Exception as e:
-        print(f"[NetWorth update detail] {e}")
-
-    return {"message": "Entry updated ✓", **_build_summary(user_id)}
+    (entry_type, category, name, value, json.dumps(meta),
+     start_date or None, end_date or None, entry_id, user_id))
+    _save_details(user_id, entry_id, entry_type, category, name, meta, is_update=True)
+    return {"message": "Entry updated", **_build_summary(user_id)}
 
 
 @router.delete("/delete/{entry_id}")
@@ -637,7 +665,10 @@ def delete_entry(
         raise HTTPException(404, "Entry not found.")
     _remove_linked_liability(entry_id, user_id)
     db_exec("DELETE FROM assets_liabilities WHERE id=%s AND user_id=%s", (entry_id, user_id))
-    return {"message": "Entry deleted ✓", **_build_summary(user_id)}
+    # If this was an asset's auto-created loan, detach it from that asset.
+    db_exec("UPDATE assets_liabilities SET linked_liab_id=NULL WHERE linked_liab_id=%s AND user_id=%s",
+            (entry_id, user_id))
+    return {"message": "Entry deleted", **_build_summary(user_id)}
 
 
 @router.post("/ai-classify")
@@ -647,7 +678,8 @@ async def ai_classify_endpoint(
 ):
     if not description.strip():
         raise HTTPException(400, detail="'description' is required.")
-    return await ai_classify_other(description)
+    limits.CHAT_USER_LIMIT.hit(f"user:{current_user['id']}")
+    return await ai_classify_other(description.strip()[:500])
 
 
 # ── COMPUTE HELPERS ───────────────────────────────────────────────────────────
@@ -676,12 +708,19 @@ def compute_fd(
 ):
     try:
         sd, md = date.fromisoformat(start_date), date.fromisoformat(maturity_date)
-        mv = calc_fd_maturity(principal, interest_rate, sd, md, compounding)
-        today = date.today()
-        cv = mv if today >= md else calc_fd_maturity(principal, interest_rate, sd, today, compounding)
-        return {"maturity_value": mv, "current_value": cv}
-    except Exception as e:
-        raise HTTPException(400, str(e))
+    except ValueError:
+        raise HTTPException(400, "Dates must be YYYY-MM-DD.") from None
+    if md <= sd:
+        raise HTTPException(400, "Maturity date must be after the start date.")
+    mv = calc_fd_maturity(principal, interest_rate, sd, md, compounding)
+    today = date.today()
+    if today >= md:
+        cv = mv
+    elif today <= sd:
+        cv = round(principal, 2)  # deposit hasn't started earning yet
+    else:
+        cv = calc_fd_maturity(principal, interest_rate, sd, today, compounding)
+    return {"maturity_value": mv, "current_value": cv}
 
 
 @router.post("/compute/loan")
@@ -697,84 +736,144 @@ def compute_loan(
     annual = interest_rate if rate_period == "annual" else interest_rate * 12
     result["emi_amount"] = calc_emi(principal, annual, tenure_months) if tenure_months > 0 else 0
     return result
+def _totals(cursor, user_id: int) -> tuple[float, float]:
+    cursor.execute(
+        """SELECT
+            SUM(CASE WHEN entry_type='asset' THEN current_value ELSE 0 END) AS total_assets,
+            SUM(CASE WHEN entry_type='liability' THEN current_value ELSE 0 END) AS total_liabilities
+           FROM assets_liabilities WHERE user_id=%s""",
+        (user_id,),
+    )
+    row = cursor.fetchone() or {}
+    return float(row.get("total_assets") or 0), float(row.get("total_liabilities") or 0)
+
+
+def _adjust(meta: dict, key: str, delta: float) -> None:
+    if key in meta:
+        try:
+            meta[key] = round(max(0.0, float(meta[key] or 0) + delta), 2)
+        except (TypeError, ValueError):
+            pass
+
+
 @router.post("/record-payment/{item_id}")
-async def record_payment(
+def record_payment(
     item_id: int,
     user_id: int = Form(...),
     amount_paid: float = Form(...),
     current_user: dict = Depends(get_current_user),
 ):
+    """Record this month's payment against an entry.
+
+    * Liability (EMI, card bill, loan): the outstanding balance goes **down**.
+    * Asset (SIP instalment, EPF/PPF contribution): the holding goes **up**.
+      This used to subtract contributions from assets, shrinking net worth.
+
+    Everything runs in one transaction with the row locked, so two clicks or
+    two tabs can't lose an update.
+    """
     require_user_id(user_id, current_user)
-    print(f"[PAYMENT] Received request - item_id={item_id}, user_id={user_id}, amount_paid={amount_paid}")
-
-    # Validate inputs
     if item_id <= 0:
-        print(f"[PAYMENT] Invalid item_id: {item_id}")
         raise HTTPException(400, detail="Invalid item_id")
-    if user_id <= 0:
-        print(f"[PAYMENT] Invalid user_id: {user_id}")
-        raise HTTPException(400, detail="Invalid user_id")
-    if amount_paid <= 0:
-        print(f"[PAYMENT] Invalid amount_paid: {amount_paid}")
-        raise HTTPException(400, detail="amount_paid must be positive")
+    if not math.isfinite(amount_paid) or amount_paid <= 0 or amount_paid > 1e12:
+        raise HTTPException(400, detail="amount_paid must be a positive amount")
+    amount = round(amount_paid, 2)
 
-    rows = db_exec(
-        "SELECT * FROM assets_liabilities WHERE id=%s AND user_id=%s",
-        (item_id, user_id), fetch=True
-    )
-    print(f"[PAYMENT] Database query result: {rows}")
-
-    if not rows:
-        print(f"[PAYMENT] Entry not found for item_id={item_id}, user_id={user_id}")
-        raise HTTPException(404, detail=f"Entry not found (item_id={item_id}, user_id={user_id})")
-
-    item = rows[0]
-    print(f"[PAYMENT] Found item: {item['name']}, current_value={item['current_value']}")
-
-    new_value = max(0, float(item['current_value']) - amount_paid)
-    print(f"[PAYMENT] Updating value from {item['current_value']} to {new_value}")
-
-    update_result = db_exec(
-        "UPDATE assets_liabilities SET current_value=%s WHERE id=%s AND user_id=%s",
-        (new_value, item_id, user_id)
-    )
-    print(f"[PAYMENT] Update result: {update_result}")
-
-    try:
-        meta = json.loads(item.get('raw_meta') or '{}')
-        if 'principal_outstanding' in meta:
-            meta['principal_outstanding'] = max(0, float(meta['principal_outstanding']) - amount_paid)
-        if 'outstanding' in meta:
-            meta['outstanding'] = max(0, float(meta['outstanding']) - amount_paid)
-        if 'current_balance' in meta:
-            meta['current_balance'] = max(0, float(meta['current_balance']) - amount_paid)
-        db_exec(
-            "UPDATE assets_liabilities SET raw_meta=%s WHERE id=%s AND user_id=%s",
-            (json.dumps(meta), item_id, user_id)
+    with db.transaction() as cur:
+        cur.execute(
+            "SELECT id, entry_type, category, current_value, raw_meta "
+            "FROM assets_liabilities WHERE id=%s AND user_id=%s FOR UPDATE",
+            (item_id, user_id),
         )
-        print(f"[PAYMENT] Meta updated successfully")
-    except Exception as e:
-        print(f"[Payment meta update] {e}")
+        item = cur.fetchone()
+        if not item:
+            raise HTTPException(404, detail="Entry not found.")
+        prev_assets, prev_liabilities = _totals(cur, user_id)
 
-    summary = db_exec(
-        """SELECT
-            SUM(CASE WHEN entry_type='asset' THEN current_value ELSE 0 END) as total_assets,
-            SUM(CASE WHEN entry_type='liability' THEN current_value ELSE 0 END) as total_liabilities
-           FROM assets_liabilities WHERE user_id=%s""",
-        (user_id,), fetch=True
-    )[0]
+        is_liability = item["entry_type"] == "liability"
+        old_value = float(item["current_value"] or 0)
+        new_value = round(max(0.0, old_value - amount), 2) if is_liability else round(old_value + amount, 2)
+        applied = old_value - new_value if is_liability else amount  # never "pay" below zero
 
-    ta = float(summary['total_assets'] or 0)
-    tl = float(summary['total_liabilities'] or 0)
+        try:
+            meta = json.loads(item.get("raw_meta") or "{}")
+            if not isinstance(meta, dict):
+                meta = {}
+        except ValueError:
+            meta = {}
+        if is_liability:
+            for key in ("principal_outstanding", "outstanding", "current_balance"):
+                _adjust(meta, key, -applied)
+            _adjust(meta, "principal_paid", applied)
+            _adjust(meta, "paid_amount", applied)
+        else:
+            for key in ("current_balance", "current_value", "invested_amount"):
+                _adjust(meta, key, applied)
 
-    result = {
-        "message": "Payment recorded",
+        cur.execute(
+            "UPDATE assets_liabilities SET current_value=%s, raw_meta=%s WHERE id=%s AND user_id=%s",
+            (new_value, json.dumps(meta), item_id, user_id),
+        )
+
+        # Keep the per-category detail rows in step so the detail view matches.
+        category = item["category"]
+        table = _DETAIL_TABLES.get(category)
+        if is_liability and table in ("nw_loan", "nw_mortgage"):
+            cur.execute(
+                f"UPDATE {table} SET principal_outstanding=%s, "
+                "principal_paid=COALESCE(principal_paid,0)+%s WHERE entry_id=%s",
+                (new_value, applied, item_id),
+            )
+        elif is_liability and table == "nw_credit_card":
+            cur.execute("UPDATE nw_credit_card SET outstanding=%s WHERE entry_id=%s", (new_value, item_id))
+        elif is_liability and table == "nw_emi":
+            cur.execute(
+                "UPDATE nw_emi SET paid_amount=COALESCE(paid_amount,0)+%s, "
+                "months_paid=LEAST(COALESCE(months_paid,0)+1, GREATEST(COALESCE(months_total,0),1)) "
+                "WHERE entry_id=%s",
+                (applied, item_id),
+            )
+        elif not is_liability and table == "nw_investment":
+            cur.execute(
+                "UPDATE nw_investment SET current_value=COALESCE(current_value,0)+%s, "
+                "invested_amount=COALESCE(invested_amount,0)+%s WHERE entry_id=%s",
+                (applied, applied, item_id),
+            )
+
+        # A loan auto-created from an asset is re-synced from the asset's
+        # fields whenever that asset is edited; update them too so a later
+        # edit doesn't bring the old balance back.
+        if is_liability and meta.get("asset_entry_id"):
+            cur.execute(
+                "SELECT id, raw_meta FROM assets_liabilities WHERE id=%s AND user_id=%s FOR UPDATE",
+                (meta["asset_entry_id"], user_id),
+            )
+            parent = cur.fetchone()
+            if parent:
+                try:
+                    parent_meta = json.loads(parent.get("raw_meta") or "{}")
+                except ValueError:
+                    parent_meta = {}
+                if isinstance(parent_meta, dict):
+                    parent_meta["loan_pending_amount"] = new_value
+                    _adjust(parent_meta, "loan_paid_amount", applied)
+                    cur.execute(
+                        "UPDATE assets_liabilities SET raw_meta=%s WHERE id=%s AND user_id=%s",
+                        (json.dumps(parent_meta), parent["id"], user_id),
+                    )
+
+        total_assets, total_liabilities = _totals(cur, user_id)
+
+    logger.info("Recorded %s on entry %s.", "payment" if is_liability else "contribution", item_id)
+    return {
+        "message": "Payment recorded" if is_liability else "Contribution recorded",
         "item_id": item_id,
+        "entry_type": item["entry_type"],
+        "previous_value": old_value,
         "new_value": new_value,
-        "amount_paid": amount_paid,
-        "total_assets": ta,
-        "total_liabilities": tl,
-        "net_worth": ta - tl,
+        "amount_paid": applied,
+        "total_assets": total_assets,
+        "total_liabilities": total_liabilities,
+        "previous_net_worth": round(prev_assets - prev_liabilities, 2),
+        "net_worth": round(total_assets - total_liabilities, 2),
     }
-    print(f"[PAYMENT] Returning result: {result}")
-    return result

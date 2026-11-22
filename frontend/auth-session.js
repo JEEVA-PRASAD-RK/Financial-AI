@@ -1,14 +1,49 @@
+/**
+ * auth-session.js — session, API and small UI helpers shared by every page.
+ *
+ *  - window.FINACE_API_BASE: one place for the backend URL. Override it by
+ *    setting window.FINACE_API_BASE before this script, or with
+ *    localStorage.finace_api_base. Production (non-local) hosts default to
+ *    "<same origin>/api" so a reverse proxy can serve both.
+ *  - Adds the bearer token to API requests, and when the API says the token
+ *    is no longer valid (401) or it has expired, signs the user out and sends
+ *    them to the sign-in page with a message instead of failing silently.
+ *  - finaceAuth.userKey(): per-user localStorage keys, so one person's goals
+ *    and budgets never show up for the next person on a shared device.
+ *  - finaceUI.escapeHtml / finaceUI.showGuestBanner.
+ */
 (function () {
-  const nativeFetch = window.fetch.bind(window);
+  'use strict';
+  var nativeFetch = window.fetch.bind(window);
+  var LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]', ''];
 
+  /* ── API base ─────────────────────────────────────────── */
+  function resolveApiBase() {
+    var configured = '';
+    try { configured = window.FINACE_API_BASE || localStorage.getItem('finace_api_base') || ''; } catch (_) {}
+    configured = String(configured).trim();
+    if (configured) return configured.replace(/\/+$/, '');
+    return LOCAL_HOSTS.indexOf(location.hostname) !== -1 ? 'http://127.0.0.1:8000' : location.origin + '/api';
+  }
+
+  var API_BASE = resolveApiBase();
+  window.FINACE_API_BASE = API_BASE;
+  var apiUrl = null;
+  try { apiUrl = new URL(API_BASE, location.href); } catch (_) {}
+
+  function isApiRequest(url) {
+    if (apiUrl && url.origin === apiUrl.origin && url.pathname.indexOf(apiUrl.pathname.replace(/\/$/, '')) === 0) return true;
+    return LOCAL_HOSTS.indexOf(url.hostname) !== -1 && url.port === '8000';
+  }
+
+  /* ── Session storage ──────────────────────────────────── */
   function getUser() {
     try {
-      const stored = localStorage.getItem('ft_user');
+      var stored = localStorage.getItem('ft_user');
       if (stored) return JSON.parse(stored);
-
-      const legacyStored = sessionStorage.getItem('ft_user');
+      var legacyStored = sessionStorage.getItem('ft_user');
       if (!legacyStored) return null;
-      const user = JSON.parse(legacyStored);
+      var user = JSON.parse(legacyStored);
       if (user) {
         localStorage.setItem('ft_user', JSON.stringify(user));
         sessionStorage.removeItem('ft_user');
@@ -19,31 +54,93 @@
     }
   }
 
-  function clearUser() {
-    localStorage.removeItem('ft_user');
-    sessionStorage.removeItem('ft_user');
-  }
-
-  let activeUserId = getUser()?.id ?? null;
-
   function setUser(user) {
     localStorage.setItem('ft_user', JSON.stringify(user));
     sessionStorage.removeItem('ft_user');
-    activeUserId = user?.id ?? null;
+    activeUserId = user && user.id != null ? user.id : null;
+  }
+
+  function userKey(base, user) {
+    var u = user === undefined ? getUser() : user;
+    return u && u.id != null ? base + '_' + u.id : base + '_guest';
+  }
+
+  // Keys that belong to whoever is signed in. Older versions stored goals and
+  // budget limits without a user id, so the next person on the same browser
+  // saw them. Move those into the signed-in user's own keys once.
+  var SCOPED_KEYS = ['finace_goals', 'finace_budget_limits'];
+  function migrateLegacyKeys(user) {
+    if (!user || user.id == null) return;
+    SCOPED_KEYS.forEach(function (base) {
+      try {
+        var legacy = localStorage.getItem(base);
+        if (legacy === null) return;
+        var scoped = base + '_' + user.id;
+        if (localStorage.getItem(scoped) === null) localStorage.setItem(scoped, legacy);
+        localStorage.removeItem(base);
+      } catch (_) {}
+    });
+  }
+
+  function clearUser() {
+    try {
+      localStorage.removeItem('ft_user');
+      sessionStorage.removeItem('ft_user');
+    } catch (_) {}
+  }
+
+  function clearSession() {
+    migrateLegacyKeys(getUser());
+    clearUser();
+    var local = ['ft_ob', 'ft_P', 'finace_notif_count', 'finace_last_month_key'];
+    var session = ['ft_ob', 'ft_P', 'ai_suggestion_shown', 'chat_history_guest'];
+    try {
+      local.forEach(function (key) { localStorage.removeItem(key); });
+      session.forEach(function (key) { sessionStorage.removeItem(key); });
+    } catch (_) {}
   }
 
   function logout() {
-    clearUser();
-    ['ft_ob', 'ft_P'].forEach(function (key) {
-      localStorage.removeItem(key);
-      sessionStorage.removeItem(key);
-    });
+    clearSession();
     window.location.replace('auth.html');
   }
 
+  /* ── Expiry ───────────────────────────────────────────── */
+  function tokenExpiry(token) {
+    try {
+      var payload = JSON.parse(atob(String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  var expiredHandled = false;
+  function onAuthPage() { return /(^|\/)auth\.html$/i.test(location.pathname); }
+
+  function handleExpiredSession() {
+    if (expiredHandled) return;
+    expiredHandled = true;
+    clearSession();
+    if (!onAuthPage()) window.location.replace('auth.html?expired=1');
+  }
+
+  var initialUser = getUser();
+  var activeUserId = initialUser && initialUser.id != null ? initialUser.id : null;
+  migrateLegacyKeys(initialUser);
+  if (initialUser && initialUser.token) {
+    var expiresAt = tokenExpiry(initialUser.token);
+    if (expiresAt !== null) {
+      var remaining = expiresAt - Date.now();
+      if (remaining <= 0) handleExpiredSession();
+      else if (remaining < 2147483647) setTimeout(handleExpiredSession, remaining);
+    }
+  }
+
+  /* ── Cross-tab session changes ───────────────────────── */
   function revalidatePageSession() {
-    const user = getUser();
-    const userId = user?.id ?? null;
+    var user = getUser();
+    var userId = user && user.id != null ? user.id : null;
     if (activeUserId != null && String(userId) !== String(activeUserId)) {
       window.location.replace('auth.html');
       return;
@@ -54,7 +151,7 @@
   window.addEventListener('storage', function (event) {
     if (event.key !== 'ft_user') return;
     if (event.newValue === null) {
-      sessionStorage.removeItem('ft_user');
+      try { sessionStorage.removeItem('ft_user'); } catch (_) {}
       if (activeUserId != null) window.location.replace('auth.html');
       return;
     }
@@ -64,30 +161,81 @@
     if (event.persisted) revalidatePageSession();
   });
 
-  window.finaceAuth = { getUser, setUser, clearUser, logout };
-
+  /* ── Authenticated fetch ─────────────────────────────── */
   window.fetch = function (input, init) {
-    let requestUrl;
+    var requestUrl;
     try {
-      requestUrl = new URL(
-        typeof input === 'string' ? input : input.url,
-        window.location.href
-      );
+      requestUrl = new URL(typeof input === 'string' ? input : input.url, window.location.href);
     } catch (_) {
       return nativeFetch(input, init);
     }
+    if (!isApiRequest(requestUrl)) return nativeFetch(input, init);
 
-    if (!['localhost', '127.0.0.1'].includes(requestUrl.hostname) || requestUrl.port !== '8000') {
-      return nativeFetch(input, init);
-    }
-
-    const token = getUser()?.token || '';
+    var user = getUser();
+    var token = user && user.token ? user.token : '';
     if (!token) return nativeFetch(input, init);
 
-    const headers = new Headers(input instanceof Request ? input.headers : undefined);
-    new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
-    if (!headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+    var headers = new Headers(input instanceof Request ? input.headers : undefined);
+    new Headers(init && init.headers).forEach(function (value, key) { headers.set(key, value); });
+    if (!headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + token);
 
-    return nativeFetch(input, { ...init, headers });
+    return nativeFetch(input, Object.assign({}, init, { headers: headers })).then(function (response) {
+      if (response.status === 401 && !/\/login$/.test(requestUrl.pathname)) handleExpiredSession();
+      return response;
+    });
   };
+
+  window.finaceAuth = {
+    getUser: getUser,
+    setUser: setUser,
+    clearUser: clearUser,
+    logout: logout,
+    userKey: userKey,
+    apiBase: API_BASE
+  };
+
+  /* ── UI helpers ──────────────────────────────────────── */
+  function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  /** One consistent "you're browsing as a guest" banner for every page. */
+  function showGuestBanner(message, options) {
+    if (document.getElementById('guest-banner')) return null;
+    var opts = options || {};
+    var mount = document.querySelector(opts.mount || '.main') || document.body;
+    var banner = document.createElement('div');
+    banner.id = 'guest-banner';
+    banner.className = 'finace-guest-banner';
+    banner.setAttribute('role', 'status');
+
+    var icon = document.createElement('span');
+    icon.className = 'finace-guest-banner__icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3.2"/><path d="M3.8 17c.9-3 3.3-4.6 6.2-4.6s5.3 1.6 6.2 4.6"/></svg>';
+
+    var text = document.createElement('span');
+    text.className = 'finace-guest-banner__text';
+    text.textContent = message;
+
+    var cta = document.createElement('a');
+    cta.className = 'finace-guest-banner__cta';
+    cta.href = 'auth.html';
+    cta.textContent = opts.cta || 'Sign in';
+
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'finace-guest-banner__close';
+    close.setAttribute('aria-label', 'Dismiss');
+    close.innerHTML = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>';
+    close.addEventListener('click', function () { banner.remove(); });
+
+    banner.append(icon, text, cta, close);
+    mount.prepend(banner);
+    return banner;
+  }
+
+  window.finaceUI = { escapeHtml: escapeHtml, showGuestBanner: showGuestBanner };
 })();
