@@ -21,6 +21,7 @@
     suggestions: '<path d="m10 2 1.7 5.3L17 9l-5.3 1.7L10 16l-1.7-5.3L3 9l5.3-1.7z"/><path d="m16 13 .8 2.2L19 16l-2.2.8L16 19l-.8-2.2L13 16l2.2-.8z"/>',
     networth: '<path d="M10 3v13M5 5h10M6 5l-3 6h6zM14 5l-3 6h6zM7 17h6"/>',
     notifications: '<path d="M5 8a5 5 0 0 1 10 0c0 6 2 6 2 7H3c0-1 2-1 2-7M8 17a2 2 0 0 0 4 0"/>',
+    challenges: '<path d="M10 2.5c.6 2.6 3.5 4 3.5 7.4A3.5 3.5 0 0 1 10 13.4a3.5 3.5 0 0 1-3.5-3.5c0-1.3.6-2.3 1.4-3.1.2 1.3.9 2 1.7 2.2C9 7 9.2 4.6 10 2.5z"/><path d="M6 15.5h8M7.5 18h5"/>',
     household: '<circle cx="7.5" cy="7" r="2.6"/><circle cx="13.5" cy="7.8" r="2.1"/><path d="M2.8 16c.6-2.8 2.4-4.2 4.7-4.2s4.1 1.4 4.7 4.2M12 12.2c2.3-.3 4.4.9 5.2 3.8"/>',
     chat: '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2h7A2.5 2.5 0 0 1 16 4.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.5a2.5 2.5 0 0 1-1-2z"/><path d="M7 6.5h6M7 9.5h4"/>'
   };
@@ -32,6 +33,7 @@
     { href: 'investment.html', label: 'Investments', icon: 'investments', also: ['investment-detail.html'] },
     { href: 'suggestions.html', label: 'Suggestions', icon: 'suggestions' },
     { href: 'networth.html', label: 'Net Worth', icon: 'networth' },
+    { href: 'challenges.html', label: 'Challenges', icon: 'challenges', also: ['wrapped.html'] },
     { href: 'household.html', label: 'Household', icon: 'household' },
     { href: 'Notifications.html', label: 'Notifications', icon: 'notifications' },
     { href: 'index.html', label: 'AI Chatbot', icon: 'chat' }

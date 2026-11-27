@@ -691,6 +691,7 @@ html.fc-open .feature-item { padding:12px 14px; }
                     <p class="form-sub">Join Finace for personalised guidance</p>
 
                     <div class="msg-box err" id="reg-err"></div>
+                    <div class="msg-box ok" id="reg-invite"></div>
 
                     <div class="field">
                         <label for="reg-name">Full Name</label>
@@ -1332,6 +1333,8 @@ html.fc-open .feature-item { padding:12px 14px; }
             fd.append('email', email);
             fd.append('dob', dob);
             fd.append('password', pass);
+            const ref = inviteCode();
+            if (ref) fd.append('ref', ref);
 
             apiPost('/register', fd)
                 .then(() => {
@@ -1471,6 +1474,24 @@ html.fc-open .feature-item { padding:12px 14px; }
             showSection('section-success');
         }
 
+        /* ── INVITE LINKS (auth.html?ref=CODE) ── */
+        function inviteCode() {
+            try { return sessionStorage.getItem('finace_ref') || ''; } catch (_) { return ''; }
+        }
+        function initInvite() {
+            const raw = new URLSearchParams(location.search).get('ref') || '';
+            const code = raw.trim().toUpperCase();
+            if (/^[A-Z0-9]{6,12}$/.test(code)) {
+                try { sessionStorage.setItem('finace_ref', code); } catch (_) { }
+                history.replaceState(null, '', location.pathname);
+            }
+            if (!inviteCode()) return;
+            const box = document.getElementById('auth-box');
+            if (box && !box.classList.contains('is-expanded')) document.getElementById('reveal-toggle')?.click();
+            switchTab('register');
+            showMsg('reg-invite', '🎁 A friend invited you. Create your account and you both get a ❄️ streak freeze, and you start with a savings challenge.', 'ok');
+        }
+
         function storeSession(data, profile) {
             const fullName = data.user.full_name || '';
             const user = {
@@ -1545,7 +1566,7 @@ html.fc-open .feature-item { padding:12px 14px; }
             fetch(API + '/auth/google', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ credential: resp.credential })
+                body: JSON.stringify({ credential: resp.credential, ref: inviteCode() })
             }).then(async res => {
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Google sign-in failed. Please try again.');
@@ -1866,6 +1887,7 @@ html.fc-open .feature-item { padding:12px 14px; }
 
         initDateOfBirthPicker();
         initGoogleSignIn();
+        initInvite();
 
         /* ── CHECK EXISTING SESSION ── */
         try {

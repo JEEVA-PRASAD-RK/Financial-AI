@@ -175,3 +175,14 @@ html[data-theme] body.capitalio-home-page .page-header-row .upload-btn { color: 
   .pulse-ring { justify-self: center; }
 }
 @media (prefers-reduced-motion: reduce) { .pulse-live { animation: none; } .ring-fill { transition: none; } }
+
+/* ── Streak + challenge row (Home) ── */
+.engage-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; margin-bottom: 18px; }
+.engage-row[hidden] { display: none; }
+.engage-streak { color: inherit; text-decoration: none; transition: border-color .2s ease, transform .2s ease; }
+.engage-streak:hover { border-color: var(--accent-line); transform: translateY(-2px); }
+.engage-challenge { gap: 10px !important; }
+.engage-kicker { color: var(--tx-muted); font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.engage-challenge .ch-detail { margin: 0; }
+.engage-challenge .upload-btn, .engage-challenge .edit-btn { text-decoration: none; }
+@media (max-width: 980px) { .engage-row { grid-template-columns: minmax(0, 1fr); } }

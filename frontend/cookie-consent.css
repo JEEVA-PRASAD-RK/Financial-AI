@@ -276,10 +276,12 @@ html[data-theme="light"] #finace-cookie-settings {
 #finace-cookie-consent .fc-status:empty { display: none; }
 
 #finace-cookie-settings {
-  left: auto;
-  right: 16px;
-  bottom: 54px;
+  left: 16px;
+  right: auto;
+  bottom: 10px;
+  opacity: .85;
 }
+#finace-cookie-settings:hover { opacity: 1; }
 
 @keyframes fcSlideUp {
   from { transform: translateY(100%); opacity: 0; }
@@ -290,7 +292,7 @@ html[data-theme="light"] #finace-cookie-settings {
   #finace-cookie-consent .fc-content { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   #finace-cookie-consent .fc-note { display: none; }
   #finace-cookie-consent .fc-actions { grid-template-columns: 1fr 1fr; }
-  #finace-cookie-settings { right: 12px; bottom: 12px; }
+  #finace-cookie-settings { left: 12px; right: auto; bottom: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

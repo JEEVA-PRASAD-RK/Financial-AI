@@ -55,7 +55,7 @@ from starlette.concurrency import run_in_threadpool
 
 from pydantic import BaseModel, Field
 
-from . import cache, db, extras, features, ibja, insights, limits, llm, migrations, sessions, twofactor
+from . import cache, db, engage, extras, features, ibja, insights, limits, llm, migrations, sessions, twofactor
 from .auth import get_current_user, get_optional_current_user, require_user_id
 from .bank_parser import get_fastapi_router
 from .config import get_jwt_secret_key, get_mail_config
@@ -277,6 +277,7 @@ app.include_router(networth_router)
 app.include_router(features.router)
 app.include_router(extras.router)
 app.include_router(twofactor.router)
+app.include_router(engage.router)
 
 
 # ─────────────────────────────────────────────────────────
@@ -648,9 +649,11 @@ async def register(
     email: str = Form(...),
     dob: str = Form(...),
     password: str = Form(...),
+    ref: str = Form(""),
 ):
     email = _validate_email(email)
     full_name = _validate_full_name(full_name)
+    referrer = await run_in_threadpool(engage.referrer_for, ref) if ref else None
     dob_value = _validate_dob(dob)
     _validate_new_password(password)
     await run_in_threadpool(_enforce_auth_rate_limit, "register", email, _client_ip(request))
@@ -676,18 +679,18 @@ async def register(
             return {"message": REGISTER_MESSAGE, "email": email}
         if current is None:
             cursor.execute(
-                "INSERT INTO users (full_name, email, dob, password_hash, is_verified) "
-                "VALUES (%s,%s,%s,%s,0)",
-                (full_name, email, dob_value, password_hash),
+                "INSERT INTO users (full_name, email, dob, password_hash, is_verified, referred_by) "
+                "VALUES (%s,%s,%s,%s,0,%s)",
+                (full_name, email, dob_value, password_hash, referrer),
             )
         else:
             # The unverified account may have been created by someone else.
             # Whoever proves ownership of the inbox with the new code must end
             # up with the password they just chose, not an earlier one.
             cursor.execute(
-                "UPDATE users SET full_name=%s, dob=%s, password_hash=%s "
+                "UPDATE users SET full_name=%s, dob=%s, password_hash=%s, referred_by=COALESCE(referred_by, %s) "
                 "WHERE id=%s AND is_verified=0",
-                (full_name, dob_value, password_hash, current["id"]),
+                (full_name, dob_value, password_hash, referrer, current["id"]),
             )
         _replace_active_otp(cursor, email, otp)
     return {"message": REGISTER_MESSAGE, "email": email}
@@ -730,6 +733,10 @@ def verify_otp(
         sessions.start(response, user["id"], token, request.headers.get("user-agent"))
     # Send the welcome email after responding so sign-up isn't slowed by SMTP.
     background_tasks.add_task(send_welcome_email, user["email"], user["full_name"])
+    try:
+        engage.on_account_verified(user["id"])  # invite rewards, if they came with a link
+    except Exception:
+        logger.warning("Invite reward skipped.", exc_info=True)
     return {"token": token, "user": _user_payload(user)}
 
 
@@ -924,11 +931,13 @@ def two_factor_verify(body: TwoFactorIn, request: Request, response: Response):
 
 class GoogleCredential(BaseModel):
     credential: str = Field(min_length=10, max_length=4096)
+    ref: str = Field(default="", max_length=12)
 
 
 @app.post("/auth/google")
 async def auth_google(body: GoogleCredential, request: Request, response: Response):
     claims = await sessions.verify_google_credential(body.credential)
+    referrer = await run_in_threadpool(engage.referrer_for, body.ref) if body.ref else None
     email = _normalize_email(claims["email"])
     name = _validate_full_name(claims.get("name") or email.split("@")[0])
 
@@ -941,13 +950,18 @@ async def auth_google(body: GoogleCredential, request: Request, response: Respon
                 cur.execute("UPDATE users SET google_sub=%s, is_verified=1 WHERE id=%s", (claims["sub"], row["id"]))
                 return {"id": row["id"]}, False
             cur.execute(
-                "INSERT INTO users (full_name, email, dob, password_hash, is_verified, google_sub, auth_provider) "
-                "VALUES (%s,%s,NULL,%s,1,%s,'google')",
-                (name, email, hash_password(secrets.token_urlsafe(32)), claims["sub"]),
+                "INSERT INTO users (full_name, email, dob, password_hash, is_verified, google_sub, auth_provider, referred_by) "
+                "VALUES (%s,%s,NULL,%s,1,%s,'google',%s)",
+                (name, email, hash_password(secrets.token_urlsafe(32)), claims["sub"], referrer),
             )
             return {"id": cur.lastrowid}, True
 
     user, created = await run_in_threadpool(upsert)
+    if created:
+        try:
+            await run_in_threadpool(engage.on_account_verified, user["id"])
+        except Exception:
+            logger.warning("Invite reward skipped.", exc_info=True)
     if not created and await run_in_threadpool(twofactor.is_enabled, user["id"]):
         return {"two_factor_required": True, "challenge": twofactor.make_challenge(user["id"])}
     payload = await run_in_threadpool(_session_user, user["id"])
