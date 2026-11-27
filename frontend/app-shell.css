@@ -223,7 +223,16 @@ a { color: inherit; }
 }
 .edit-btn svg, .tx-expand-btn svg { width: 16px; height: 16px; flex: 0 0 16px; }
 a.edit-btn, a.tx-expand-btn { text-decoration: none; }
-.trend-card { margin-bottom: 12px; }
+.trend-card { margin-bottom: 0; }
+.trend-row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.trend-forecast { padding: 10px 12px; border: 1px solid var(--accent-line, var(--border)); border-radius: 10px; background: var(--accent-soft, var(--bg-hover)); color: var(--tx-sec); font-size: .8rem; }
+.trend-forecast b { color: var(--tx-pri); }
+.trend-forecast[hidden] { display: none; }
+.bill-row { gap: 12px; }
+.bill-when { margin-top: 3px; color: var(--tx-muted); font-size: .7rem; }
+.bill-when.soon { color: var(--amber); font-weight: 600; }
+.goal-edit-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+@media (max-width: 1100px) { .trend-row { grid-template-columns: minmax(0, 1fr); } }
 .edit-btn:hover, .tx-expand-btn:hover { border-color: var(--tx-muted); background: var(--bg-hover); color: var(--tx-pri); }
 /* bars (progress with Capitalio stripe) */
 .bar-row { margin-bottom: 16px; }

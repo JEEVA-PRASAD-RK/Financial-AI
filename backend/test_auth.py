@@ -415,6 +415,19 @@ class AuthFlowTests(unittest.TestCase):
         claims = jwt.decode(result["token"], "test-secret", algorithms=["HS256"])
         self.assertIn("iat", claims)
 
+    def test_login_with_two_factor_returns_challenge_not_session(self):
+        user = dict(self.user, is_verified=1, totp_enabled=1, password_hash=main.hash_password("password123"))
+        with (
+            patch.object(main, "db_exec", side_effect=[[user]]),
+            patch.object(main, "_enforce_auth_rate_limit"),
+            patch.object(main.sessions, "start") as start,
+        ):
+            result = main.login(test_request(), user["email"], "password123")
+        self.assertTrue(result["two_factor_required"])
+        self.assertNotIn("token", result)
+        start.assert_not_called()
+        self.assertEqual(main.twofactor.read_challenge(result["challenge"]), 7)
+
     def test_login_rejects_wrong_password_and_unverified_account(self):
         user = dict(self.user, password_hash=main.hash_password("password123"))
         with (

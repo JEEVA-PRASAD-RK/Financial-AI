@@ -10,6 +10,13 @@ Fin AI is a financial assistant with a FastAPI backend and a static HTML/CSS/Jav
 - Goals, reminders and chats are stored on the account, so they follow the user across devices
 - "Download my data" and "Delete account" on the Profile page
 - Installable as an app (web manifest + service worker; the API is never cached)
+- Home "money pulse": this month's net, a budget ring and three smart cards (habit changes, bills due, festival-season tips, goal plans, spending forecast)
+- Bills and subscriptions found automatically from statements, with reminders 3 days before they renew
+- Spending forecast ("at this pace you'll spend ₹X this month") and savings goals with a target date and a monthly/weekly plan
+- Household: shared budgets with family or flatmates (join with an invite code; members see totals, never transactions)
+- Two-factor sign-in with an authenticator app (QR setup, 8 one-time recovery codes)
+- Weekly money summary email every Monday (opt in on Profile) and a one-page monthly PDF report
+- Signature violet accent, count-up numbers, staggered cards, a celebration when a goal is reached, category icons and illustrated empty states
 - FastAPI backend with MySQL (pooled connections)
 - Financial-rate endpoints and a separate gold/silver rate scraper
 
@@ -40,7 +47,9 @@ Open http://127.0.0.1:5517/auth.html. The frontend calls the API at `http://127.
 
 Database changes are versioned in `backend/migrations.py` and applied automatically at startup (`GET /health` reports `schema_version`).
 
-Tests: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features`
+Tests: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth`
+
+Weekly emails go out on Mondays from 9:00 (server time) to users who switched them on; set `FIN_AI_WEEKLY_EMAILS=false` to stop the sender on a server. Only one worker sends at a time (MySQL lock).
 
 The rate scraper is optional and runs as its own process: `pip install -r backend/requirements-scraper.txt`, then `python -m backend.rates`.
 
@@ -92,6 +101,8 @@ backend/
   db.py            pooled MySQL access
   llm.py           OpenRouter client (pooled, streaming, concurrency cap)
   features.py      goals, reminders, chat history, insights, categories, export/delete
+  extras.py        money pulse, bills, forecast, household, settings, weekly email, PDF report
+  twofactor.py     authenticator-app sign-in (TOTP), recovery codes
   insights.py      monthly totals, budget status, the AI's view of the user's data
   sessions.py      cookie sessions, refresh tokens, Google sign-in
   migrations.py    versioned schema changes
@@ -111,6 +122,9 @@ frontend/
   auth-session.js  cookie session, refresh, API base, shared UI helpers
   layout.js        shared sidebar menu and user card on every page
   finace-charts.js small themed SVG charts (bars, line)
+  finace-accent.css signature accent colour, motion and character styles
+  finace-motion.js count-up numbers, card entrance, celebrations, category tiles, empty states
+  household.html   shared household budgets
   transactions.html searchable, filterable transactions with CSV export
   sw.js, manifest.webmanifest  installable app
   ai-chat.js/.css  AI Advisor chat

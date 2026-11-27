@@ -5,6 +5,7 @@
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
   <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <meta name="theme-color" content="#0d0f12" />
@@ -332,6 +333,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
   <script src="cursor-light.js" defer></script>
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <link rel="stylesheet" href="finace-accent.css" />
 </head>
 
 <body class="capitalio-page capitalio-networth-page">
@@ -584,7 +586,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
       } else {
         injectGuestBanner();
         renderSampleNetWorth();
-        document.getElementById('nwTrend').innerHTML = '<div class="empty-state"><div class="empty-icon">📈</div><p>Sign in to track how your net worth changes over time.</p></div>';
+        document.getElementById('nwTrend').innerHTML = window.finaceUI && window.finaceUI.emptyState ? window.finaceUI.emptyState('chart', 'Watch your wealth grow', '<a href="auth.html">Sign in</a> and Finace draws your net worth every day.') : '<div class="empty-state"><p>Sign in to track how your net worth changes over time.</p></div>';
         document.getElementById('trendBadge').textContent = 'Sample';
       }
 
@@ -640,7 +642,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
         const short = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
         document.getElementById('trendBadge').textContent = points.length > 1 ? `${points.length} days tracked` : 'Starting today';
         if (points.length < 2) {
-          body.innerHTML = '<div class="empty-state"><div class="empty-icon">📈</div><p>Finace saves your net worth once a day. Come back tomorrow to see the trend start.</p></div>';
+          body.innerHTML = window.finaceUI && window.finaceUI.emptyState ? window.finaceUI.emptyState('chart', 'Your trend starts today', 'Finace saves your net worth once a day. Come back tomorrow to see the line begin.') : '<div class="empty-state"><p>Finace saves your net worth once a day.</p></div>';
           return;
         }
         window.finaceCharts.line(body, points.map(p => ({

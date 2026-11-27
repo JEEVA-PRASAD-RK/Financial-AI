@@ -289,7 +289,7 @@ html.lunar[data-theme="light"] body.auth-page .otp-box:focus { background-color:
   position:absolute; top:50%; right:13px; display:grid; width:20px; height:20px; place-items:center;
   color:var(--muted); pointer-events:none; transform:translateY(-50%);
 }
-.dob-calendar[hidden] { display:none!important; }
+.dob-calendar[hidden], #section-2fa [hidden] { display:none!important; }
 .dob-calendar {
   position:fixed; z-index:20000; width:min(320px,calc(100vw - 24px)); max-height:calc(100dvh - 24px);
   overflow:auto; padding:14px; border:1px solid var(--border); border-radius:16px;
@@ -659,6 +659,30 @@ html.fc-open .feature-item { padding:12px 14px; }
                         Don't have an account?&nbsp;<button class="text-action create-account-link" type="button"
                             onclick="switchTab('register')">Create one →</button>
                     </p>
+                </div>
+
+                <!-- ── TWO-FACTOR STEP ── -->
+                <div class="form-section" id="section-2fa">
+                    <button class="back-link" type="button" onclick="switchTab('login')">← Back to sign in</button>
+                    <div class="form-heading">One more step 🔐</div>
+                    <p class="form-sub" id="tfa-sub">Enter the 6-digit code from your authenticator app.</p>
+                    <div class="msg-box err" id="tfa-login-err"></div>
+                    <div class="msg-box ok" id="tfa-login-ok"></div>
+                    <div class="otp-group" id="tfa-boxes">
+                        <input class="otp-box" id="totp0" maxlength="1" type="text" inputmode="numeric" autocomplete="one-time-code" aria-label="Authenticator code digit 1" />
+                        <input class="otp-box" id="totp1" maxlength="1" type="text" inputmode="numeric" autocomplete="off" aria-label="Authenticator code digit 2" />
+                        <input class="otp-box" id="totp2" maxlength="1" type="text" inputmode="numeric" autocomplete="off" aria-label="Authenticator code digit 3" />
+                        <input class="otp-box" id="totp3" maxlength="1" type="text" inputmode="numeric" autocomplete="off" aria-label="Authenticator code digit 4" />
+                        <input class="otp-box" id="totp4" maxlength="1" type="text" inputmode="numeric" autocomplete="off" aria-label="Authenticator code digit 5" />
+                        <input class="otp-box" id="totp5" maxlength="1" type="text" inputmode="numeric" autocomplete="off" aria-label="Authenticator code digit 6" />
+                    </div>
+                    <div class="field" id="tfa-recovery-field" hidden>
+                        <label for="tfa-recovery">Recovery code</label>
+                        <div class="field-wrap"><span class="field-icon">🗝️</span>
+                            <input type="text" id="tfa-recovery" placeholder="ab12-cd34" autocomplete="off" maxlength="12" /></div>
+                    </div>
+                    <button class="submit-btn" id="tfa-btn" onclick="once('verify-2fa', doVerifyTwoFactor)">Verify &amp; sign in</button>
+                    <div class="otp-resend"><button type="button" id="tfa-toggle" onclick="toggleRecovery()">Lost your phone? Use a recovery code</button></div>
                 </div>
 
                 <!-- ── REGISTER FORM ── -->
@@ -1280,6 +1304,7 @@ html.fc-open .feature-item { padding:12px 14px; }
 
             return apiPost('/login', fd)
                 .then(data => {
+                    if (data.two_factor_required) { setBtnLoading('li-btn', false, 'Sign In'); startTwoFactor(data.challenge, false); return; }
                     const user = storeSession(data, data.profile);
                     showMsg('login-ok', '✓ Welcome back, ' + user.name + '! Redirecting…', 'ok');
                     setTimeout(() => redirectToApp(), 1200);
@@ -1524,10 +1549,54 @@ html.fc-open .feature-item { padding:12px 14px; }
             }).then(async res => {
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Google sign-in failed. Please try again.');
+                if (data.two_factor_required) { startTwoFactor(data.challenge, false); return; }
                 const user = storeSession(data, data.profile);
                 showMsg('login-ok', '✓ Welcome, ' + user.name + '! Redirecting…', 'ok');
                 setTimeout(() => redirectToApp(!!data.is_new), 900);
             }).catch(err => showMsg(target, err.message));
+        }
+
+        /* ── TWO-FACTOR STEP ── */
+        let tfaChallenge = '';
+        function startTwoFactor(challenge) {
+            tfaChallenge = challenge;
+            hideMsg('tfa-login-err'); hideMsg('tfa-login-ok');
+            document.getElementById('tfa-recovery-field').hidden = true;
+            document.getElementById('tfa-boxes').hidden = false;
+            document.getElementById('tfa-toggle').textContent = 'Lost your phone? Use a recovery code';
+            showSection('section-2fa');
+            setupOTPInputs('t', 6, () => once('verify-2fa', doVerifyTwoFactor));
+            setTimeout(() => document.getElementById('totp0').focus(), 100);
+        }
+        function toggleRecovery() {
+            const field = document.getElementById('tfa-recovery-field');
+            const useRecovery = field.hidden;
+            field.hidden = !useRecovery;
+            document.getElementById('tfa-boxes').hidden = useRecovery;
+            document.getElementById('tfa-toggle').textContent = useRecovery ? 'Use the app code instead' : 'Lost your phone? Use a recovery code';
+            setTimeout(() => document.getElementById(useRecovery ? 'tfa-recovery' : 'totp0').focus(), 50);
+        }
+        function doVerifyTwoFactor() {
+            const recovery = !document.getElementById('tfa-recovery-field').hidden;
+            const code = recovery ? document.getElementById('tfa-recovery').value.trim() : getOTP('t');
+            hideMsg('tfa-login-err');
+            if (!recovery && code.length < 6) { showMsg('tfa-login-err', 'Please enter all 6 digits.'); return; }
+            if (recovery && code.length < 8) { showMsg('tfa-login-err', 'Recovery codes look like ab12-cd34.'); return; }
+            setBtnLoading('tfa-btn', true, 'Verify & sign in');
+            return fetch(API + '/auth/2fa/verify', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ challenge: tfaChallenge, code })
+            }).then(async res => {
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'That code did not work. Try again.');
+                const user = storeSession(data, data.profile);
+                showMsg('tfa-login-ok', '✓ Welcome back, ' + user.name + '! Redirecting…', 'ok');
+                setTimeout(() => redirectToApp(), 800);
+            }).catch(err => {
+                setBtnLoading('tfa-btn', false, 'Verify & sign in');
+                showMsg('tfa-login-err', err.message);
+                if (/expired/i.test(err.message)) setTimeout(() => switchTab('login'), 1600);
+            });
         }
 
         function redirectToApp(isNewUser = false) {
@@ -1789,6 +1858,7 @@ html.fc-open .feature-item { padding:12px 14px; }
             if (id === 'section-login') once('login', doLogin);
             else if (id === 'section-register') doRegister();
             else if (id === 'section-otp-reg') once('verify-reg', doVerifyRegOTP);
+            else if (id === 'section-2fa') once('verify-2fa', doVerifyTwoFactor);
             else if (id === 'section-forgot-email') sendForgotOTP();
             else if (id === 'section-forgot-otp') once('verify-forgot', verifyForgotOTP);
             else if (id === 'section-forgot-newpass') resetPassword();

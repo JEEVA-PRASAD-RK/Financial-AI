@@ -4,6 +4,7 @@
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
   <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
   <script src="notification-actions.js"></script>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
@@ -174,6 +175,7 @@ html[data-theme] body.capitalio-notifications-page .notif-card[style*="rgba(255,
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
   <script src="cursor-light.js" defer></script>
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <link rel="stylesheet" href="finace-accent.css" />
 </head>
 <body class="capitalio-page capitalio-notifications-page">
 <div class="aurora"><div class="aurora-1"></div><div class="aurora-2"></div></div>
@@ -257,9 +259,9 @@ html[data-theme] body.capitalio-notifications-page .notif-card[style*="rgba(255,
       </div>
 
       <div class="empty-state" id="emptyState" style="display:none">
-        <div class="empty-icon">🔕</div>
-        <h3>No notifications</h3>
-        <p>Add liabilities or assets in Net Worth to get smart payment reminders.</p>
+        <div class="fa-empty"><svg viewBox="0 0 112 84" aria-hidden="true"><g class="fa-art-float"><path class="fa-art-fill" d="M56 14c-11 0-18 8-18 19 0 14-6 16-6 21h48c0-5-6-7-6-21 0-11-7-19-18-19z"/><path class="fa-art-line" d="M50 62a6 6 0 0 0 12 0"/></g><path class="fa-art-line" d="M24 26l-6-4M88 26l6-4M22 40h-7M90 40h7"/></svg>
+        <strong>All quiet for now</strong>
+        <div>Finace will tell you here about bills that are due, budgets that are nearly used up and payments to confirm. Add loans or SIPs in <a href="networth.html">Net Worth</a> for payment reminders.</div></div>
       </div>
     </div>
   </main>
@@ -339,11 +341,12 @@ async function generateReminders() {
   const serverIds = new Set((server || []).map(n => n.id));
   const mine = server ? [...server, ...local.filter(n => !serverIds.has(n.id))] : local;
   const budgetMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const budgetAlerts = mine.filter(n => n.type === 'budget_alert' && n.monthKey === budgetMonth);
+  const budgetAlerts = mine.filter(n => (n.type === 'budget_alert' && n.monthKey === budgetMonth) ||
+    (n.type === 'bill_due' && n.dueDate >= new Date(Date.now() - 864e5).toISOString().slice(0, 10)));
   const history = mine.filter(n => n.type === 'nw_update')
     .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
     .slice(0, MAX_NW_HISTORY);
-  notifications = [...budgetAlerts, ...mine.filter(n => n.type !== 'nw_update' && n.type !== 'budget_alert' && n.monthKey === monthKey), ...history];
+  notifications = [...budgetAlerts, ...mine.filter(n => n.type !== 'nw_update' && n.type !== 'budget_alert' && n.type !== 'bill_due' && n.monthKey === monthKey), ...history];
 
   try {
     const res = await fetch(`${API}/networth/all?user_id=${currentUser.id}`);
@@ -565,6 +568,7 @@ function buildCard(n) {
   // ── Net Worth Update cards ─────────────────────────────────────────────────
   if (n.type === 'nw_update') return buildNWCard(n);
   if (n.type === 'budget_alert') return buildBudgetCard(n);
+  if (n.type === 'bill_due') return buildBillCard(n);
 
   const isLiab = n.entryType === 'liability';
   const isWarn = n.isWarning;
@@ -630,6 +634,24 @@ function buildBudgetCard(n) {
           <button class="btn-no" onclick="dismissNotif('${esc(n.id)}')">Dismiss</button>
         </div>
         <div class="notif-meta"><span class="meta-tag" style="color:var(--amber)">Budget</span></div>
+      </div>
+    </div>`;
+}
+
+function buildBillCard(n) {
+  const when = n.daysLeft === 0 ? 'today' : n.daysLeft === 1 ? 'tomorrow' : 'in ' + n.daysLeft + ' days';
+  const tile = window.finaceUI && window.finaceUI.categoryTile ? window.finaceUI.categoryTile(n.category, 40) : '🔔';
+  return `
+    <div class="notif-card type-liab${n.isRead ? '' : ' unread'}" id="card_${esc(n.id)}">
+      <div class="notif-icon" style="background:none;border:0">${tile}</div>
+      <div class="notif-body">
+        <div class="notif-title">${esc(n.name)} renews ${when}</div>
+        <div class="notif-desc">About <span class="amt">${fmtAmt(n.amount)}</span> on ${esc(new Date(n.dueDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }))}. Keep enough in the account, or cancel it first if you don't use it any more.</div>
+        <div class="notif-actions">
+          <button class="btn-yes" onclick="dismissNotif('${esc(n.id)}')">Got it</button>
+          <button class="btn-no" onclick="window.location.href='dashboard.html'">See all bills</button>
+        </div>
+        <div class="notif-meta"><span class="meta-tag" style="color:var(--accent)">${n.label === 'subscription' ? 'Subscription' : 'Bill'}</span></div>
       </div>
     </div>`;
 }
@@ -726,7 +748,7 @@ function markAllRead() {
 
 function clearDismissed() {
   // Dismissed budget alerts stay (hidden) so the server doesn't raise them again this month.
-  notifications = notifications.filter(n => n.status !== 'dismissed' || n.type === 'budget_alert');
+  notifications = notifications.filter(n => n.status !== 'dismissed' || n.type === 'budget_alert' || n.type === 'bill_due');
   persistNotifs();
   render();
   showToast('🗑', 'Dismissed notifications cleared.');

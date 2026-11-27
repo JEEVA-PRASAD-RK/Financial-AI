@@ -39,6 +39,7 @@ class Goal(BaseModel):
     target: float = Field(default=0, ge=0, le=1e12)
     saved: float = Field(default=0, ge=0, le=1e12)
     color: str = Field(default="var(--teal)", max_length=40)
+    target_date: date | None = None
 
     @field_validator("color")
     @classmethod
@@ -53,11 +54,14 @@ class GoalList(BaseModel):
 
 def _goal_rows(user_id: int) -> list[dict]:
     rows = db.execute(
-        "SELECT name, icon, target, saved, color FROM user_goals WHERE user_id=%s ORDER BY sort_order, id",
+        "SELECT name, icon, target, saved, color, target_date FROM user_goals WHERE user_id=%s ORDER BY sort_order, id",
         (user_id,), fetch=True,
     ) or []
     return [{"name": r["name"], "icon": r["icon"] or "🎯", "target": float(r["target"] or 0),
-             "saved": float(r["saved"] or 0), "color": r["color"] or "var(--teal)"} for r in rows]
+             "saved": float(r["saved"] or 0), "color": r["color"] or "var(--teal)",
+             "target_date": r["target_date"].isoformat() if r.get("target_date") else None,
+             "plan": insights.goal_plan(float(r["target"] or 0), float(r["saved"] or 0), r.get("target_date"))}
+            for r in rows]
 
 
 @router.get("/goals")
@@ -71,10 +75,10 @@ def replace_goals(body: GoalList, current_user: dict = Depends(get_current_user)
         cur.execute("DELETE FROM user_goals WHERE user_id=%s", (current_user["id"],))
         for index, goal in enumerate(body.goals):
             cur.execute(
-                "INSERT INTO user_goals (user_id, name, icon, target, saved, color, sort_order) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                "INSERT INTO user_goals (user_id, name, icon, target, saved, color, sort_order, target_date) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
                 (current_user["id"], goal.name.strip(), goal.icon, round(goal.target, 2),
-                 round(goal.saved, 2), goal.color, index),
+                 round(goal.saved, 2), goal.color, index, goal.target_date),
             )
     return {"goals": _goal_rows(current_user["id"])}
 
@@ -82,6 +86,30 @@ def replace_goals(body: GoalList, current_user: dict = Depends(get_current_user)
 # ── Reminders / notifications ──────────────────────────────────────────────
 class NotificationList(BaseModel):
     records: list[dict] = Field(default_factory=list, max_length=MAX_NOTIFICATIONS)
+
+
+def _bill_alerts(user_id: int) -> list[dict]:
+    alerts = []
+    for bill in insights.recurring_bills(user_id):
+        if not 0 <= bill["days_left"] <= 3:
+            continue
+        alerts.append({
+            "id": f"bill_{re.sub(r'[^a-z0-9]+', '_', bill['key'].lower())[:40]}_{bill['next_date']}",
+            "userId": user_id,
+            "type": "bill_due",
+            "name": bill["name"],
+            "category": bill["category"],
+            "label": bill["kind"],
+            "amount": bill["amount"],
+            "dueDate": bill["next_date"],
+            "daysLeft": bill["days_left"],
+            "monthKey": bill["next_date"][:7],
+            "status": "pending",
+            "isWarning": False,
+            "isRead": False,
+            "createdAt": date.today().isoformat() + "T00:00:00",
+        })
+    return alerts
 
 
 def _budget_alerts(user_id: int) -> list[dict]:
@@ -128,7 +156,7 @@ def get_notifications(current_user: dict = Depends(get_current_user)):
             records.append(record)
             known.add(row["notif_id"])
     # Budget alerts are created on the server from the latest statement + limits.
-    fresh = [a for a in _budget_alerts(current_user["id"]) if a["id"] not in known]
+    fresh = [a for a in _budget_alerts(current_user["id"]) + _bill_alerts(current_user["id"]) if a["id"] not in known]
     if fresh:
         _upsert_notifications(current_user["id"], fresh)
         records = fresh + records
@@ -442,6 +470,11 @@ def delete_account(body: DeleteAccount, response: Response, request: Request,
     if rows[0].get("auth_provider", "password") != "google" and not verify_password(body.password, rows[0]["password_hash"]):
         raise HTTPException(403, detail="That password is not correct.")
     email = rows[0]["email"]
+    try:
+        from .extras import leave_household
+        leave_household(current_user)  # hands the household to another member instead of deleting it
+    except Exception:
+        pass
     with db.transaction() as cur:
         # Tables without a foreign key to users are cleared explicitly.
         cur.execute("DELETE FROM assets_liabilities WHERE user_id=%s", (user_id,))
