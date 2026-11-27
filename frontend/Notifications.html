@@ -3,9 +3,13 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="layout.js" defer></script>
   <script src="notification-actions.js"></script>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Notifications — Finace</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
   <!-- Apply saved theme before render to avoid flash -->
@@ -328,11 +332,18 @@ async function generateReminders() {
   // Keep only this month's reminders plus recent net-worth history. (The old
   // month-reset ran before notifications were loaded, so past months' unpaid
   // reminders piled up forever.)
-  const mine = loadNotifs().filter(n => n.userId === currentUser.id);
+  const local = loadNotifs().filter(n => n.userId === currentUser.id);
+  const server = await fetchServerNotifs();
+  // The account copy wins; anything only on this device (made before sync
+  // existed, or while offline) is kept and uploaded below.
+  const serverIds = new Set((server || []).map(n => n.id));
+  const mine = server ? [...server, ...local.filter(n => !serverIds.has(n.id))] : local;
+  const budgetMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const budgetAlerts = mine.filter(n => n.type === 'budget_alert' && n.monthKey === budgetMonth);
   const history = mine.filter(n => n.type === 'nw_update')
     .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
     .slice(0, MAX_NW_HISTORY);
-  notifications = [...mine.filter(n => n.type !== 'nw_update' && n.monthKey === monthKey), ...history];
+  notifications = [...budgetAlerts, ...mine.filter(n => n.type !== 'nw_update' && n.type !== 'budget_alert' && n.monthKey === monthKey), ...history];
 
   try {
     const res = await fetch(`${API}/networth/all?user_id=${currentUser.id}`);
@@ -416,6 +427,32 @@ async function generateReminders() {
   }
 
   saveNotifs([...loadNotifs().filter(n => n.userId !== currentUser.id), ...notifications]);
+  syncNotifsToServer(0);
+}
+
+// ── ACCOUNT SYNC (GET/PUT /notifications) ──
+async function fetchServerNotifs() {
+  try {
+    const res = await fetch(`${API}/notifications`);
+    if (!res.ok) throw new Error(`Notifications request failed (${res.status})`);
+    const data = await res.json();
+    return (data.records || []).filter(n => n && n.id);
+  } catch (e) {
+    console.warn('[Notifications] sync', e.message);
+    return null;
+  }
+}
+let syncTimer = null;
+function syncNotifsToServer(delay = 600) {
+  if (!currentUser) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    fetch(`${API}/notifications`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ records: notifications.slice(0, 300) })
+    }).catch(e => console.warn('[Notifications] save', e.message));
+  }, delay);
 }
 
 function updateEscalation(notif, daysLeft, dayOfMonth) {
@@ -527,6 +564,7 @@ function fmtAmt(n) {
 function buildCard(n) {
   // ── Net Worth Update cards ─────────────────────────────────────────────────
   if (n.type === 'nw_update') return buildNWCard(n);
+  if (n.type === 'budget_alert') return buildBudgetCard(n);
 
   const isLiab = n.entryType === 'liability';
   const isWarn = n.isWarning;
@@ -575,6 +613,32 @@ function buildCard(n) {
         <div class="notif-meta">${metaTags}</div>
       </div>
     </div>`;
+}
+
+function buildBudgetCard(n) {
+  const over = n.pct > 100;
+  const cls = 'notif-card warn-yellow' + (n.isRead ? '' : ' unread');
+  return `
+    <div class="${cls}" id="card_${esc(n.id)}">
+      <div class="notif-icon warn-y">${over ? '⚠️' : '📊'}</div>
+      <div class="notif-body">
+        <div class="notif-warn-badge nwb-yellow">${over ? '⚠ Over budget this month' : '! Nearly at your budget'}</div>
+        <div class="notif-title">${esc(n.category)} — ${Math.round(n.pct)}% of budget</div>
+        <div class="notif-desc">You've spent <span class="amt">${fmtAmt(n.amount)}</span> of your <span class="amt">${fmtAmt(n.limit)}</span> <span class="name">${esc(n.category)}</span> limit${over ? `, <span class="amt">${fmtAmt(n.amount - n.limit)}</span> over` : ''}.</div>
+        <div class="notif-actions">
+          <button class="btn-yes" onclick="window.location.href='dashboard.html'">Review budget</button>
+          <button class="btn-no" onclick="dismissNotif('${esc(n.id)}')">Dismiss</button>
+        </div>
+        <div class="notif-meta"><span class="meta-tag" style="color:var(--amber)">Budget</span></div>
+      </div>
+    </div>`;
+}
+
+function dismissNotif(id) {
+  notifications = notifications.map(item => item.id === id ? { ...item, status: 'dismissed', isRead: true, updatedAt: new Date().toISOString() } : item);
+  persistNotifs();
+  render();
+  showToast('🔕', 'Alert dismissed.');
 }
 
 function buildPaidCard(n) {
@@ -661,7 +725,8 @@ function markAllRead() {
 }
 
 function clearDismissed() {
-  notifications = notifications.filter(n => n.status !== 'dismissed');
+  // Dismissed budget alerts stay (hidden) so the server doesn't raise them again this month.
+  notifications = notifications.filter(n => n.status !== 'dismissed' || n.type === 'budget_alert');
   persistNotifs();
   render();
   showToast('🗑', 'Dismissed notifications cleared.');
@@ -671,6 +736,7 @@ function persistNotifs() {
   if (currentUser) {
     const others = loadNotifs().filter(n => n.userId !== currentUser.id);
     saveNotifs([...others, ...notifications]);
+    syncNotifsToServer();
   }
   // Update bell count in localStorage for Home.html
   const unread = notifications.filter(n => !n.isRead && n.status !== 'paid' && n.status !== 'dismissed').length;

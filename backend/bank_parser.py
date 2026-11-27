@@ -13,6 +13,8 @@ Supports: SBI, Canara Bank (OCR), Kotak Mahindra, IDFC First,
           Indian Overseas Bank (IOB), Indian Bank, Slice, Paytm
 """
 
+import csv
+import io
 import re
 import sys
 import os
@@ -84,6 +86,34 @@ def parse_amount(text) -> float:
         return abs(float(cleaned))
     except ValueError:
         return 0.0
+
+# A cell or token only counts as money when it is shaped like money:
+#   1,23,456.78 | 123,456.78 | 650.00 | 650 | ₹650 | 650.00 Cr | -650.00
+# Account numbers, cheque/UPI references, dates and years are not.
+MONEY_RE = re.compile(
+    r"^(?:INR|Rs\.?|₹)?\s*[-+]?\s*(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d{1,7})(?:\.\d{1,2})?\s*(?:cr|dr)?\.?$",
+    re.I,
+)
+MAX_TXN_AMOUNT = 100_000_000  # ₹10 crore: anything bigger in one row is a misread
+
+
+def is_money(text) -> bool:
+    raw = str(text or "").strip()
+    if not raw or DATE_PAT.fullmatch(raw) or re.fullmatch(r"\d{1,2}[./]\d{1,2}[./]\d{2,4}", raw):
+        return False
+    if not MONEY_RE.match(raw):
+        return False
+    digits = re.sub(r"\D", "", raw.split(".")[0])
+    # A bare 4-digit number between 1900 and 2100 with no decimals is a year.
+    if re.fullmatch(r"(19|20)\d{2}", raw):
+        return False
+    return 0 < len(digits) and parse_amount(raw) < MAX_TXN_AMOUNT
+
+
+def money(text) -> float:
+    """parse_amount, but 0 for anything that is not shaped like money."""
+    return parse_amount(text) if is_money(text) else 0.0
+
 
 def detect_type(row_text: str, debit: float, credit: float) -> str:
     if credit > 0 and debit == 0:
@@ -204,7 +234,10 @@ def parse_table(table: list, bank: str) -> list[Transaction]:
     col_debit   = _col_index(header, [r"debit|withdrawal|dr\.?\b"])
     col_credit  = _col_index(header, [r"credit|deposit|cr\.?\b"])
     col_balance = _col_index(header, [r"balance|bal\b"])
-    col_desc    = _col_index(header, [r"desc|narrat|particular|detail|transact"])
+    col_desc    = _col_index(header, [r"desc|narrat|particular|detail|remark|transact"])
+    col_amount  = _col_index(header, [r"^amount|amount\s*\(|^amt\b|txn\s*amount|transaction\s*amount"])
+    col_drcr    = _col_index(header, [r"^(dr\s*/\s*cr|cr\s*/\s*dr|type|txn\s*type|debit\s*/\s*credit)$"])
+    header_found = _find_header_row(table) != -1 or (col_date != -1 and col_amount != -1)
 
     # ── FALLBACK column assignment when header detection fails ──
     # Order matters: check wider tables first (Kotak=7 cols) before narrower (Indian Bank=5 cols)
@@ -247,11 +280,29 @@ def parse_table(table: list, bank: str) -> list[Transaction]:
 
         # ── Amounts ───────────────────────────────────────────────────────
         def ga(c):
-            return parse_amount(rc[c]) if c != -1 and c < len(rc) else 0.0
+            return money(rc[c]) if c != -1 and c < len(rc) else 0.0
 
-        debit   = ga(col_debit)
-        credit  = ga(col_credit)
+        debit   = ga(col_debit) if col_debit != col_credit else 0.0
+        credit  = ga(col_credit) if col_debit != col_credit else 0.0
         balance = ga(col_balance)
+
+        # One "Amount" column: the sign or a Dr/Cr column says which way.
+        if debit == 0 and credit == 0 and col_amount != -1 and col_amount < len(rc):
+            amount_text = rc[col_amount]
+            value = ga(col_amount)
+            marker = (rc[col_drcr] if col_drcr != -1 and col_drcr < len(rc) else "") + " " + amount_text
+            if value:
+                if re.search(r"\bcr\b|credit|deposit", marker, re.I) or amount_text.strip().startswith("+"):
+                    credit = value
+                elif re.search(r"\bdr\b|debit|withdraw", marker, re.I) or amount_text.strip().startswith("-"):
+                    debit = value
+                else:
+                    debit = value  # unsigned single amount: settled below by the balance
+
+        # Without a real header the column guess can be wrong; a wrong guess
+        # must not turn a row of reference numbers into money.
+        if not header_found and debit and credit:
+            continue
 
         row_text = " ".join(rc)
         txn_type = detect_type(row_text, debit, credit)
@@ -490,13 +541,36 @@ def parse_indian_bank_pdf(pdf_path: str) -> list[Transaction]:
 
 # ─────────────────────────── TEXT FALLBACK ───────────────────────────────────
 
+AMOUNT_TOKEN = re.compile(
+    r"(?<![\w/.\-:])(?:₹\s*)?[-+]?(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d{1,7})\.\d{2}(?:\s*(?:Cr|Dr)\b)?(?![\w/\-:])",
+    re.I,
+)
+
+
+def money_tokens(line: str) -> list[tuple[int, str]]:
+    """(position, text) of amounts in a line, ignoring dates, times, account
+    and reference numbers (they are blanked out first, keeping positions)."""
+    masked = line
+    for pattern in (DATE_PAT, re.compile(r"\b\d{1,2}[.]\d{1,2}[.]\d{2,4}\b"),
+                    re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b"),
+                    re.compile(r"[A-Za-z]*\d[\dA-Za-z/\-]{7,}")):
+        masked = pattern.sub(lambda m: " " * len(m.group(0)), masked)
+    out = []
+    for match in AMOUNT_TOKEN.finditer(masked):
+        token = match.group(0).strip()
+        if parse_amount(token) < MAX_TXN_AMOUNT:
+            out.append((match.start(), token))
+    return out
+
+
 def parse_line(line: str) -> Optional[Transaction]:
     m = DATE_PAT.search(line)
     if not m:
         return None
-    amounts = AMOUNT_PAT.findall(line)
-    if not amounts:
+    found = money_tokens(line)
+    if not found:
         return None
+    amounts = [token for _, token in found]
     floats = [parse_amount(a) for a in amounts]
     u = line.upper()
     has_cr = bool(re.search(r"UPI/CR|DEP\s*TFR|\bCR\b|\bCREDIT\b|DEPOSIT|SALARY|NEFT.*CR|IFT.*CR|INTEREST\s*CR|NPCI\s*CR", u))
@@ -523,9 +597,14 @@ def parse_line(line: str) -> Optional[Transaction]:
             debit = floats[0]
         else:
             debit, credit = floats[0], floats[1]
-    fa = line.find(amounts[0])
+    fa = found[0][0]
     fe = m.end()
     desc = re.sub(r"\s+", " ", line[fe:fa] if fa > fe else line[fe:]).strip()[:160]
+    first = amounts[0].lower()
+    if first.endswith("cr") and debit and not credit:
+        credit, debit = debit, 0.0
+    elif first.endswith("dr") and credit and not debit:
+        debit, credit = credit, 0.0
     txn_type = detect_type(line, debit, credit)
     return Transaction(
         date=norm_date(m.group(1)), description=desc,
@@ -539,7 +618,63 @@ SKIP_RE = re.compile(
     r"date|particulars|narration|description|please|note:|never share|this is|---)", re.I
 )
 
+def parse_delimited(text: str) -> list[Transaction]:
+    """CSV/TSV exports: read real columns instead of guessing from numbers."""
+    sample = "\n".join(text.splitlines()[:20])
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+    except csv.Error:
+        return []
+    rows = [row for row in csv.reader(io.StringIO(text), dialect) if any(cell.strip() for cell in row)]
+    if len(rows) < 2 or max(len(r) for r in rows[:10]) < 3:
+        return []
+    header_idx = _find_header_row(rows)
+    if header_idx == -1:
+        joined = [" ".join(r).lower() for r in rows[:6]]
+        header_idx = next((i for i, j in enumerate(joined) if "date" in j and "amount" in j), -1)
+    if header_idx == -1:
+        return []
+    return reconcile_with_balance(parse_table(rows[header_idx:], "CSV"))
+
+
+def reconcile_with_balance(txns: list[Transaction]) -> list[Transaction]:
+    """Use the running balance to decide credit vs debit.
+
+    Keywords guess; the balance knows. When a row's amount equals the change
+    in balance from its neighbour, the direction of that change is the answer.
+    Works for statements listed oldest-first or newest-first.
+    """
+    rows = [t for t in txns if t.balance > 0]
+    if len(rows) < 3:
+        return txns
+
+    def amount(t):
+        return t.credit or t.debit
+
+    def matches(order):
+        hits = 0
+        for i in range(1, len(order)):
+            if abs(abs(order[i].balance - order[i - 1].balance) - amount(order[i])) < 0.011:
+                hits += 1
+        return hits
+
+    oldest_first = rows if matches(rows) >= matches(rows[::-1]) else rows[::-1]
+    for i in range(1, len(oldest_first)):
+        prev, cur = oldest_first[i - 1], oldest_first[i]
+        delta = round(cur.balance - prev.balance, 2)
+        value = amount(cur)
+        if value and abs(abs(delta) - value) < 0.011:
+            if delta > 0:
+                cur.credit, cur.debit, cur.txn_type = value, 0.0, "CREDIT"
+            else:
+                cur.debit, cur.credit, cur.txn_type = value, 0.0, "DEBIT"
+    return txns
+
+
 def parse_text_lines(text: str) -> list[Transaction]:
+    delimited = parse_delimited(text)
+    if len(delimited) >= 1:
+        return delimited
     txns = []
     lines = [l.strip() for l in text.split("\n") if l.strip()]
     i = 0
@@ -555,7 +690,7 @@ def parse_text_lines(text: str) -> list[Transaction]:
         if t and (t.debit > 0 or t.credit > 0):
             txns.append(t)
         i += 1
-    return txns
+    return reconcile_with_balance(txns)
 
 # ─────────────────────────── OCR ─────────────────────────────────────────────
 
@@ -879,6 +1014,8 @@ def parse_pdf(pdf_path: str) -> list[Transaction]:
         if len(all_txns) < 2:
             all_txns = parse_text_lines(full_text)
 
+    all_txns = reconcile_with_balance(all_txns)
+
     # Deduplicate
     seen: dict = {}
     unique = []
@@ -1074,8 +1211,17 @@ def get_fastapi_router():
         max_text_chars = 500_000
         router = APIRouter(dependencies=[Depends(get_current_user)])
 
+        def remembered(user, result):
+            """Apply the user's saved category corrections to freshly parsed rows."""
+            from .features import apply_rules
+            try:
+                result["transactions"] = apply_rules(user["id"], result["transactions"])
+            except Exception:
+                logger.warning("Could not apply saved categories.", exc_info=True)
+            return result
+
         @router.post("/statement/parse-ocr")
-        async def parse_ocr(file: UploadFile = File(...)):
+        async def parse_ocr(file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
             if not (file.filename or "").lower().endswith(".pdf"):
                 raise HTTPException(400, "Only PDF bank statements are supported. Paste CSV/TXT content instead.")
             data = await file.read(max_pdf_bytes + 1)
@@ -1092,7 +1238,7 @@ def get_fastapi_router():
                 result = await run_in_threadpool(parse_bank_pdf_to_finace_format, tmp_path)
                 if not result["transactions"]:
                     raise HTTPException(422, "No transactions found in this PDF.")
-                return result
+                return await run_in_threadpool(remembered, current_user, result)
             except HTTPException:
                 raise
             except Exception:
@@ -1105,7 +1251,7 @@ def get_fastapi_router():
                     pass
 
         @router.post("/statement/parse-text")
-        async def parse_text_ep(text: str = Form(...)):
+        async def parse_text_ep(text: str = Form(...), current_user: dict = Depends(get_current_user)):
             if not text or len(text.strip()) < 10:
                 raise HTTPException(400, "No text provided.")
             if len(text) > max_text_chars:
@@ -1127,13 +1273,13 @@ def get_fastapi_router():
                 })
             total_income  = round(sum(t["raw_amount"] for t in transactions if t["amount"] > 0), 2)
             total_expense = round(sum(t["raw_amount"] for t in transactions if t["amount"] < 0), 2)
-            return {
+            return await run_in_threadpool(remembered, current_user, {
                 "transactions":      transactions,
                 "total_income":      total_income,
                 "total_expense":     total_expense,
                 "transaction_count": len(transactions),
                 "pages_processed":   1,
-            }
+            })
 
         return router
 

@@ -4,8 +4,12 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="layout.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Net Worth — Finace</title>
   <link
     href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap"
@@ -114,6 +118,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
 .nw-neg { color: var(--cap-negative) !important; }
 
 .chart-row { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: 12px; margin-bottom: 12px; }
+.nw-trend-card { margin-bottom: 12px; }
 .lists-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .card-head-title .card-badge { margin-left: 4px; }
 .head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -323,6 +328,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
 
 
   <link rel="stylesheet" href="theme-common.css" />
+  <script src="finace-charts.js"></script>
   <script src="cursor-light.js" defer></script>
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
@@ -440,6 +446,13 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
               </div>
             </div>
           </div>
+        </div>
+        <div class="card nw-trend-card">
+          <div class="card-head">
+            <div class="card-title card-head-title">Net worth over time</div>
+            <span class="card-tag card-badge" id="trendBadge">—</span>
+          </div>
+          <div class="card-body" id="nwTrend"><div class="empty-state"><p>Loading…</p></div></div>
         </div>
         <div class="lists-row">
           <div class="card">
@@ -571,6 +584,8 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
       } else {
         injectGuestBanner();
         renderSampleNetWorth();
+        document.getElementById('nwTrend').innerHTML = '<div class="empty-state"><div class="empty-icon">📈</div><p>Sign in to track how your net worth changes over time.</p></div>';
+        document.getElementById('trendBadge').textContent = 'Sample';
       }
 
       // index.html #login hash redirect support
@@ -609,7 +624,32 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
         const r = await fetch(`${API}/networth/all?user_id=${userId}`);
         if (!r.ok) throw new Error();
         state = await r.json(); render();
+        loadTrend();
       } catch (e) { showToast('Failed to load data. Is backend running?', 'error'); }
+    }
+
+    /* ── NET WORTH TREND ── */
+    async function loadTrend() {
+      const body = document.getElementById('nwTrend');
+      if (!body || !window.finaceCharts) return;
+      try {
+        const r = await fetch(`${API}/networth/history?user_id=${encodeURIComponent(userId)}&days=365`);
+        if (!r.ok) throw new Error();
+        const points = (await r.json()).points || [];
+        const label = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        const short = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+        document.getElementById('trendBadge').textContent = points.length > 1 ? `${points.length} days tracked` : 'Starting today';
+        if (points.length < 2) {
+          body.innerHTML = '<div class="empty-state"><div class="empty-icon">📈</div><p>Finace saves your net worth once a day. Come back tomorrow to see the trend start.</p></div>';
+          return;
+        }
+        window.finaceCharts.line(body, points.map(p => ({
+          label: label(p.date), short: short(p.date), t: Date.parse(p.date + 'T00:00:00'), value: p.net_worth, tipText: fmt(p.net_worth),
+          tip: `<b>${label(p.date)}</b>Net worth ${fmt(p.net_worth)}<br>Assets ${fmt(p.assets)}<br>Liabilities ${fmt(p.liabilities)}`
+        })), { label: 'Net worth over time', height: 220 });
+      } catch (_) {
+        body.innerHTML = '<div class="empty-state"><p>Net worth history is unavailable right now.</p></div>';
+      }
     }
 
     /* ── FORMAT ── */

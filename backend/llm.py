@@ -25,6 +25,29 @@ logger = logging.getLogger(__name__)
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 MODEL = os.getenv("FIN_AI_LLM_MODEL", "openai/gpt-4o-mini").strip() or "openai/gpt-4o-mini"
+# Optional routing: a cheaper model for quick questions, a stronger one for
+# planning, comparisons and attachments. Both default to FIN_AI_LLM_MODEL.
+MODEL_FAST = os.getenv("FIN_AI_LLM_MODEL_FAST", "").strip() or MODEL
+MODEL_DEEP = os.getenv("FIN_AI_LLM_MODEL_DEEP", "").strip() or MODEL
+DEEP_HINTS = (
+    "plan", "compare", "comparison", "strategy", "retire", "portfolio", "calculate", "projection",
+    "should i", "which is better", "vs", "versus", "tax", "loan", "emi", "afford", "budget", "review",
+)
+
+
+def choose_model(message: str, *, has_file: bool = False, history_turns: int = 0) -> str:
+    text = (message or "").lower()
+    if has_file or len(text) > 400 or history_turns > 12 or any(hint in text for hint in DEEP_HINTS):
+        return MODEL_DEEP
+    return MODEL_FAST
+
+
+def _record(usage: dict | None, model: str, data) -> None:
+    if usage is None or not isinstance(data, dict):
+        return
+    usage["model"] = model
+    usage["prompt_tokens"] = int(data.get("prompt_tokens") or 0)
+    usage["completion_tokens"] = int(data.get("completion_tokens") or 0)
 
 
 def _int_env(name: str, default: int) -> int:
@@ -89,9 +112,13 @@ def _extract_text(content) -> str:
     return content if isinstance(content, str) else ""
 
 
-async def chat(messages: list[dict[str, str]], *, temperature: float | None = None) -> str:
-    """Return the assistant reply for ``messages`` (raises HTTPException on failure)."""
-    payload: dict = {"model": MODEL, "messages": messages}
+async def chat(messages: list[dict[str, str]], *, temperature: float | None = None,
+               model: str | None = None, usage: dict | None = None) -> str:
+    """Return the assistant reply for ``messages`` (raises HTTPException on failure).
+
+    Pass a dict as ``usage`` to receive the model and token counts."""
+    model = model or MODEL
+    payload: dict = {"model": model, "messages": messages}
     if temperature is not None:
         payload["temperature"] = temperature
     headers = _headers()
@@ -114,7 +141,9 @@ async def chat(messages: list[dict[str, str]], *, temperature: float | None = No
         _slots.release()
 
     try:
-        content = _extract_text(response.json()["choices"][0]["message"]["content"])
+        body = response.json()
+        _record(usage, model, body.get("usage"))
+        content = _extract_text(body["choices"][0]["message"]["content"])
     except (ValueError, TypeError, KeyError, IndexError) as exc:
         logger.warning("OpenRouter returned an unexpected response payload.")
         raise HTTPException(status_code=502, detail="AI provider returned an invalid response.") from exc
@@ -124,7 +153,8 @@ async def chat(messages: list[dict[str, str]], *, temperature: float | None = No
     return content
 
 
-async def stream_chat(messages: list[dict[str, str]]) -> AsyncIterator[str]:
+async def stream_chat(messages: list[dict[str, str]], *, model: str | None = None,
+                      usage: dict | None = None) -> AsyncIterator[str]:
     """Yield reply text as it is generated.
 
     Errors raised before the first delta are ``HTTPException``s; the caller
@@ -139,7 +169,7 @@ async def stream_chat(messages: list[dict[str, str]]) -> AsyncIterator[str]:
             "POST",
             OPENROUTER_URL,
             headers=headers,
-            json={"model": MODEL, "messages": messages, "stream": True},
+            json={"model": model or MODEL, "messages": messages, "stream": True, "usage": {"include": True}},
         ) as response:
             if response.status_code >= 400:
                 await response.aread()
@@ -161,6 +191,8 @@ async def stream_chat(messages: list[dict[str, str]]) -> AsyncIterator[str]:
                 if isinstance(event, dict) and event.get("error"):
                     logger.warning("OpenRouter stream reported an error.")
                     raise HTTPException(status_code=502, detail="AI provider returned an error.")
+                if isinstance(event, dict) and event.get("usage"):
+                    _record(usage, model or MODEL, event["usage"])
                 try:
                     delta = event["choices"][0].get("delta", {}).get("content")
                 except (KeyError, IndexError, TypeError, AttributeError):

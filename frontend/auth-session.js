@@ -5,11 +5,15 @@
  *    setting window.FINACE_API_BASE before this script, or with
  *    localStorage.finace_api_base. Production (non-local) hosts default to
  *    "<same origin>/api" so a reverse proxy can serve both.
- *  - Adds the bearer token to API requests, and when the API says the token
- *    is no longer valid (401) or it has expired, signs the user out and sends
- *    them to the sign-in page with a message instead of failing silently.
- *  - finaceAuth.userKey(): per-user localStorage keys, so one person's goals
- *    and budgets never show up for the next person on a shared device.
+ *  - Sessions live in httpOnly cookies set by the API (a 30-minute access
+ *    cookie plus a refresh cookie). Every API request is sent with
+ *    credentials and an X-Requested-With header (the API's CSRF check). When
+ *    the API answers 401 the session is refreshed once and the request is
+ *    retried; if that fails the user is sent to sign in with a message.
+ *    Accounts signed in by older versions still carry a bearer token in
+ *    localStorage; it keeps working until it expires.
+ *  - finaceAuth.userKey(): per-user localStorage keys, so one person's data
+ *    never shows up for the next person on a shared device.
  *  - finaceUI.escapeHtml / finaceUI.showGuestBanner.
  */
 (function () {
@@ -23,7 +27,10 @@
     try { configured = window.FINACE_API_BASE || localStorage.getItem('finace_api_base') || ''; } catch (_) {}
     configured = String(configured).trim();
     if (configured) return configured.replace(/\/+$/, '');
-    return LOCAL_HOSTS.indexOf(location.hostname) !== -1 ? 'http://127.0.0.1:8000' : location.origin + '/api';
+    if (LOCAL_HOSTS.indexOf(location.hostname) === -1) return location.origin + '/api';
+    // Same host name as the page, so the session cookies count as same-site.
+    var host = location.hostname || '127.0.0.1';
+    return 'http://' + (host.indexOf(':') !== -1 && host.charAt(0) !== '[' ? '[' + host + ']' : host) + ':8000';
   }
 
   var API_BASE = resolveApiBase();
@@ -100,9 +107,22 @@
     } catch (_) {}
   }
 
+  var loggingOut = false;
   function logout() {
-    clearSession();
-    window.location.replace('auth.html');
+    if (loggingOut) return;
+    loggingOut = true;
+    var done = function () {
+      clearSession();
+      window.location.replace('auth.html');
+    };
+    // Revoke the refresh cookie on the server; never let a slow API block sign-out.
+    var timer = setTimeout(done, 2500);
+    nativeFetch(API_BASE + '/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: true,
+      headers: { 'X-Requested-With': 'fetch' }
+    }).catch(function () {}).then(function () { clearTimeout(timer); done(); });
   }
 
   /* ── Expiry ───────────────────────────────────────────── */
@@ -125,6 +145,15 @@
     if (!onAuthPage()) window.location.replace('auth.html?expired=1');
   }
 
+  // An expired bearer token from an older version: forget it and let the
+  // cookie session (if any) take over on the next request.
+  function dropLegacyToken() {
+    var u = getUser();
+    if (!u || !u.token) return;
+    delete u.token;
+    try { localStorage.setItem('ft_user', JSON.stringify(u)); } catch (_) {}
+  }
+
   var initialUser = getUser();
   var activeUserId = initialUser && initialUser.id != null ? initialUser.id : null;
   migrateLegacyKeys(initialUser);
@@ -132,8 +161,8 @@
     var expiresAt = tokenExpiry(initialUser.token);
     if (expiresAt !== null) {
       var remaining = expiresAt - Date.now();
-      if (remaining <= 0) handleExpiredSession();
-      else if (remaining < 2147483647) setTimeout(handleExpiredSession, remaining);
+      if (remaining <= 0) dropLegacyToken();
+      else if (remaining < 2147483647) setTimeout(dropLegacyToken, remaining);
     }
   }
 
@@ -162,6 +191,33 @@
   });
 
   /* ── Authenticated fetch ─────────────────────────────── */
+  var NO_REFRESH = /\/(login|register|verify-otp|resend-otp|forgot-password|verify-forgot-otp|reset-password|auth\/refresh|auth\/logout|auth\/google|auth\/config)$/;
+  var refreshing = null;
+
+  function refreshSession() {
+    if (!refreshing) {
+      refreshing = nativeFetch(API_BASE + '/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'fetch' }
+      }).then(function (response) {
+        return response.ok;
+      }, function () { return false; }).then(function (ok) {
+        setTimeout(function () { refreshing = null; }, 0);
+        return ok;
+      });
+    }
+    return refreshing;
+  }
+
+  function buildInit(input, init, user) {
+    var headers = new Headers(input instanceof Request ? input.headers : undefined);
+    new Headers(init && init.headers).forEach(function (value, key) { headers.set(key, value); });
+    if (!headers.has('X-Requested-With')) headers.set('X-Requested-With', 'fetch');
+    if (user && user.token && !headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + user.token);
+    return Object.assign({}, init, { headers: headers, credentials: 'include' });
+  }
+
   window.fetch = function (input, init) {
     var requestUrl;
     try {
@@ -172,18 +228,28 @@
     if (!isApiRequest(requestUrl)) return nativeFetch(input, init);
 
     var user = getUser();
-    var token = user && user.token ? user.token : '';
-    if (!token) return nativeFetch(input, init);
-
-    var headers = new Headers(input instanceof Request ? input.headers : undefined);
-    new Headers(init && init.headers).forEach(function (value, key) { headers.set(key, value); });
-    if (!headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + token);
-
-    return nativeFetch(input, Object.assign({}, init, { headers: headers })).then(function (response) {
-      if (response.status === 401 && !/\/login$/.test(requestUrl.pathname)) handleExpiredSession();
-      return response;
+    var replayable = !(input instanceof Request);
+    return nativeFetch(input, buildInit(input, init, user)).then(function (response) {
+      if (response.status !== 401 || !user || NO_REFRESH.test(requestUrl.pathname)) return response;
+      if (user.token) dropLegacyToken();
+      return refreshSession().then(function (ok) {
+        if (!ok) { handleExpiredSession(); return response; }
+        if (!replayable) return response;
+        return nativeFetch(input, buildInit(input, init, getUser())).then(function (retry) {
+          if (retry.status === 401) handleExpiredSession();
+          return retry;
+        });
+      });
     });
   };
+
+  /** Confirm the cookie session is still valid (used by the sign-in page). */
+  function checkSession() {
+    return window.fetch(API_BASE + '/auth/me').then(function (response) {
+      if (!response.ok) return null;
+      return response.json();
+    }).catch(function () { return null; });
+  }
 
   window.finaceAuth = {
     getUser: getUser,
@@ -191,6 +257,8 @@
     clearUser: clearUser,
     logout: logout,
     userKey: userKey,
+    refresh: refreshSession,
+    checkSession: checkSession,
     apiBase: API_BASE
   };
 

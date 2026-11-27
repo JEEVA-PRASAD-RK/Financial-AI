@@ -3,8 +3,12 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="layout.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover" />
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>AI Advisor — Finace</title>
   <meta name="description" content="Chat with Finace AI about budgeting, saving, loans, tax and investing." />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -31,6 +35,8 @@
       <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></symbol>
       <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4.5h4.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
       <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M5.5 12.5 12 19l6.5-6.5"/></symbol>
@@ -80,12 +86,23 @@
           <div class="tn-meta"><span>Smart Finance Assistant</span><i class="tn-dot"></i><span id="chat-mode">Guest mode</span></div>
         </div>
         <div class="top-nav-right">
+          <button class="edit-btn chat-new-btn" id="history-btn" type="button" aria-controls="chat-history" aria-expanded="false" hidden>
+            <svg aria-hidden="true"><use href="#i-history"/></svg><span>Past chats</span>
+          </button>
           <button class="edit-btn chat-new-btn" id="new-chat-btn" type="button" hidden>
             <svg aria-hidden="true"><use href="#i-plus"/></svg><span>New chat</span>
           </button>
           <div id="finace-theme-toggle" aria-label="Theme"></div>
         </div>
       </div>
+
+      <aside class="chat-history" id="chat-history" aria-label="Past chats" hidden>
+        <div class="chat-history-head">
+          <div class="chat-history-title">Past chats</div>
+          <button class="chat-icon-btn" id="history-close" type="button" aria-label="Close past chats"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="chat-history-list" id="history-list" role="list"></div>
+      </aside>
 
       <div class="chat-scroll" id="chat-scroll">
         <div class="chat-column">

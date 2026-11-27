@@ -25,9 +25,11 @@
     root.setAttribute('aria-labelledby', 'fc-title');
     root.innerHTML = [
       '<div class="fc-content">',
+      '  <div class="fc-copy">',
       '  <h2 id="fc-title">Your privacy matters</h2>',
       '  <p class="fc-description">Finace uses essential browser storage for sign-in and core app features. Choose whether to allow optional storage.</p>',
       '  <p class="fc-note">Finace does not currently load analytics or marketing tools. Saved choices record your preference and will not activate services that are not in use.</p>',
+      '  </div>',
       '  <div class="fc-actions" data-consent-actions>',
       '    <button class="fc-accept" type="button" data-consent="accept">Accept All</button>',
       '    <button type="button" data-consent="reject">Reject Optional</button>',
@@ -71,6 +73,25 @@
     return { root: root, settings: settings };
   }
 
+  // While the banner is open the page gets its height as --fc-reserve (and the
+  // html.fc-open class), so the page can shrink and slide up instead of being
+  // covered. Back to 0 when it closes, so the page grows back.
+  var observer = null;
+  function reserveSpace(root) {
+    var html = document.documentElement;
+    var update = function () {
+      var open = !root.hidden;
+      html.classList.toggle('fc-open', open);
+      html.style.setProperty('--fc-reserve', open ? Math.ceil(root.getBoundingClientRect().height) + 'px' : '0px');
+    };
+    update();
+    if (!observer && 'ResizeObserver' in window) {
+      observer = new ResizeObserver(update);
+      observer.observe(root);
+    }
+    return update;
+  }
+
   function init() {
     if (!document.body || document.getElementById('finace-cookie-consent')) return;
 
@@ -90,6 +111,7 @@
     function closePanel() {
       root.hidden = true;
       ui.settings.hidden = false;
+      syncReserve();
       ui.settings.focus();
     }
 
@@ -155,12 +177,14 @@
       ui.settings.hidden = true;
       customize.setAttribute('aria-expanded', 'false');
       preferences.hidden = true;
+      syncReserve();
       root.querySelector('[data-consent="customize"]').focus();
     });
 
     setPreferences(consent);
     root.hidden = Boolean(consent);
     ui.settings.hidden = !consent;
+    var syncReserve = reserveSpace(root);
   }
 
   if (document.readyState === 'loading') {

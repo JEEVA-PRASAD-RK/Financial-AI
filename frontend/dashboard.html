@@ -3,8 +3,12 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="layout.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Dashboard — Finace</title>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet">
   <!-- Apply saved theme immediately to avoid flash -->
@@ -12,6 +16,7 @@
   <link rel="stylesheet" href="app-shell.css" />
   <link rel="stylesheet" href="theme-common.css" />
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script src="finace-charts.js"></script>
   <script src="cursor-light.js" defer></script>
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
 </head>
@@ -162,6 +167,18 @@
             </div>
             <div class="card-body" id="transactions-body"></div>
           </div>
+        </div>
+
+        <!-- ROW 3: SPENDING OVER TIME -->
+        <div class="card trend-card">
+          <div class="card-head">
+            <div class="card-title">Spending over time</div>
+            <div style="display:flex;align-items:center;gap:7px">
+              <span class="card-tag tag-slate" id="trend-tag">Last 6 months</span>
+              <a class="tx-expand-btn" href="transactions.html">Transactions <svg viewBox="0 0 16.7314 16.7314" fill="none" aria-hidden="true"><path d="M6.27429 4.63622C6.27429 4.63622 11.1113 4.25786 11.7924 4.939C12.4736 5.62014 12.0951 10.4571 12.0951 10.4571M11.5029 5.22857L4.53143 12.2" stroke="currentColor" stroke-width="1.04571" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+            </div>
+          </div>
+          <div class="card-body" id="trend-body"><div class="empty-state">Loading…</div></div>
         </div>
       </div>
     </div>
@@ -445,6 +462,27 @@
     function saveGoalsToStorage(goals) {
       try { localStorage.setItem(storageKey('finace_goals'),JSON.stringify(goals)); } catch(e) {}
     }
+    // Goals live on the account (GET/PUT /goals); localStorage is only a fast cache.
+    const toApiGoal=g=>({name:String(g.n||'').slice(0,60),icon:String(g.i||'🎯').slice(0,16),target:Math.max(0,+g.target||0),saved:Math.max(0,+g.saved||0),color:g.c||'var(--teal)'});
+    const fromApiGoal=g=>({n:g.name,i:g.icon||'🎯',target:+g.target||0,saved:+g.saved||0,c:g.color||'var(--teal)'});
+    async function pushGoalsToDB(goals) {
+      if(!currentUser) return true;
+      try {
+        const res=await fetch(`${API}/goals`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({goals:goals.filter(g=>g.n).map(toApiGoal)})});
+        return res.ok;
+      } catch { return false; }
+    }
+    async function loadGoalsFromDB() {
+      try {
+        const res=await fetch(`${API}/goals`);
+        if(!res.ok) throw new Error(`Goals request failed (${res.status})`);
+        const remote=(await res.json()).goals||[];
+        const local=getSavedGoals();
+        if(remote.length) saveGoalsToStorage(remote.map(fromApiGoal));
+        else if(local.length) await pushGoalsToDB(local); // first sync: move this browser's goals to the account
+        renderGoals(parsedStatement?Math.max(0,parsedStatement.totalIn-parsedStatement.totalOut):0);
+      } catch(e) { console.warn('loadGoalsFromDB:',e.message); }
+    }
     function getSpendingColors() {
       try { const s=localStorage.getItem('finace_cat_colors'); return s?{...CAT_COLORS,...JSON.parse(s)}:{...CAT_COLORS}; } catch { return {...CAT_COLORS}; }
     }
@@ -563,8 +601,11 @@
         showLoadingState();
         loadStatementFromDB(currentUser.id);
         loadBudgetFromDB(currentUser.id);
+        loadSpendingTrend();
+        loadGoalsFromDB();
       } else {
         applySampleData();
+        renderSpendingTrend(null);
         injectGuestBanner();
       }
     }
@@ -608,6 +649,35 @@
       } catch (error) {
         console.warn('loadBudgetFromDB:', error.message);
         renderBudgets(currentCatTotals);
+      }
+    }
+
+    /* ════════ SPENDING OVER TIME ════════ */
+    const MONTH_NAMES=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    function renderSpendingTrend(months) {
+      const body=document.getElementById("trend-body");
+      if(!body||!window.finaceCharts) return;
+      if(months===null){ body.innerHTML='<div class="empty-state">Sign in and add statements to see how your spending changes month to month.</div>'; return; }
+      const rows=(months||[]).map(m=>{
+        const [y,mo]=String(m.month).split("-").map(Number);
+        const label=`${MONTH_NAMES[mo-1]||m.month} ${y}`;
+        const net=(m.income||0)-(m.expense||0);
+        return {label,short:MONTH_NAMES[mo-1]||m.month,value:m.expense||0,tipText:fmt(m.expense||0),
+          tip:`<b>${label}</b>Spent ${fmt(m.expense||0)}<br>Received ${fmt(m.income||0)}<br>Net ${net<0?"−":""}${fmt(Math.abs(net))}`};
+      });
+      document.getElementById("trend-tag").textContent=rows.length?`Last ${rows.length} month${rows.length>1?"s":""}`:"No history";
+      window.finaceCharts.bars(body,rows,{label:"Monthly spending",height:210,empty:"Add a bank statement to start your monthly spending history. Each new statement adds its months here."});
+    }
+    async function loadSpendingTrend() {
+      try {
+        const res=await fetch(`${API}/insights/monthly?months=6`);
+        if(!res.ok) throw new Error(`Monthly insights failed (${res.status})`);
+        const data=await res.json();
+        renderSpendingTrend(data.months||[]);
+      } catch(e) {
+        console.warn("loadSpendingTrend:",e.message);
+        const body=document.getElementById("trend-body");
+        if(body) body.innerHTML='<div class="empty-state">Spending history is unavailable right now.</div>';
       }
     }
 
@@ -787,7 +857,7 @@
       saveGoalsToStorage(goals);
       renderGoals(parsedStatement?Math.max(0,parsedStatement.totalIn-parsedStatement.totalOut):0);
       closeGoalsEdit();
-      showToast('✅','Goals saved!');
+      pushGoalsToDB(goals).then(ok=>showToast(ok?'✅':'!',ok?'Goals saved!':'Saved on this device only. Could not reach your account; try saving again.'));
     }
     function closeGoalsEdit() { document.getElementById('goals-edit-modal').classList.remove('open'); }
 
@@ -859,21 +929,32 @@
       showParsedPreview(parsedStatement);
     }
 
+    // Offline fallback only (the server parser is better). Dates, times and
+    // account/reference numbers are blanked out first so they can never be
+    // read as amounts; an amount must look like money (e.g. 1,234.50).
     function parseTextFallback(text,sourceName) {
-      const txns=[];
-      for(const line of text.split("\n").map(l=>l.trim()).filter(l=>l.length>5)){
-        if(/date|description|debit|credit|balance|total|opening|closing/i.test(line)) continue;
-        const dateM=line.match(/(\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-z]{3}\s+\d{2,4})/);
+      const DATE_RE=/(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}[\s-][A-Za-z]{3}[\s-]\d{2,4})/;
+      const MASKS=[/\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}/g,/\d{4}-\d{2}-\d{2}/g,/\d{1,2}[\s-][A-Za-z]{3}[\s-]\d{2,4}/g,/\b\d{1,2}:\d{2}(?::\d{2})?\b/g,/[A-Za-z]*\d[\dA-Za-z\/-]{7,}/g];
+      const MONEY=/(?<![\w\/.:-])(?:₹\s*)?(\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d{1,7})\.\d{2}(?:\s*(Cr|Dr)\b)?(?![\w\/:-])/gi;
+      const rows=[];
+      for(const line of text.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length>5)){
+        if(/^(date|description|narration|particulars|opening|closing|total|statement|account)/i.test(line)) continue;
+        const dateM=line.match(DATE_RE);
         if(!dateM) continue;
-        const amts=[...line.matchAll(/([\d,]+(?:\.\d{1,2})?)/g)].map(m=>parseFloat(m[1].replace(/,/g,""))).filter(v=>v>=1&&v<=10000000);
-        if(!amts.length) continue;
-        const amount=amts[amts.length-1];
-        const isCredit=/\bcr\b|credit|deposit|received|salary|credited|\+/i.test(line);
-        const isDebit=/\bdr\b|debit|withdraw|paid|purchase|-/i.test(line);
-        if(!isCredit&&!isDebit) continue;
-        const desc=line.replace(dateM[0],"").replace(/[\d,]+(?:\.\d{1,2})?/g,"").replace(/cr|dr|credit|debit/gi,"").trim().slice(0,50)||(isCredit?"Credit":"Debit");
-        txns.push({date:dateM[1],desc,amount:isCredit?amount:-amount,raw_amount:amount,type:isCredit?"Credit":"Debit",cat:isCredit?"Income":"Others",page:1});
+        let masked=line; MASKS.forEach(re=>{masked=masked.replace(re,m=>" ".repeat(m.length));});
+        const tokens=[...masked.matchAll(MONEY)].map(m=>({value:parseFloat(m[1].replace(/,/g,"")),mark:(m[2]||"").toLowerCase(),at:m.index})).filter(t=>t.value>0&&t.value<1e8);
+        if(!tokens.length) continue;
+        const amount=tokens[0].value, balance=tokens.length>1?tokens[tokens.length-1].value:0;
+        let isCredit=tokens[0].mark==="cr"||(!tokens[0].mark&&/\bcr\b|credit|deposit|received|salary|refund|cashback/i.test(line));
+        const desc=line.slice(dateM.index+dateM[0].length,tokens[0].at).replace(/\s+/g," ").trim().slice(0,60)||(isCredit?"Credit":"Debit");
+        rows.push({date:dateM[1],desc,amount,balance,isCredit});
       }
+      // The running balance is more reliable than keywords when it is there.
+      for(let i=1;i<rows.length;i++){
+        const d=Math.round((rows[i].balance-rows[i-1].balance)*100)/100;
+        if(rows[i].balance&&rows[i-1].balance&&Math.abs(Math.abs(d)-rows[i].amount)<0.011) rows[i].isCredit=d>0;
+      }
+      const txns=rows.map(r=>({date:r.date,desc:r.desc,amount:r.isCredit?r.amount:-r.amount,raw_amount:r.amount,type:r.isCredit?"Credit":"Debit",cat:r.isCredit?"Salary / Income":"Others",page:1}));
       const credits=txns.filter(t=>t.amount>0),debits=txns.filter(t=>t.amount<0);
       handleParsedData({transactions:txns,total_income:credits.reduce((s,t)=>s+t.raw_amount,0),total_expense:debits.reduce((s,t)=>s+t.raw_amount,0)},sourceName);
     }
@@ -927,6 +1008,7 @@
         const res=await fetch(`${API}/statement/save`,{method:"POST",body:fd});
         if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.detail||`Server error ${res.status}`);}
         showToast("✅",`Saved — ${parsedStatement.txns.length} transactions loaded.`);
+        loadSpendingTrend();
       }catch(e){
         console.warn("Statement save:",e.message);
         showToast("!",`Shown here, but not saved: ${e.message==="Failed to fetch"?"server unreachable":e.message}`);

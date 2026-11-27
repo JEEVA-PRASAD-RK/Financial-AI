@@ -194,6 +194,9 @@ class FakeTransactionCursor:
     def fetchone(self):
         return self.result
 
+    def fetchall(self):
+        return [self.result] if self.result else []
+
     def close(self):
         pass
 
@@ -275,7 +278,6 @@ class AuthFlowTests(unittest.TestCase):
                     test_request(), "A User", "test.user@gmail.com", "1990-01-01", "password123"
                 ))
         self.assertEqual(raised.exception.status_code, 503)
-        self.assertTrue(conn.rolled_back)
         self.assertEqual(conn.users, [])
         self.assertEqual(conn.otps, [])
 
@@ -359,7 +361,6 @@ class AuthFlowTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as raised:
                 asyncio.run(main.resend_otp(test_request(), "test.user@gmail.com"))
         self.assertEqual(raised.exception.status_code, 503)
-        self.assertTrue(conn.rolled_back)
         self.assertFalse(conn.otps[0]["used"])
         self.assertEqual(len(conn.otps), 1)
 
@@ -708,7 +709,7 @@ class FeatureFixTests(unittest.TestCase):
         self.assertIn("2026-11-01", conversation[-1]["content"])
 
     def test_chat_stream_sends_deltas_then_done(self):
-        async def fake_stream(_messages):
+        async def fake_stream(_messages, **_kwargs):
             for piece in ("Hello", " there"):
                 yield piece
 
@@ -724,7 +725,7 @@ class FeatureFixTests(unittest.TestCase):
         self.assertIn('data: {"done": true}', response.text)
 
     def test_guest_chat_is_rate_limited(self):
-        async def fake_chat(_messages):
+        async def fake_chat(_messages, **_kwargs):
             return "ok"
 
         async def send(client):

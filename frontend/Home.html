@@ -3,9 +3,13 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="layout.js" defer></script>
   <script src="notification-actions.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Home — Finace</title>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="app-shell.css" />
@@ -280,6 +284,7 @@ function relativeNotificationTime(value) {
 }
 function notificationDescription(n) {
   if (n.type === 'nw_update') return n.label || 'Your net worth was updated.';
+  if (n.type === 'budget_alert') return (n.category || 'A category') + ' is at ' + Math.round(numeric(n.pct) || 0) + '% of its budget (' + inr(numeric(n.amount) || 0) + ' of ' + inr(numeric(n.limit) || 0) + ').';
   var amount = numeric(n.amount), formatted = amount === null ? '' : (' · ' + inr(amount));
   var event = n.status === 'paid' ? 'marked complete' : n.entryType === 'liability' ? 'due' : 'scheduled';
   return (n.name || n.category || 'Financial reminder') + ' — ' + (n.label || 'reminder') + ' ' + event + formatted + '.';
@@ -486,6 +491,23 @@ async function loadRates() {
 displayUser();
 renderDashboard();
 refreshNotificationPopover();
+syncNotificationsFromAccount();
+
+// Pull the account's reminders and budget alerts so the bell is right on any device.
+function syncNotificationsFromAccount() {
+  if (!currentUser || currentUser.id == null) return;
+  fetch(API + '/notifications').then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
+    if (!data || !Array.isArray(data.records)) return;
+    var server = data.records.filter(function (n) { return n && n.id; });
+    var ids = {};
+    server.forEach(function (n) { ids[n.id] = true; });
+    var all = readStoredNotifications();
+    var others = all.filter(function (n) { return !isCurrentUsersNotification(n); });
+    var localOnly = all.filter(function (n) { return isCurrentUsersNotification(n) && !ids[n.id]; });
+    try { localStorage.setItem(NOTIFICATION_STORAGE_KEY, JSON.stringify(others.concat(server, localOnly))); } catch (_) {}
+    refreshNotificationPopover();
+  }).catch(function () {});
+}
 loadRates();
 if (currentUser && currentUser.id) {
   Promise.all([loadStatement(), loadNetWorth(), loadSuggestions()]).then(renderDashboard);

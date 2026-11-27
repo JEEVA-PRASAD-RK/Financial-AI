@@ -175,26 +175,6 @@ _TABLES = [
 ]
 
 
-def init_networth_tables():
-    for sql in _TABLES:
-        try:
-            db_exec(sql)
-        except Exception as e:
-            print(f"[NetWorth Table] {e}")
-
-    # Migration: add columns if missing (safe to run every startup)
-    for migration in [
-        "ALTER TABLE assets_liabilities ADD COLUMN linked_liab_id INT DEFAULT NULL",
-        "ALTER TABLE nw_loan ADD COLUMN asset_entry_id INT DEFAULT NULL",
-    ]:
-        try:
-            db_exec(migration)
-        except Exception:
-            pass  # Column already exists — ignore
-
-    logger.info("Net worth tables ready.")
-
-
 # ──────────────────────────────────────────────────────────────────────────────
 #  MATH HELPERS
 # ──────────────────────────────────────────────────────────────────────────────
@@ -462,6 +442,19 @@ def _item_from_row(r: dict) -> dict:
     }
 
 
+def _snapshot(user_id: int, total_assets: float, total_liabilities: float) -> None:
+    """One row per user per day, so the net worth trend chart has history."""
+    try:
+        db_exec(
+            "INSERT INTO networth_snapshots (user_id, snapshot_date, total_assets, total_liabilities, net_worth) "
+            "VALUES (%s, CURDATE(), %s, %s, %s) ON DUPLICATE KEY UPDATE total_assets=VALUES(total_assets), "
+            "total_liabilities=VALUES(total_liabilities), net_worth=VALUES(net_worth)",
+            (user_id, total_assets, total_liabilities, round(total_assets - total_liabilities, 2)),
+        )
+    except Exception:
+        logger.debug("Net worth snapshot skipped.", exc_info=True)
+
+
 def _build_summary(user_id: int) -> dict:
     rows = db_exec(
         """SELECT id,entry_type,category,name,current_value,raw_meta,
@@ -474,6 +467,7 @@ def _build_summary(user_id: int) -> dict:
         (assets if r["entry_type"] == "asset" else liabilities).append(_item_from_row(r))
     ta = round(sum(a["current_value"] for a in assets), 2)
     tl = round(sum(l["current_value"] for l in liabilities), 2)
+    _snapshot(user_id, ta, tl)
     return {"assets": assets, "liabilities": liabilities,
             "total_assets": ta, "total_liabilities": tl,
             "net_worth": round(ta - tl, 2)}
@@ -486,6 +480,19 @@ def _build_summary(user_id: int) -> dict:
 def get_all(user_id: int = Query(...), current_user: dict = Depends(get_current_user)):
     require_user_id(user_id, current_user)
     return _build_summary(user_id)
+
+
+@router.get("/history")
+def get_history(user_id: int = Query(...), days: int = Query(365, ge=7, le=1825),
+                current_user: dict = Depends(get_current_user)):
+    require_user_id(user_id, current_user)
+    rows = db_exec(
+        "SELECT snapshot_date, total_assets, total_liabilities, net_worth FROM networth_snapshots "
+        "WHERE user_id=%s AND snapshot_date >= DATE_SUB(CURDATE(), INTERVAL %s DAY) ORDER BY snapshot_date",
+        (user_id, days), fetch=True) or []
+    return {"points": [{"date": r["snapshot_date"].isoformat(), "assets": float(r["total_assets"] or 0),
+                        "liabilities": float(r["total_liabilities"] or 0), "net_worth": float(r["net_worth"] or 0)}
+                       for r in rows]}
 
 
 @router.get("/summary")
@@ -864,6 +871,7 @@ def record_payment(
 
         total_assets, total_liabilities = _totals(cur, user_id)
 
+    _snapshot(user_id, total_assets, total_liabilities)
     logger.info("Recorded %s on entry %s.", "payment" if is_liability else "contribution", item_id)
     return {
         "message": "Payment recorded" if is_liability else "Contribution recorded",

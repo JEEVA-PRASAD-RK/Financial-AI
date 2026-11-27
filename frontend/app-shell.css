@@ -222,6 +222,8 @@ a { color: inherit; }
   transition: background .18s var(--ease), border-color .18s var(--ease);
 }
 .edit-btn svg, .tx-expand-btn svg { width: 16px; height: 16px; flex: 0 0 16px; }
+a.edit-btn, a.tx-expand-btn { text-decoration: none; }
+.trend-card { margin-bottom: 12px; }
 .edit-btn:hover, .tx-expand-btn:hover { border-color: var(--tx-muted); background: var(--bg-hover); color: var(--tx-pri); }
 /* bars (progress with Capitalio stripe) */
 .bar-row { margin-bottom: 16px; }

@@ -1139,6 +1139,11 @@ html[data-theme] body.capitalio-page div[style*="position:fixed"][style*="bottom
   bottom: 24px !important;
   z-index: 9000 !important;
 }
+/* The floating AI Advisor button sits over the bottom-right corner: leave a
+   clear strip under the last row of every page so nothing ends beneath it. */
+html[data-theme] body.capitalio-page:has(:is(.ai-advisor-wrap,.ai-float)) .main .content {
+  padding-bottom: 104px !important;
+}
 html[data-theme] body.capitalio-page :is(.ai-advisor-fab,.ai-float .ai-btn),
 html[data-theme] body.capitalio-page div[style*="position:fixed"][style*="bottom:28px"] > button {
   display: inline-flex !important;

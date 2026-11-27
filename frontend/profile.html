@@ -4,8 +4,12 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="layout.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>My Profile — Finace</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
@@ -144,6 +148,15 @@ html[data-theme] body.capitalio-page {
 .logout-info p { margin: 0; font-size: .8rem; color: var(--cap-muted); }
 .logout-btn-red { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 8px 20px; border: 1px solid color-mix(in srgb, var(--cap-negative) 35%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--cap-negative) 10%, transparent); font-size: .86rem; font-weight: 500; cursor: pointer; transition: all .18s var(--ease); }
 .logout-btn-red:hover { border-color: var(--cap-negative); }
+.data-section { margin-top: 12px; }
+.data-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.data-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 8px 18px; border: 1px solid var(--border2); border-radius: 8px; background: var(--bg-card2); color: var(--tx-pri); font-size: .86rem; font-weight: 500; cursor: pointer; transition: all .18s var(--ease); }
+.data-btn:hover { border-color: var(--tx-muted); background: var(--bg-hover); }
+.data-btn[disabled], .logout-btn-red[disabled] { opacity: .55; cursor: progress; }
+.delete-note { margin: 0 0 14px; color: var(--tx-sec); font-size: .8rem; line-height: 1.55; }
+.delete-note strong { color: var(--tx-pri); }
+.auth-submit.danger-submit { border-color: color-mix(in srgb, var(--cap-negative) 45%, transparent); background: color-mix(in srgb, var(--cap-negative) 16%, transparent); color: var(--cap-negative); box-shadow: none; }
+.auth-submit.danger-submit:hover { border-color: var(--cap-negative); background: color-mix(in srgb, var(--cap-negative) 24%, transparent); }
 
 .not-logged-in { padding: 56px 32px; text-align: center; }
 .not-logged-in-icon { margin-bottom: 18px; font-size: 3.2rem; }
@@ -258,6 +271,26 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
   </div>
 
   <!-- LOGIN MODAL -->
+  <div class="modal-overlay" id="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+    <div class="auth-modal">
+      <button class="auth-close" type="button" onclick="closeDeleteModal()" aria-label="Close">✕</button>
+      <div class="auth-content">
+        <div class="auth-title" id="delete-title">Delete your account?</div>
+        <p class="delete-note">This permanently removes your profile, statements, budgets, goals, net worth entries, reminders, saved suggestions and AI chats. <strong>It cannot be undone.</strong> Download your data first if you want a copy.</p>
+        <div class="auth-err" id="delete-err"></div>
+        <div class="auth-field" id="delete-pass-field">
+          <label for="delete-password">Current password</label>
+          <input type="password" id="delete-password" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <div class="auth-field">
+          <label for="delete-confirm">Type DELETE to confirm</label>
+          <input type="text" id="delete-confirm" placeholder="DELETE" autocomplete="off" autocapitalize="characters" />
+        </div>
+        <button class="auth-submit danger-submit" id="delete-submit" type="button" onclick="deleteAccount()">Delete my account</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="login-modal">
     <div class="auth-modal">
       <button class="auth-close" onclick="closeLoginModal()">✕</button>
@@ -412,7 +445,6 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
             fullName: data.user.full_name,
             email: data.user.email,
             initials: data.user.full_name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2),
-            token: data.token,
             profile: data.profile || {},
             dob: data.user.dob,
             created_at: data.user.created_at
@@ -472,7 +504,6 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
             fullName: data.user.full_name,
             email: data.user.email,
             initials: data.user.full_name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2),
-            token: data.token,
             profile: {},
             dob: data.user.dob,
             created_at: data.user.created_at
@@ -658,6 +689,8 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
       </div>
     </div>
     <div class="logout-section"><div class="logout-info"><h4>Sign out of your account</h4><p>You'll need to log in again to access your data</p></div><button class="logout-btn-red" onclick="doLogout()"><span>→</span> Sign Out</button></div>
+    <div class="logout-section data-section"><div class="logout-info"><h4>Your data</h4><p>Download a copy of everything Finace stores for you, or delete your account for good.</p></div>
+      <div class="data-actions"><button class="data-btn" id="export-btn" type="button" onclick="downloadMyData()"><span>⬇</span> Download my data</button><button class="logout-btn-red" type="button" onclick="openDeleteModal()"><span>🗑</span> Delete account</button></div></div>
   `;
       }
 
@@ -772,6 +805,72 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
       function doLogout() {
         window.finaceAuth.logout();
       }
+
+      /* ── Your data: export and delete ── */
+      async function downloadMyData() {
+        const btn = document.getElementById('export-btn');
+        if (btn) btn.disabled = true;
+        try {
+          const res = await fetch(API + '/account/export');
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.detail || 'Could not prepare your data.');
+          }
+          const blob = await res.blob();
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'finace-my-data-' + new Date().toISOString().slice(0, 10) + '.json';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+          showToast('✅', 'Your data download has started.');
+        } catch (err) {
+          showToast('⚠️', err.message);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      function openDeleteModal() {
+        document.getElementById('delete-err').textContent = '';
+        document.getElementById('delete-err').style.display = 'none';
+        document.getElementById('delete-password').value = '';
+        document.getElementById('delete-confirm').value = '';
+        const google = currentUser && currentUser.auth_provider === 'google';
+        document.getElementById('delete-pass-field').style.display = google ? 'none' : '';
+        document.getElementById('delete-modal').classList.add('open');
+        setTimeout(() => document.getElementById(google ? 'delete-confirm' : 'delete-password').focus(), 50);
+      }
+      function closeDeleteModal() { document.getElementById('delete-modal').classList.remove('open'); }
+
+      async function deleteAccount() {
+        const err = document.getElementById('delete-err');
+        const confirmText = document.getElementById('delete-confirm').value.trim();
+        const password = document.getElementById('delete-password').value;
+        const show = msg => { err.textContent = msg; err.style.display = 'block'; };
+        if (confirmText.toUpperCase() !== 'DELETE') { show('Type DELETE to confirm.'); return; }
+        const btn = document.getElementById('delete-submit');
+        btn.disabled = true; btn.textContent = 'Deleting…';
+        try {
+          const res = await fetch(API + '/account/delete', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password, confirm: confirmText })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not delete your account.');
+          // Remove everything this browser kept for the account, then leave.
+          try {
+            const id = currentUser && currentUser.id;
+            Object.keys(localStorage).forEach(k => { if (id != null && (k.endsWith('_' + id) || k === 'chat_active_' + id)) localStorage.removeItem(k); });
+          } catch (_) { }
+          window.finaceAuth.clearUser();
+          window.location.replace('auth.html');
+        } catch (e) {
+          show(e.message);
+          btn.disabled = false; btn.textContent = 'Delete my account';
+        }
+      }
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDeleteModal(); });
+      document.getElementById('delete-modal')?.addEventListener('click', e => { if (e.target.id === 'delete-modal') closeDeleteModal(); });
 
       document.addEventListener('DOMContentLoaded', loadUser);
     </script>

@@ -5,8 +5,10 @@
  *   back to POST /chat on older backends.
  * - Renders Markdown safely: everything is HTML-escaped first, then a small,
  *   fixed set of formatting is applied (headings, lists, tables, code, links).
- * - Conversation history: localStorage per signed-in user, sessionStorage for
- *   guests (cleared on sign-out).
+ * - Conversation history: signed-in users' chats are saved on the account
+ *   (/chat/conversations) and listed under "Past chats"; guests keep one
+ *   chat in sessionStorage (cleared on sign-out). Chats saved in the browser
+ *   by older versions are uploaded to the account once.
  */
 (function () {
   'use strict';
@@ -28,6 +30,7 @@
     file: $('file-input'), attachment: $('attachment'), attachmentName: $('attachment-name'),
     attachmentSize: $('attachment-size'), attachmentRemove: $('attachment-remove'), count: $('chat-count'),
     jump: $('chat-jump'), newChat: $('new-chat-btn'), mode: $('chat-mode'), toast: $('toast'),
+    historyBtn: $('history-btn'), historyPanel: $('chat-history'), historyList: $('history-list'), historyClose: $('history-close'),
     toastIcon: $('toast-icon'), toastText: $('toast-text'), toastAction: $('toast-action')
   };
 
@@ -39,7 +42,9 @@
     streaming: false,
     controller: null,
     stickToBottom: true,
-    insightText: ''
+    insightText: '',
+    conversationId: null,
+    conversations: []
   };
 
   /* ══════════════════════════ Markdown ══════════════════════════ */
@@ -258,7 +263,17 @@
     }
   }
 
+  function activeKey() { return 'chat_active_' + state.user.id; }
+  function rememberConversation() {
+    try {
+      if (state.conversationId) localStorage.setItem(activeKey(), String(state.conversationId));
+      else localStorage.removeItem(activeKey());
+    } catch (_) {}
+  }
+
   function saveHistory() {
+    // Signed in: the server saves every turn; only remember which chat is open.
+    if (state.user && state.user.id != null) { rememberConversation(); return; }
     try {
       var keep = state.messages.filter(function (m) { return !m.pending && !m.error && (m.content.trim() || m.file); })
         .slice(-MAX_STORED_MESSAGES)
@@ -559,6 +574,7 @@
       var failure = null;
       return readEvents(response, function (event) {
         if (typeof event.delta === 'string') { msg.content += event.delta; queuePaint(msg); }
+        else if (event.conversation_id) { state.conversationId = event.conversation_id; rememberConversation(); }
         else if (event.error) { failure = apiError(event.status || 502, event.error); return false; }
         else if (event.done) { return false; }
       }).then(function () {
@@ -601,6 +617,8 @@
     if (history.length) form.append('chat_history', JSON.stringify(history));
     if (file) form.append('file', file);
     if (state.user && state.user.id != null) form.append('user_id', state.user.id);
+    if (state.conversationId) form.append('conversation_id', state.conversationId);
+    if (opts.regenerate && state.conversationId) form.append('regenerate', 'true');
 
     var controller = new AbortController();
     state.controller = controller;
@@ -630,6 +648,7 @@
       updateComposer();
       setEmptyState();
       saveHistory();
+      if (state.user) loadConversations();
       if (state.stickToBottom) scrollToBottom(false);
       if (!matchMedia('(hover: none)').matches) els.input.focus();
     });
@@ -650,7 +669,7 @@
     if (row) row.remove();
     var content = userMsg.content.trim() ||
       (userMsg.file ? 'I attached ' + userMsg.file.name + ' earlier. Summarise what you can from our conversation so far.' : '');
-    ask(content, { userMsg: userMsg, reuseFile: false });
+    ask(content, { userMsg: userMsg, reuseFile: false, regenerate: true });
   }
 
   /* ══════════════════════════ Actions ══════════════════════════ */
@@ -724,8 +743,11 @@
     if (state.streaming) stopStreaming();
     if (!state.messages.length) return;
     var previous = state.messages.slice();
+    var previousId = state.conversationId;
     state.messages = [];
+    state.conversationId = null;
     saveHistory();
+    paintHistory();
     renderThread();
     updateJumpButton();
     els.input.focus();
@@ -735,10 +757,159 @@
       onAction: function () {
         if (state.messages.length) return;
         state.messages = previous;
+        state.conversationId = previousId;
         saveHistory();
+        paintHistory();
         renderThread();
         scrollToBottom(false);
       }
+    });
+  }
+
+  /* ══════════════════════════ Past chats ══════════════════════════ */
+  function getJSON(url, init) {
+    return fetch(url, init).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw apiError(res.status, data.detail);
+        return data;
+      });
+    });
+  }
+
+  function relativeTime(iso) {
+    var t = Date.parse(iso || '');
+    if (!isFinite(t)) return '';
+    var mins = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return mins + ' min ago';
+    var hours = Math.round(mins / 60);
+    if (hours < 24) return hours + ' hr' + (hours === 1 ? '' : 's') + ' ago';
+    var days = Math.round(hours / 24);
+    if (days < 7) return days + ' day' + (days === 1 ? '' : 's') + ' ago';
+    return new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function paintHistory() {
+    if (!state.user) return;
+    els.historyBtn.hidden = false;
+    var list = els.historyList;
+    list.textContent = '';
+    if (!state.conversations.length) {
+      list.innerHTML = '<div class="chat-history-empty">Your saved chats show up here.</div>';
+      return;
+    }
+    state.conversations.forEach(function (c) {
+      var item = document.createElement('div');
+      item.className = 'chat-history-item' + (c.id === state.conversationId ? ' is-active' : '');
+      item.setAttribute('role', 'listitem');
+      var open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'chat-history-open';
+      if (c.id === state.conversationId) open.setAttribute('aria-current', 'true');
+      open.innerHTML = '<span class="chat-history-name"></span><span class="chat-history-time"></span>';
+      open.querySelector('.chat-history-name').textContent = c.title || 'New chat';
+      open.querySelector('.chat-history-time').textContent = relativeTime(c.updated_at);
+      open.addEventListener('click', function () { openConversation(c.id); });
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'chat-history-del';
+      del.setAttribute('aria-label', 'Delete chat: ' + (c.title || 'New chat'));
+      del.innerHTML = icon('i-trash');
+      del.addEventListener('click', function () { deleteConversation(c); });
+      item.append(open, del);
+      list.appendChild(item);
+    });
+  }
+
+  function loadConversations() {
+    return getJSON(API + '/chat/conversations').then(function (data) {
+      state.conversations = data.conversations || [];
+      paintHistory();
+    }).catch(function () { paintHistory(); });
+  }
+
+  function openConversation(id) {
+    if (state.streaming) return Promise.resolve();
+    return getJSON(API + '/chat/conversations/' + encodeURIComponent(id)).then(function (data) {
+      state.conversationId = data.id;
+      state.messages = (data.messages || []).map(function (m) {
+        return { id: uid(), role: m.role, content: m.content || '', ts: Date.parse(m.ts) || null, file: m.file || null };
+      });
+      rememberConversation();
+      renderThread();
+      setEmptyState();
+      paintHistory();
+      toggleHistory(false);
+      requestAnimationFrame(function () { scrollToBottom(false); updateJumpButton(); });
+    }).catch(function (error) {
+      if (error.status === 404) {
+        state.conversationId = null;
+        rememberConversation();
+        loadConversations();
+        return;
+      }
+      if (error.status !== 401) showToast(error.message || 'Could not open that chat.', { icon: '!' });
+    });
+  }
+
+  function deleteConversation(c) {
+    if (!window.confirm('Delete "' + (c.title || 'this chat') + '"? This cannot be undone.')) return;
+    getJSON(API + '/chat/conversations/' + encodeURIComponent(c.id), { method: 'DELETE' }).then(function () {
+      state.conversations = state.conversations.filter(function (x) { return x.id !== c.id; });
+      if (state.conversationId === c.id) {
+        state.conversationId = null;
+        state.messages = [];
+        rememberConversation();
+        renderThread();
+        setEmptyState();
+      }
+      paintHistory();
+      showToast('Chat deleted.');
+    }).catch(function (error) {
+      if (error.status !== 401) showToast(error.message || 'Could not delete that chat.', { icon: '!' });
+    });
+  }
+
+  function toggleHistory(open) {
+    var show = open === undefined ? els.historyPanel.hidden : open;
+    els.historyPanel.hidden = !show;
+    els.historyBtn.setAttribute('aria-expanded', show ? 'true' : 'false');
+    if (show) {
+      loadConversations().then(function () {
+        var first = els.historyList.querySelector('.chat-history-open');
+        (first || els.historyClose).focus();
+      });
+    }
+  }
+
+  // Chats saved in this browser by older versions become one conversation on the account.
+  function importBrowserHistory() {
+    var key = 'chat_history_' + state.user.id;
+    var legacy = [];
+    try { legacy = JSON.parse(localStorage.getItem(key) || '[]'); } catch (_) {}
+    if (!Array.isArray(legacy) || !legacy.length) return Promise.resolve(null);
+    var messages = legacy.filter(function (m) {
+      return m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && (m.content.trim() || m.file);
+    }).slice(-MAX_STORED_MESSAGES).map(function (m) {
+      return { role: m.role, content: m.content.slice(0, 20000), file_name: m.file && m.file.name ? String(m.file.name).slice(0, 120) : null };
+    });
+    if (!messages.length) { try { localStorage.removeItem(key); } catch (_) {} return Promise.resolve(null); }
+    return getJSON(API + '/chat/conversations', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'New chat', messages: messages })
+    }).then(function (conv) {
+      try { localStorage.removeItem(key); } catch (_) {}
+      return conv.id;
+    }).catch(function () { return null; });
+  }
+
+  function restoreSignedInChat() {
+    els.historyBtn.hidden = false;
+    importBrowserHistory().then(function (importedId) {
+      var active = importedId;
+      if (!active) { try { active = Number(localStorage.getItem(activeKey())) || null; } catch (_) {} }
+      loadConversations();
+      if (active && !state.messages.length) openConversation(active);
     });
   }
 
@@ -874,6 +1045,16 @@
   els.file.addEventListener('change', function () { setFile(els.file.files[0] || null); });
   els.attachmentRemove.addEventListener('click', function () { setFile(null); els.input.focus(); });
   els.newChat.addEventListener('click', newChat);
+  els.historyBtn.addEventListener('click', function () { toggleHistory(); });
+  els.historyClose.addEventListener('click', function () { toggleHistory(false); els.historyBtn.focus(); });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !els.historyPanel.hidden) { toggleHistory(false); els.historyBtn.focus(); }
+  });
+  document.addEventListener('click', function (event) {
+    if (els.historyPanel.hidden) return;
+    if (els.historyPanel.contains(event.target) || els.historyBtn.contains(event.target)) return;
+    toggleHistory(false);
+  });
   els.jump.addEventListener('click', function () { state.stickToBottom = true; scrollToBottom(true); });
   els.scroll.addEventListener('scroll', function () {
     state.stickToBottom = nearBottom();
@@ -917,7 +1098,8 @@
   window.addEventListener('beforeunload', function () { if (state.controller) state.controller.abort(); });
 
   renderSidebarUser();
-  state.messages = loadHistory();
+  state.messages = state.user ? [] : loadHistory();
+  if (state.user && state.user.id != null) restoreSignedInChat();
   renderThread();
   setupEmptyState();
   updateComposer();
