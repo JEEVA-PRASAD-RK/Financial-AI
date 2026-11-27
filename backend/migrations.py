@@ -215,6 +215,47 @@ FEATURES_2026_11 = [
 ]
 
 
+FEATURES_2026_12 = [
+    "ALTER TABLE user_goals ADD COLUMN target_date DATE NULL DEFAULT NULL",
+    """CREATE TABLE IF NOT EXISTS households (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(60) NOT NULL,
+        owner_id INT NOT NULL,
+        invite_code VARCHAR(12) NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_household_invite (invite_code),
+        FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS household_members (
+        household_id INT NOT NULL,
+        user_id INT NOT NULL,
+        role VARCHAR(12) NOT NULL DEFAULT 'member',
+        joined_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (household_id, user_id),
+        UNIQUE KEY uq_member_user (user_id),
+        FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS household_budgets (
+        household_id INT NOT NULL,
+        category VARCHAR(100) NOT NULL,
+        amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+        PRIMARY KEY (household_id, category),
+        FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE
+    )""",
+    "ALTER TABLE users ADD COLUMN totp_secret VARCHAR(255) NULL DEFAULT NULL",
+    "ALTER TABLE users ADD COLUMN totp_enabled TINYINT(1) NOT NULL DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN totp_recovery TEXT NULL",
+    """CREATE TABLE IF NOT EXISTS user_settings (
+        user_id INT PRIMARY KEY,
+        weekly_summary TINYINT(1) NOT NULL DEFAULT 0,
+        last_weekly_sent DATETIME NULL DEFAULT NULL,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+]
+
+
 def _networth_tables() -> list[str]:
     from .networth import _TABLES  # local import: networth imports db too
     return list(_TABLES) + [
@@ -227,6 +268,7 @@ def migrations() -> list[tuple[int, str, list[str]]]:
     return [
         (1, "baseline schema", BASELINE + _networth_tables()),
         (2, "sessions, sync, chat history, insights, AI usage", FEATURES_2026_11),
+        (3, "goal dates, households, two-factor sign-in, user settings", FEATURES_2026_12),
     ]
 
 

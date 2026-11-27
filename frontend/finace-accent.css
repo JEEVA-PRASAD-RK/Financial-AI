@@ -1,0 +1,142 @@
+/* finace-accent.css — Finace's signature colour, motion and character.
+   Loaded last on every app page, so it sits on top of app-shell.css and
+   theme-common.css. One accent (violet, from the sign-in page's "smarter."
+   underline) marks what matters: main buttons, the current page, chart
+   marks, progress and focus. Everything else stays calm and neutral. */
+
+html[data-theme="dark"]:root, html:not([data-theme]):root {
+  --accent: #8F8CFF;
+  --accent-strong: #A7A4FF;
+  --accent-ink: #0B0A1F;
+  --accent-soft: rgba(143,140,255,.14);
+  --accent-line: rgba(143,140,255,.42);
+  --accent-grad: linear-gradient(135deg, #A9A6FF 0%, #7D6CF6 100%);
+  --accent-grad-hover: linear-gradient(135deg, #BAB8FF 0%, #8C7CFA 100%);
+  --accent-glow: 0 8px 26px rgba(125,108,246,.38);
+  --festive: #E9B65C;
+  --festive-soft: rgba(233,182,92,.13);
+}
+html[data-theme="light"]:root {
+  --accent: #4F46E5;
+  --accent-strong: #4338CA;
+  --accent-ink: #FFFFFF;
+  --accent-soft: rgba(79,70,229,.10);
+  --accent-line: rgba(79,70,229,.34);
+  --accent-grad: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);
+  --accent-grad-hover: linear-gradient(135deg, #7174F4 0%, #4338CA 100%);
+  --accent-glow: 0 8px 22px rgba(79,70,229,.28);
+  --festive: #A36A12;
+  --festive-soft: rgba(163,106,18,.10);
+}
+html[data-theme]:root {
+  /* Feed the accent into the tokens existing components already use. */
+  --theme-accent: var(--accent);
+  --theme-accent-hover: var(--accent-strong);
+  --theme-accent-text: var(--accent);
+  --theme-accent-soft: var(--accent-soft);
+  --theme-accent-line: var(--accent-line);
+  --theme-on-accent: var(--accent-ink);
+  --theme-focus: var(--accent);
+  --btn-bg: var(--accent-grad);
+  --btn-bg-hover: var(--accent-grad-hover);
+  --btn-border: var(--accent-line);
+  --teal-glow: var(--accent-glow);
+  --violet: var(--accent);
+  --violet-dim: var(--accent-soft);
+}
+
+/* ── Main buttons ── */
+html[data-theme] body.capitalio-page :is(.upload-btn, .be-save, .modal-btn-primary, .btn-yes, .auth-submit:not(.danger-submit), .save-btn) {
+  border: 1px solid var(--accent-line) !important;
+  background: var(--accent-grad) !important;
+  color: var(--accent-ink) !important;
+  box-shadow: var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.35) !important;
+  transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease, filter .2s ease !important;
+}
+html[data-theme] body.capitalio-page :is(.upload-btn, .be-save, .modal-btn-primary, .btn-yes, .auth-submit:not(.danger-submit), .save-btn):hover:not(:disabled) {
+  background: var(--accent-grad-hover) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 32px rgba(125,108,246,.45), inset 0 1px 0 rgba(255,255,255,.4) !important;
+}
+html[data-theme] body.capitalio-page .upload-btn { position: relative; overflow: hidden; }
+html[data-theme] body.capitalio-page .upload-btn::after {
+  position: absolute; inset: -40% auto -40% -60%; width: 40%; content: "";
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.45), transparent);
+  transform: skewX(-18deg); animation: faShine 5.5s ease-in-out 1.2s infinite; pointer-events: none;
+}
+@keyframes faShine { 0%, 70% { left: -60%; } 100% { left: 130%; } }
+
+/* ── Current page in the sidebar ── */
+html[data-theme] body.capitalio-page .sb-nav .nav-item.active {
+  position: relative;
+  border-color: var(--accent-line) !important;
+  background: linear-gradient(90deg, var(--accent-soft), transparent 85%), var(--cap-card, var(--card-bg)) !important;
+  color: var(--tx-pri, var(--cap-text)) !important;
+}
+html[data-theme] body.capitalio-page .sb-nav .nav-item.active .nav-icon { color: var(--accent); stroke: var(--accent); }
+html[data-theme] body.capitalio-page .sb-nav .nav-item.active::before {
+  position: absolute; top: 9px; bottom: 9px; left: -1px; width: 3px; border-radius: 3px; content: "";
+  background: var(--accent-grad); box-shadow: 0 0 12px var(--accent);
+}
+@media (max-width: 860px) {
+  html[data-theme] body.capitalio-page .sb-nav .nav-item.active::before { top: auto; right: 10px; bottom: 2px; left: 10px; width: auto; height: 2px; }
+}
+
+/* ── Highlights ── */
+html[data-theme] body.capitalio-page :is(.tx-filter-btn, .pg-btn).active {
+  border-color: var(--accent-line) !important; background: var(--accent-soft) !important; color: var(--tx-pri) !important;
+}
+html[data-theme] body.capitalio-page .sum-card.accent { border-color: var(--accent-line); }
+html[data-theme] body.capitalio-page .sum-card.accent .sum-icon,
+html[data-theme] body.capitalio-page .fa-accent-icon { background: var(--accent-grad); color: var(--accent-ink); border-color: var(--accent-line); }
+html[data-theme] body.capitalio-page :is(.goal-bar-fill, .bar-fill.fa-accent) { box-shadow: 0 0 10px -2px currentColor; }
+html[data-theme] body.capitalio-page .page-header-left h1 .name-teal { color: var(--accent) !important; }
+html[data-theme] body.capitalio-page :is(button, a, input, select, textarea, [tabindex]):focus-visible { outline-color: var(--accent); }
+html[data-theme] body.capitalio-page .ai-advisor-fab span { color: var(--accent) !important; }
+html[data-theme] body.capitalio-page .ai-advisor-fab { border-color: var(--accent-line) !important; }
+.fc-bar { fill: var(--accent) !important; }
+.fc-line { stroke: var(--accent) !important; }
+.fc-area { fill: var(--accent) !important; opacity: .12 !important; }
+.fc-dot { fill: var(--accent) !important; }
+
+/* ── Motion: cards rise in one after another; numbers count up ── */
+@keyframes faRise { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+.fa-rise { animation: faRise .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--fa-i, 0) * 60ms); }
+.fa-counting { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .fa-rise { animation: none; }
+  html[data-theme] body.capitalio-page .upload-btn::after { animation: none; display: none; }
+}
+
+/* ── Celebration ── */
+.fa-confetti { position: fixed; inset: 0; z-index: 20000; pointer-events: none; }
+.fa-cheer {
+  position: fixed; left: 50%; top: 22%; z-index: 20001; display: flex; align-items: center; gap: 12px;
+  max-width: min(92vw, 440px); padding: 14px 20px; border: 1px solid var(--accent-line); border-radius: 16px;
+  background: var(--card-bg, #11151C); box-shadow: var(--accent-glow), 0 20px 60px rgba(0,0,0,.4);
+  color: var(--tx-pri); font-size: .92rem; font-weight: 600; transform: translate(-50%, 0);
+  animation: faCheer 3.6s cubic-bezier(.2,.8,.2,1) both; pointer-events: none;
+}
+.fa-cheer b { font-size: 1.5rem; }
+@keyframes faCheer {
+  0% { opacity: 0; transform: translate(-50%, 14px) scale(.92); }
+  12%, 82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -8px) scale(.98); }
+}
+
+/* ── Character: category tiles and illustrated empty states ── */
+.fa-cat {
+  display: inline-grid; flex: 0 0 auto; place-items: center; width: var(--fa-size, 34px); height: var(--fa-size, 34px);
+  border: 1px solid color-mix(in srgb, var(--fa-hue, #8590A0) 34%, transparent); border-radius: 10px;
+  background: color-mix(in srgb, var(--fa-hue, #8590A0) 16%, transparent); font-size: calc(var(--fa-size, 34px) * .48); line-height: 1;
+}
+.fa-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 26px 16px; color: var(--tx-sec); font-size: .82rem; text-align: center; line-height: 1.5; }
+.fa-empty svg { width: 112px; height: 84px; }
+.fa-empty strong { color: var(--tx-pri); font-size: .92rem; font-weight: 600; }
+.fa-empty a { color: var(--accent); font-weight: 600; }
+.fa-art-line { fill: none; stroke: var(--tx-muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.fa-art-fill { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; }
+.fa-art-dot { fill: var(--accent); }
+.fa-art-float { animation: faFloat 3.4s ease-in-out infinite; transform-origin: center; }
+@keyframes faFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .fa-art-float { animation: none; } }

@@ -5,6 +5,7 @@
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
   <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <meta name="theme-color" content="#0d0f12" />
@@ -156,6 +157,29 @@ html[data-theme] body.capitalio-page {
 .delete-note { margin: 0 0 14px; color: var(--tx-sec); font-size: .8rem; line-height: 1.55; }
 .delete-note strong { color: var(--tx-pri); }
 .auth-submit.danger-submit { border-color: color-mix(in srgb, var(--cap-negative) 45%, transparent); background: color-mix(in srgb, var(--cap-negative) 16%, transparent); color: var(--cap-negative); box-shadow: none; }
+.pf-extras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.pf-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius, 14px); background: var(--card-bg); box-shadow: var(--sh-card); }
+.pf-card h4 { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--tx-pri); font-size: 1rem; font-weight: 600; }
+.pf-card p { margin: 0; color: var(--tx-sec); font-size: .8rem; line-height: 1.5; }
+.pf-ic { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: var(--accent-soft); font-size: 1rem; }
+.pf-status { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 3px 10px; border-radius: 999px; background: var(--bg-hover); color: var(--tx-sec); font-size: .72rem; font-weight: 600; }
+.pf-status.on { background: var(--green-dim); color: var(--green); }
+.pf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; }
+.pf-switch { position: relative; display: inline-flex; align-items: center; gap: 10px; color: var(--tx-pri); font-size: .84rem; cursor: pointer; }
+.pf-switch input { position: absolute; opacity: 0; }
+.pf-switch i { position: relative; width: 40px; height: 22px; border-radius: 99px; background: var(--border2); transition: background .2s ease; }
+.pf-switch i::after { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; content: ""; transition: transform .2s ease; }
+.pf-switch input:checked + i { background: var(--accent); }
+.pf-switch input:checked + i::after { transform: translateX(18px); }
+.pf-switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pf-select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .84rem; }
+.tfa-qr { display: grid; place-items: center; margin: 4px auto 10px; padding: 10px; border-radius: 12px; background: #fff; width: fit-content; }
+.tfa-qr svg { display: block; width: 180px; height: 180px; }
+.tfa-secret { margin-bottom: 12px; padding: 8px 10px; border: 1px dashed var(--border2); border-radius: 8px; color: var(--tx-pri); font-family: 'Space Grotesk', monospace; font-size: .82rem; letter-spacing: .08em; text-align: center; word-break: break-all; }
+.tfa-codes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 8px 0 12px; }
+.tfa-codes code { padding: 7px; border-radius: 8px; background: var(--bg-hover); color: var(--tx-pri); font-family: 'Space Grotesk', monospace; font-size: .86rem; text-align: center; }
+.tfa-step[hidden] { display: none; }
+@media (max-width: 1100px) { .pf-extras { grid-template-columns: minmax(0, 1fr); } }
 .auth-submit.danger-submit:hover { border-color: var(--cap-negative); background: color-mix(in srgb, var(--cap-negative) 24%, transparent); }
 
 .not-logged-in { padding: 56px 32px; text-align: center; }
@@ -214,6 +238,7 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
   <script src="cursor-light.js" defer></script>
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <link rel="stylesheet" href="finace-accent.css" />
 </head>
 
 <body class="capitalio-page capitalio-profile-page">
@@ -271,6 +296,34 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
   </div>
 
   <!-- LOGIN MODAL -->
+  <div class="modal-overlay" id="tfa-modal" role="dialog" aria-modal="true" aria-labelledby="tfa-title">
+    <div class="auth-modal">
+      <button class="auth-close" type="button" onclick="closeTwoFactor()" aria-label="Close">✕</button>
+      <div class="auth-content">
+        <div class="auth-title" id="tfa-title">Two-factor sign-in</div>
+        <div class="auth-err" id="tfa-err"></div>
+        <div class="tfa-step" id="tfa-setup" hidden>
+          <p class="delete-note">1. Scan this with your authenticator app (or type the key). 2. Enter the 6-digit code it shows.</p>
+          <div class="tfa-qr" id="tfa-qr"></div>
+          <div class="tfa-secret" id="tfa-secret"></div>
+          <div class="auth-field"><label for="tfa-code">6-digit code</label><input type="text" id="tfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" /></div>
+          <button class="auth-submit" id="tfa-enable" type="button" onclick="enableTwoFactor()">Turn on</button>
+        </div>
+        <div class="tfa-step" id="tfa-done" hidden>
+          <p class="delete-note"><strong>Two-factor sign-in is on.</strong> Save these recovery codes somewhere safe (not on this phone). Each one works once if you lose your phone.</p>
+          <div class="tfa-codes" id="tfa-codes"></div>
+          <button class="auth-submit" type="button" onclick="copyRecoveryCodes()">Copy codes</button>
+        </div>
+        <div class="tfa-step" id="tfa-off" hidden>
+          <p class="delete-note">To turn it off, enter a code from your app (or a recovery code)<span id="tfa-pass-note"> and your password</span>.</p>
+          <div class="auth-field" id="tfa-pass-field"><label for="tfa-pass">Current password</label><input type="password" id="tfa-pass" autocomplete="current-password" /></div>
+          <div class="auth-field"><label for="tfa-off-code">Code</label><input type="text" id="tfa-off-code" autocomplete="one-time-code" maxlength="12" placeholder="123456" /></div>
+          <button class="auth-submit danger-submit" type="button" onclick="disableTwoFactor()">Turn off</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
     <div class="auth-modal">
       <button class="auth-close" type="button" onclick="closeDeleteModal()" aria-label="Close">✕</button>
@@ -691,6 +744,26 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
     <div class="logout-section"><div class="logout-info"><h4>Sign out of your account</h4><p>You'll need to log in again to access your data</p></div><button class="logout-btn-red" onclick="doLogout()"><span>→</span> Sign Out</button></div>
     <div class="logout-section data-section"><div class="logout-info"><h4>Your data</h4><p>Download a copy of everything Finace stores for you, or delete your account for good.</p></div>
       <div class="data-actions"><button class="data-btn" id="export-btn" type="button" onclick="downloadMyData()"><span>⬇</span> Download my data</button><button class="logout-btn-red" type="button" onclick="openDeleteModal()"><span>🗑</span> Delete account</button></div></div>
+    <div class="pf-extras">
+      <section class="pf-card" aria-labelledby="pf-sec-title">
+        <h4 id="pf-sec-title"><span class="pf-ic" aria-hidden="true">🛡️</span>Two-factor sign-in</h4>
+        <span class="pf-status" id="tfa-status">Checking…</span>
+        <p>Ask for a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy) every time you sign in.</p>
+        <div class="pf-row"><button class="data-btn" id="tfa-btn" type="button" onclick="openTwoFactor()">Turn on</button></div>
+      </section>
+      <section class="pf-card" aria-labelledby="pf-week-title">
+        <h4 id="pf-week-title"><span class="pf-ic" aria-hidden="true">✉️</span>Weekly money email</h4>
+        <p>Every Monday morning: your money pulse, bills due that week, goal progress and one AI tip for the week ahead.</p>
+        <label class="pf-switch"><input type="checkbox" id="weekly-toggle" onchange="saveWeekly(this.checked)" /><i aria-hidden="true"></i><span>Send me the weekly email</span></label>
+        <div class="pf-row"><button class="data-btn" id="weekly-preview" type="button" onclick="sendWeeklyPreview()">Send me a preview now</button></div>
+      </section>
+      <section class="pf-card" aria-labelledby="pf-report-title">
+        <h4 id="pf-report-title"><span class="pf-ic" aria-hidden="true">📄</span>Monthly report (PDF)</h4>
+        <p>A one-page summary of a month: money in and out, categories against budgets, biggest transactions, bills and goals.</p>
+        <div class="pf-row"><select class="pf-select" id="report-month" aria-label="Report month"><option value="">Latest month</option></select>
+          <button class="data-btn" id="report-btn" type="button" onclick="downloadReport()"><span>⬇</span> Download PDF</button></div>
+      </section>
+    </div>
   `;
       }
 
@@ -806,6 +879,106 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
         window.finaceAuth.logout();
       }
 
+      /* ── Security, weekly email, monthly report ── */
+      async function jsonCall(path, body, method) {
+        const res = await fetch(API + path, body === undefined && !method ? undefined : {
+          method: method || 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {})
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong.');
+        return data;
+      }
+      let tfaEnabled = false, recoveryCodes = [];
+      async function loadExtras() {
+        if (!currentUser) return;
+        try {
+          const st = await jsonCall('/auth/2fa');
+          tfaEnabled = st.enabled;
+          const badge = document.getElementById('tfa-status');
+          if (badge) { badge.textContent = st.enabled ? `On · ${st.recovery_codes_left} recovery codes left` : 'Off'; badge.classList.toggle('on', st.enabled); }
+          const btn = document.getElementById('tfa-btn'); if (btn) btn.textContent = st.enabled ? 'Turn off' : 'Turn on';
+        } catch (_) { }
+        try {
+          const set = await jsonCall('/settings');
+          const t = document.getElementById('weekly-toggle'); if (t) t.checked = set.weekly_summary;
+        } catch (_) { }
+        try {
+          const m = await jsonCall('/reports/months');
+          const sel = document.getElementById('report-month');
+          if (sel) sel.innerHTML = (m.months.length ? '' : '<option value="">No statement months yet</option>') + m.months.map(x => `<option value="${x}">${new Date(x + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</option>`).join('');
+        } catch (_) { }
+      }
+      function tfaError(msg) { const e = document.getElementById('tfa-err'); e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; }
+      function showTfaStep(id) { ['tfa-setup', 'tfa-done', 'tfa-off'].forEach(x => document.getElementById(x).hidden = x !== id); }
+      async function openTwoFactor() {
+        tfaError('');
+        document.getElementById('tfa-modal').classList.add('open');
+        if (tfaEnabled) {
+          const google = currentUser && currentUser.auth_provider === 'google';
+          document.getElementById('tfa-pass-field').style.display = google ? 'none' : '';
+          document.getElementById('tfa-pass-note').style.display = google ? 'none' : '';
+          showTfaStep('tfa-off');
+          return;
+        }
+        showTfaStep('tfa-setup');
+        document.getElementById('tfa-qr').innerHTML = '<div style="padding:60px;color:#555">Loading…</div>';
+        try {
+          const d = await jsonCall('/auth/2fa/setup', {});
+          document.getElementById('tfa-qr').innerHTML = d.qr_svg || '';
+          document.getElementById('tfa-secret').textContent = d.secret;
+          setTimeout(() => document.getElementById('tfa-code').focus(), 60);
+        } catch (e) { tfaError(e.message); }
+      }
+      function closeTwoFactor() { document.getElementById('tfa-modal').classList.remove('open'); loadExtras(); }
+      async function enableTwoFactor() {
+        tfaError('');
+        try {
+          const d = await jsonCall('/auth/2fa/enable', { code: document.getElementById('tfa-code').value.trim() });
+          recoveryCodes = d.recovery_codes;
+          document.getElementById('tfa-codes').innerHTML = recoveryCodes.map(c => `<code>${esc(c)}</code>`).join('');
+          showTfaStep('tfa-done');
+          if (window.finaceUI && window.finaceUI.celebrate) window.finaceUI.celebrate('Your account is extra safe now');
+        } catch (e) { tfaError(e.message); }
+      }
+      function copyRecoveryCodes() {
+        const text = 'Finace recovery codes (each works once):\n' + recoveryCodes.join('\n');
+        navigator.clipboard.writeText(text).then(() => showToast('📋', 'Recovery codes copied.'), () => prompt('Copy your recovery codes:', recoveryCodes.join(' ')));
+      }
+      async function disableTwoFactor() {
+        tfaError('');
+        try {
+          await jsonCall('/auth/2fa/disable', { code: document.getElementById('tfa-off-code').value.trim(), password: document.getElementById('tfa-pass').value });
+          closeTwoFactor(); showToast('🔓', 'Two-factor sign-in is off.');
+        } catch (e) { tfaError(e.message); }
+      }
+      async function saveWeekly(on) {
+        try { await jsonCall('/settings', { weekly_summary: on }, 'PUT'); showToast(on ? '✉️' : '🔕', on ? "You'll get your money email every Monday." : 'Weekly email turned off.'); }
+        catch (e) { showToast('⚠️', e.message); document.getElementById('weekly-toggle').checked = !on; }
+      }
+      async function sendWeeklyPreview() {
+        const btn = document.getElementById('weekly-preview'); btn.disabled = true; btn.textContent = 'Sending…';
+        try { await jsonCall('/reports/weekly/preview', {}); showToast('✉️', 'Preview sent. Check your inbox.'); }
+        catch (e) { showToast('⚠️', e.message); }
+        finally { btn.disabled = false; btn.textContent = 'Send me a preview now'; }
+      }
+      async function downloadReport() {
+        const btn = document.getElementById('report-btn'); btn.disabled = true;
+        try {
+          const month = document.getElementById('report-month').value;
+          const res = await fetch(API + '/reports/monthly.pdf' + (month ? '?month=' + encodeURIComponent(month) : ''));
+          if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || 'Could not make the report.'); }
+          const blob = await res.blob();
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'finace-report-' + (month || 'latest') + '.pdf';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+          showToast('📄', 'Your report is downloading.');
+        } catch (e) { showToast('⚠️', e.message); }
+        finally { btn.disabled = false; }
+      }
+      document.getElementById('tfa-modal')?.addEventListener('click', e => { if (e.target.id === 'tfa-modal') closeTwoFactor(); });
+
       /* ── Your data: export and delete ── */
       async function downloadMyData() {
         const btn = document.getElementById('export-btn');
@@ -872,6 +1045,9 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
       document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDeleteModal(); });
       document.getElementById('delete-modal')?.addEventListener('click', e => { if (e.target.id === 'delete-modal') closeDeleteModal(); });
 
+      // The settings cards are part of the rendered profile; fill them after each render.
+      const renderProfileBase = renderProfile;
+      renderProfile = function () { renderProfileBase.apply(this, arguments); loadExtras(); };
       document.addEventListener('DOMContentLoaded', loadUser);
     </script>
     <div class="ai-advisor-wrap">

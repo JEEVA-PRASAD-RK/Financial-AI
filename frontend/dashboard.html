@@ -4,6 +4,7 @@
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
   <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <meta name="theme-color" content="#0d0f12" />
@@ -19,6 +20,7 @@
   <script src="finace-charts.js"></script>
   <script src="cursor-light.js" defer></script>
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <link rel="stylesheet" href="finace-accent.css" />
 </head>
 <body class="capitalio-page capitalio-dashboard-page">
   <div class="layout">
@@ -169,7 +171,8 @@
           </div>
         </div>
 
-        <!-- ROW 3: SPENDING OVER TIME -->
+        <!-- ROW 3: SPENDING OVER TIME + BILLS -->
+        <div class="main-grid trend-row">
         <div class="card trend-card">
           <div class="card-head">
             <div class="card-title">Spending over time</div>
@@ -179,6 +182,15 @@
             </div>
           </div>
           <div class="card-body" id="trend-body"><div class="empty-state">Loading…</div></div>
+          <div class="trend-forecast" id="trend-forecast" hidden></div>
+        </div>
+        <div class="card bills-card">
+          <div class="card-head">
+            <div class="card-title">Bills &amp; subscriptions</div>
+            <div><span class="card-tag tag-slate" id="bills-tag">Auto-detected</span></div>
+          </div>
+          <div class="card-body" id="bills-body"><div class="empty-state">Loading…</div></div>
+        </div>
         </div>
       </div>
     </div>
@@ -463,8 +475,16 @@
       try { localStorage.setItem(storageKey('finace_goals'),JSON.stringify(goals)); } catch(e) {}
     }
     // Goals live on the account (GET/PUT /goals); localStorage is only a fast cache.
-    const toApiGoal=g=>({name:String(g.n||'').slice(0,60),icon:String(g.i||'🎯').slice(0,16),target:Math.max(0,+g.target||0),saved:Math.max(0,+g.saved||0),color:g.c||'var(--teal)'});
-    const fromApiGoal=g=>({n:g.name,i:g.icon||'🎯',target:+g.target||0,saved:+g.saved||0,c:g.color||'var(--teal)'});
+    const toApiGoal=g=>({name:String(g.n||'').slice(0,60),icon:String(g.i||'🎯').slice(0,16),target:Math.max(0,+g.target||0),saved:Math.max(0,+g.saved||0),color:g.c||'var(--teal)',target_date:g.d||null});
+    const fromApiGoal=g=>({n:g.name,i:g.icon||'🎯',target:+g.target||0,saved:+g.saved||0,c:g.color||'var(--teal)',d:g.target_date||''});
+    // Same maths as the server's goal_plan: what to put aside to arrive on time.
+    function goalPlan(g){
+      const target=Number(g.target)||0, saved=Number(g.saved)||0, rem=Math.max(0,target-saved);
+      if(!g.d||!rem) return null;
+      const days=Math.round((new Date(g.d+'T00:00:00')-new Date(new Date().toDateString()))/86400000);
+      if(days<0) return {overdue:true};
+      return {monthly:Math.round(rem/Math.max(1,days/30.44)),weekly:Math.round(rem/Math.max(1,days/7)),by:new Date(g.d+'T00:00:00').toLocaleDateString('en-IN',{month:'short',year:'numeric'})};
+    }
     async function pushGoalsToDB(goals) {
       if(!currentUser) return true;
       try {
@@ -603,9 +623,12 @@
         loadBudgetFromDB(currentUser.id);
         loadSpendingTrend();
         loadGoalsFromDB();
+        loadBills();
+        loadForecast();
       } else {
         applySampleData();
         renderSpendingTrend(null);
+        renderBills([{name:'Netflix',category:'Entertainment',amount:649,next_date:new Date(Date.now()+3*864e5).toISOString().slice(0,10),days_left:3,kind:'subscription'},{name:'Rent',category:'Rent & Utilities',amount:22000,next_date:new Date(Date.now()+12*864e5).toISOString().slice(0,10),days_left:12,kind:'bill'},{name:'Airtel',category:'Mobile & Internet',amount:399,next_date:new Date(Date.now()+18*864e5).toISOString().slice(0,10),days_left:18,kind:'subscription'}]);
         injectGuestBanner();
       }
     }
@@ -657,7 +680,7 @@
     function renderSpendingTrend(months) {
       const body=document.getElementById("trend-body");
       if(!body||!window.finaceCharts) return;
-      if(months===null){ body.innerHTML='<div class="empty-state">Sign in and add statements to see how your spending changes month to month.</div>'; return; }
+      if(months===null){ const art=window.finaceUI&&window.finaceUI.emptyState; body.innerHTML=art?art('chart','Your month-by-month story','<a href="auth.html">Sign in</a> and add statements to see how your spending changes.'):'<div class="empty-state">Sign in and add statements to see how your spending changes month to month.</div>'; return; }
       const rows=(months||[]).map(m=>{
         const [y,mo]=String(m.month).split("-").map(Number);
         const label=`${MONTH_NAMES[mo-1]||m.month} ${y}`;
@@ -666,8 +689,48 @@
           tip:`<b>${label}</b>Spent ${fmt(m.expense||0)}<br>Received ${fmt(m.income||0)}<br>Net ${net<0?"−":""}${fmt(Math.abs(net))}`};
       });
       document.getElementById("trend-tag").textContent=rows.length?`Last ${rows.length} month${rows.length>1?"s":""}`:"No history";
-      window.finaceCharts.bars(body,rows,{label:"Monthly spending",height:210,empty:"Add a bank statement to start your monthly spending history. Each new statement adds its months here."});
+      const art=window.finaceUI&&window.finaceUI.emptyState;
+      window.finaceCharts.bars(body,rows,{label:"Monthly spending",height:210,empty:art?art('chart','No spending history yet','Add a bank statement and each month shows up here.'):"Add a bank statement to start your monthly spending history."});
     }
+    function renderBills(bills) {
+      const body=document.getElementById('bills-body');
+      if(!body) return;
+      const ui=window.finaceUI||{};
+      if(!bills||!bills.length){
+        body.innerHTML=ui.emptyState?ui.emptyState('bills','No repeating bills yet','Finace spots subscriptions and monthly bills (rent, Netflix, phone, EMIs) once a statement shows them.'):'<div class="empty-state">No repeating bills found yet.</div>';
+        document.getElementById('bills-tag').textContent='Auto-detected';
+        return;
+      }
+      const monthly=bills.reduce((s,b)=>s+b.amount,0);
+      document.getElementById('bills-tag').textContent=`≈ ${fmt(monthly)}/month`;
+      body.innerHTML=bills.slice(0,6).map(b=>{
+        const soon=b.days_left<=3;
+        const when=b.days_left===0?'Due today':b.days_left===1?'Due tomorrow':`In ${b.days_left} days`;
+        const tile=ui.categoryTile?ui.categoryTile(b.category,36):'';
+        return `<div class="tx-row bill-row">${tile}<div class="tx-info"><div class="tx-name">${esc(b.name)}</div><div class="tx-cat">${b.kind==='subscription'?'Subscription':'Monthly bill'} · next ${esc(new Date(b.next_date+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'}))}</div></div><div style="text-align:right"><div class="tx-amt">${fmt(b.amount)}</div><div class="bill-when${soon?' soon':''}">${when}</div></div></div>`;
+      }).join('');
+    }
+    async function loadBills() {
+      try {
+        const res=await fetch(`${API}/insights/bills`);
+        if(!res.ok) throw new Error(`Bills failed (${res.status})`);
+        renderBills((await res.json()).bills||[]);
+      } catch(e) { console.warn('loadBills:',e.message); renderBills([]); }
+    }
+    async function loadForecast() {
+      try {
+        const res=await fetch(`${API}/insights/forecast`);
+        if(!res.ok) return;
+        const f=(await res.json()).forecast;
+        const el=document.getElementById('trend-forecast');
+        if(!f||f.complete||!f.spent){ el.hidden=true; return; }
+        const month=new Date(f.month+'-01T00:00:00').toLocaleDateString('en-IN',{month:'long'});
+        const vs=f.last_month?(f.projected>f.last_month?` · ${fmt(f.projected-f.last_month)} more than last month`:` · ${fmt(f.last_month-f.projected)} less than last month`):'';
+        el.innerHTML=`<span aria-hidden="true">🔮</span> At this pace you'll spend <b>${fmt(f.projected)}</b> in ${esc(month)}${esc(vs)}`;
+        el.hidden=false;
+      } catch(_) {}
+    }
+
     async function loadSpendingTrend() {
       try {
         const res=await fetch(`${API}/insights/monthly?months=6`);
@@ -794,6 +857,7 @@
 
     function renderGoals(monthlySavings) {
       const goals=getSavedGoals();
+      if(currentUser&&window.finaceUI&&window.finaceUI.celebrateGoals) window.finaceUI.celebrateGoals(goals.map(g=>({name:g.n,target:Number(g.target)||0,saved:Number(g.saved)||0})));
       const body=document.getElementById('goals-body');
       const cnt=document.getElementById('goals-count-tag');
       if(cnt) cnt.textContent=goals.length+' Goals';
@@ -805,7 +869,8 @@
         const pct=target>0?Math.min(100,Math.round((saved/target)*100)):0;
         const rem=Math.max(0,target-saved);
         const mo=(rem>0&&typeof monthlySavings==='number'&&monthlySavings>0)?Math.ceil(rem/monthlySavings):null;
-        const status=target<=0?' · set a target':rem===0?' · reached':mo?` · ~${mo}mo left`:'';
+        const plan=goalPlan(g);
+        const status=target<=0?' · set a target':rem===0?' · reached 🎉':plan&&plan.overdue?' · past its date':plan?` · save ${inr(plan.monthly)}/mo to reach by ${plan.by}`:mo?` · ~${mo}mo left`:' · add a date for a plan';
         const color=esc(g.c||'var(--teal)');
         return `<div class="goal-row"><div class="goal-top"><div class="goal-ic">${esc(g.i||'🎯')}</div><div class="goal-info"><div class="goal-name">${esc(g.n)}</div><div class="goal-sub">${inr(saved)} of ${inr(target)}${status}</div></div><div class="goal-pct" style="color:${color}">${pct}%</div></div><div class="goal-bar-track"><div class="goal-bar-fill" style="width:${pct}%;background:${color}"></div></div></div>`;
       }).join('');
@@ -838,13 +903,13 @@
       document.getElementById('goals-edit-modal').classList.add('open');
     }
     function buildGoalField(g,i) {
-      return `<div class="goal-edit-row" id="gf_${i}"><div class="goal-edit-row-top"><span class="goal-edit-emoji">${esc(g.i||'🎯')}</span><input placeholder="Goal name" value="${esc(g.n)}" maxlength="60" id="gn_${i}" style="flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--bg-base);color:var(--tx-pri);font-size:.82rem;font-family:'Outfit',sans-serif;outline:none"/><button class="goal-del-btn" onclick="removeGoalField(${i})">🗑️</button></div><div class="goal-edit-inputs"><div><label>Emoji Icon</label><input value="${esc(g.i||'🎯')}" maxlength="4" id="gi_${i}" placeholder="🎯" style="text-align:center"/></div><div><label>Target (₹)</label><input type="number" value="${esc(g.target)}" id="gt_${i}" min="0"/></div><div><label>Saved So Far (₹)</label><input type="number" value="${esc(g.saved)}" id="gs_${i}" min="0"/></div></div></div>`;
+      return `<div class="goal-edit-row" id="gf_${i}"><div class="goal-edit-row-top"><span class="goal-edit-emoji">${esc(g.i||'🎯')}</span><input placeholder="Goal name" value="${esc(g.n)}" maxlength="60" id="gn_${i}" style="flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--bg-base);color:var(--tx-pri);font-size:.82rem;font-family:'Outfit',sans-serif;outline:none"/><button class="goal-del-btn" onclick="removeGoalField(${i})">🗑️</button></div><div class="goal-edit-inputs"><div><label>Emoji Icon</label><input value="${esc(g.i||'🎯')}" maxlength="4" id="gi_${i}" placeholder="🎯" style="text-align:center"/></div><div><label>Target (₹)</label><input type="number" value="${esc(g.target)}" id="gt_${i}" min="0"/></div><div><label>Saved So Far (₹)</label><input type="number" value="${esc(g.saved)}" id="gs_${i}" min="0"/></div><div><label>Reach by</label><input type="date" value="${esc(g.d||'')}" id="gd_${i}" min="${new Date().toISOString().slice(0,10)}"/></div></div></div>`;
     }
     function addGoalField() {
       const fields=document.getElementById('goals-edit-fields');
       const newIdx=Date.now();
       const div=document.createElement('div');
-      div.innerHTML=buildGoalField({n:'',i:'🎯',target:0,saved:0,c:'var(--teal)'},newIdx);
+      div.innerHTML=buildGoalField({n:'',i:'🎯',target:0,saved:0,d:'',c:'var(--teal)'},newIdx);
       fields.appendChild(div.firstElementChild);
     }
     function removeGoalField(i) { const el=document.getElementById('gf_'+i); if(el) el.remove(); }
@@ -853,7 +918,7 @@
       const rows=fields.querySelectorAll('.goal-edit-row');
       const COLORS=['var(--teal)','var(--green)','var(--amber)','var(--violet)'];
       const goals=[];
-      rows.forEach((row,idx)=>{const sfx=row.id.replace('gf_','');const n=document.getElementById('gn_'+sfx)?.value?.trim();const i=document.getElementById('gi_'+sfx)?.value?.trim()||'🎯';const target=Math.max(0,parseFloat(document.getElementById('gt_'+sfx)?.value)||0);const saved=Math.max(0,parseFloat(document.getElementById('gs_'+sfx)?.value)||0);if(n) goals.push({n,i,target,saved,c:COLORS[idx%COLORS.length]});});
+      rows.forEach((row,idx)=>{const sfx=row.id.replace('gf_','');const n=document.getElementById('gn_'+sfx)?.value?.trim();const i=document.getElementById('gi_'+sfx)?.value?.trim()||'🎯';const target=Math.max(0,parseFloat(document.getElementById('gt_'+sfx)?.value)||0);const saved=Math.max(0,parseFloat(document.getElementById('gs_'+sfx)?.value)||0);const d=document.getElementById('gd_'+sfx)?.value||'';if(n) goals.push({n,i,target,saved,d,c:COLORS[idx%COLORS.length]});});
       saveGoalsToStorage(goals);
       renderGoals(parsedStatement?Math.max(0,parsedStatement.totalIn-parsedStatement.totalOut):0);
       closeGoalsEdit();
@@ -1009,6 +1074,8 @@
         if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.detail||`Server error ${res.status}`);}
         showToast("✅",`Saved — ${parsedStatement.txns.length} transactions loaded.`);
         loadSpendingTrend();
+        loadBills();
+        loadForecast();
       }catch(e){
         console.warn("Statement save:",e.message);
         showToast("!",`Shown here, but not saved: ${e.message==="Failed to fetch"?"server unreachable":e.message}`);

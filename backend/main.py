@@ -55,7 +55,7 @@ from starlette.concurrency import run_in_threadpool
 
 from pydantic import BaseModel, Field
 
-from . import cache, db, features, ibja, insights, limits, llm, migrations, sessions
+from . import cache, db, extras, features, ibja, insights, limits, llm, migrations, sessions, twofactor
 from .auth import get_current_user, get_optional_current_user, require_user_id
 from .bank_parser import get_fastapi_router
 from .config import get_jwt_secret_key, get_mail_config
@@ -231,9 +231,16 @@ def _load_knowledge_base() -> None:
 async def lifespan(_app: FastAPI):
     await run_in_threadpool(_initialise_database)
     await run_in_threadpool(_load_knowledge_base)
+    stop = asyncio.Event()
+    weekly = None
+    if os.getenv("FIN_AI_WEEKLY_EMAILS", "true").lower() not in {"0", "false", "no", "off"}:
+        weekly = asyncio.create_task(extras.weekly_loop(stop))
     try:
         yield
     finally:
+        stop.set()
+        if weekly is not None:
+            weekly.cancel()
         await llm.aclose()
 
 
@@ -268,6 +275,8 @@ else:
     logger.warning("bank_parser router not available.")
 app.include_router(networth_router)
 app.include_router(features.router)
+app.include_router(extras.router)
+app.include_router(twofactor.router)
 
 
 # ─────────────────────────────────────────────────────────
@@ -729,7 +738,7 @@ def login(request: Request, email: str = Form(...), password: str = Form(...), r
     email = _normalize_email(email)
     _enforce_auth_rate_limit("login", email, _client_ip(request))
     rows = db_exec(
-        "SELECT id, full_name, email, dob, created_at, password_hash, is_verified "
+        "SELECT id, full_name, email, dob, created_at, password_hash, is_verified, totp_enabled "
         "FROM users WHERE email=%s",
         (email,),
         fetch=True,
@@ -740,6 +749,9 @@ def login(request: Request, email: str = Form(...), password: str = Form(...), r
         raise HTTPException(401, detail="Invalid email or password.")
     if not user["is_verified"]:
         raise HTTPException(403, detail="Please verify your email before logging in.")
+    if user.get("totp_enabled"):
+        # Password is right; the session starts only after the app code.
+        return {"two_factor_required": True, "challenge": twofactor.make_challenge(user["id"])}
     token = make_token(user["id"], user["email"])
     if response is not None:
         sessions.start(response, user["id"], token, request.headers.get("user-agent"))
@@ -894,6 +906,22 @@ def auth_logout(request: Request, response: Response):
     return {"message": "Signed out."}
 
 
+class TwoFactorIn(BaseModel):
+    challenge: str = Field(min_length=20, max_length=2048)
+    code: str = Field(min_length=6, max_length=12)
+
+
+@app.post("/auth/2fa/verify")
+def two_factor_verify(body: TwoFactorIn, request: Request, response: Response):
+    user_id = twofactor.read_challenge(body.challenge)
+    if not twofactor.check_second_factor(user_id, body.code):
+        raise HTTPException(400, detail="That code didn't match. Try the newest code from your app.")
+    payload = _session_user(user_id)
+    token = make_token(user_id, payload["user"]["email"])
+    sessions.start(response, user_id, token, request.headers.get("user-agent"))
+    return {**payload, "token": token, "message": "Login successful."}
+
+
 class GoogleCredential(BaseModel):
     credential: str = Field(min_length=10, max_length=4096)
 
@@ -920,6 +948,8 @@ async def auth_google(body: GoogleCredential, request: Request, response: Respon
             return {"id": cur.lastrowid}, True
 
     user, created = await run_in_threadpool(upsert)
+    if not created and await run_in_threadpool(twofactor.is_enabled, user["id"]):
+        return {"two_factor_required": True, "challenge": twofactor.make_challenge(user["id"])}
     payload = await run_in_threadpool(_session_user, user["id"])
     token = make_token(user["id"], email)
     await run_in_threadpool(sessions.start, response, user["id"], token, request.headers.get("user-agent"))

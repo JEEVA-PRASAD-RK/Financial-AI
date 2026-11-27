@@ -4,6 +4,7 @@
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
   <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <title>Transactions — Finace</title>
@@ -29,6 +30,8 @@
     .txp-cat-btn:hover, .txp-cat-btn:focus-visible { color: var(--tx-pri); text-decoration: underline; text-underline-offset: 2px; }
     .txp-cat-btn svg { width: 11px; height: 11px; opacity: .7; }
     .txp-cat-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; }
+    .txp-table .tx-td-desc { display: flex; align-items: center; gap: 10px; }
+    .txp-desc-text { min-width: 0; }
     .txp-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
     .txp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--tx-sec); font-size: .72rem; }
     .txp-chip { padding: 3px 9px; border-radius: 12px; font-size: .68rem; font-weight: 700; }
@@ -47,6 +50,7 @@
       .txp-select, .txp-filters .tx-search { flex: 1 1 100%; min-width: 0; }
     }
   </style>
+  <link rel="stylesheet" href="finace-accent.css" />
 </head>
 <body class="capitalio-page capitalio-dashboard-page txp-page">
   <div class="layout">
@@ -272,16 +276,16 @@
       const body = $('txp-body');
       if (!state.txns.length) return;
       if (!slice.length) {
-        body.innerHTML = '<div class="empty-state">🔍 No transactions match your filters.</div>';
+        body.innerHTML = window.finaceUI && window.finaceUI.emptyState ? window.finaceUI.emptyState('search', 'Nothing matches', 'Try another month, category or search word.') : '<div class="empty-state">🔍 No transactions match your filters.</div>';
       } else {
         body.innerHTML = '<div class="tx-table-header"><div class="tx-th">Date</div><div class="tx-th">Details</div><div class="tx-th">Type</div><div class="tx-th" style="text-align:right">Amount</div></div>' +
           slice.map(t => {
             const credit = t.amount > 0;
             return '<div class="tx-table-row"><div class="tx-td-date">' + esc(t.date) + '</div>' +
-              '<div class="tx-td-desc"><div class="tx-td-desc-main" title="' + esc(t.desc) + '">' + esc(t.desc || '—') + '</div>' +
+              '<div class="tx-td-desc">' + (window.finaceUI && window.finaceUI.categoryTile ? window.finaceUI.categoryTile(t.cat, 32) : '') + '<div class="txp-desc-text"><div class="tx-td-desc-main" title="' + esc(t.desc) + '">' + esc(t.desc || '—') + '</div>' +
               '<button class="txp-cat-btn" type="button" data-edit="' + t.index + '" title="Change category" aria-label="Category ' + esc(t.cat) + ', change">' +
-              '<span class="txp-cat-dot" style="background:' + esc(CAT_COLORS[t.cat] || '#8590A0') + '"></span>' + esc(t.cat) +
-              '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg></button></div>' +
+              esc(t.cat) +
+              '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg></button></div></div>' +
               '<div><span class="tx-td-type ' + (credit ? 'type-credit' : 'type-debit') + '">' + (credit ? 'Credit' : 'Debit') + '</span></div>' +
               '<div class="tx-td-amount" style="color:' + (credit ? 'var(--green)' : 'var(--red)') + '">' + (credit ? '+' : '−') + fmt(t.amount) + '</div></div>';
           }).join('');
@@ -307,8 +311,9 @@
       render();
     }
 
-    function emptyState(html) {
-      $('txp-body').innerHTML = '<div class="empty-state">' + html + '</div>';
+    function emptyState(html, kind, title) {
+      const art = window.finaceUI && window.finaceUI.emptyState;
+      $('txp-body').innerHTML = art ? art(kind || 'statement', title || '', html) : '<div class="empty-state">' + html + '</div>';
       ['txp-count', 'txp-in', 'txp-out', 'txp-net'].forEach(id => { $(id).textContent = '—'; });
       $('txp-export').disabled = true;
     }
@@ -317,7 +322,7 @@
       const user = window.finaceAuth.getUser();
       if (!user || user.id == null) {
         window.finaceUI.showGuestBanner('You are browsing as a guest. Sign in to see and organise your transactions.');
-        emptyState('Sign in and add a bank statement on the <a href="dashboard.html">Dashboard</a> to see your transactions here.');
+        emptyState('<a href="auth.html">Sign in</a> and add a bank statement on the <a href="dashboard.html">Dashboard</a> to see your transactions here.', 'statement', 'Your transactions live here');
         return;
       }
       try {
@@ -325,7 +330,7 @@
         if (!res.ok) throw new Error();
         const data = await res.json();
         const s = data.statement;
-        if (!s) { emptyState('No statement yet. Add one on the <a href="dashboard.html">Dashboard</a> and it shows up here.'); return; }
+        if (!s) { emptyState('Add one on the <a href="dashboard.html">Dashboard</a> and every transaction shows up here, ready to search and sort.', 'statement', 'No statement yet'); return; }
         const up = s.uploaded_at ? new Date(s.uploaded_at) : null;
         if (up && !isNaN(up)) state.year = up.getFullYear();
         $('txp-period').textContent = (s.period_label ? s.period_label + ' · ' : '') + (s.uploaded_at ? 'Uploaded ' + s.uploaded_at : 'From your latest bank statement');

@@ -179,3 +179,282 @@ def financial_context(user_id: int) -> str:
         lines.append("Savings goals: " + ", ".join(
             f"{g['name']} {_inr(g['saved'])} of {_inr(g['target'])}" for g in goals) + ".")
     return "\n".join(f"- {line}" for line in lines)
+
+
+# ── Transactions across statements ──────────────────────────────────────────
+def all_transactions(user_id: int) -> list[dict]:
+    """Every saved transaction once (statements overlap), oldest first.
+
+    Each item: {date, desc, amount (signed), cat}.
+    """
+    seen: set[tuple] = set()
+    out: list[dict] = []
+    for row in _statements(user_id):
+        fallback_year = (row.get("uploaded_at") or datetime.now()).year
+        for txn in _transactions(row):
+            when = parse_txn_date(txn.get("date"), fallback_year)
+            if when is None:
+                continue
+            amount = _signed_amount(txn)
+            desc = str(txn.get("desc") or txn.get("description") or "").strip()
+            key = (when.isoformat(), desc[:60], round(amount, 2))
+            if key in seen or not amount:
+                continue
+            seen.add(key)
+            out.append({"date": when, "desc": desc, "amount": amount, "cat": str(txn.get("cat") or "Others")})
+    return sorted(out, key=lambda t: t["date"])
+
+
+# ── Bills and subscriptions ─────────────────────────────────────────────────
+SUBSCRIPTION_HINTS = {
+    "netflix": "Netflix", "spotify": "Spotify", "hotstar": "Disney+ Hotstar", "jiohotstar": "JioHotstar",
+    "prime": "Amazon Prime", "youtube": "YouTube Premium", "zee5": "ZEE5", "sonyliv": "SonyLIV",
+    "apple": "Apple", "google": "Google One", "airtel": "Airtel", "jio": "Jio", "vodafone": "Vi",
+    "bsnl": "BSNL", "act": "ACT Fibernet", "tatasky": "Tata Play", "tata play": "Tata Play",
+    "swiggy one": "Swiggy One", "zomato gold": "Zomato Gold", "cult": "cult.fit", "lic": "LIC premium",
+}
+_NOISE = {"upi", "dr", "cr", "neft", "imps", "rtgs", "pos", "ach", "nach", "by", "to", "from", "transfer",
+          "payment", "ref", "txn", "trf", "ecs", "mb", "ib", "inb", "debit", "credit", "card", "the", "and",
+          "ltd", "pvt", "limited", "india", "private", "bill", "online",
+          # month names, so "RENT SEPT" and "RENT OCT" are the same payee
+          "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+          "january", "february", "march", "april", "june", "july", "august", "september", "october",
+          "november", "december"}
+
+
+def merchant_of(desc: str) -> str:
+    words = [w for w in re.split(r"[^a-z]+", (desc or "").lower()) if len(w) >= 3 and w not in _NOISE]
+    return " ".join(words[:2])
+
+
+def _subscription_name(desc: str) -> str | None:
+    text = (desc or "").lower()
+    for hint, name in SUBSCRIPTION_HINTS.items():
+        if re.search(r"\b" + re.escape(hint) + r"\b", text):
+            return name
+    return None
+
+
+def recurring_bills(user_id: int, today: date | None = None) -> list[dict]:
+    """Debits that repeat every month (or are known subscriptions), with the next due date."""
+    today = today or date.today()
+    groups: dict[str, list[dict]] = {}
+    for txn in all_transactions(user_id):
+        if txn["amount"] >= 0:
+            continue
+        name = _subscription_name(txn["desc"])
+        key = ("sub:" + name) if name else merchant_of(txn["desc"])
+        if key:
+            groups.setdefault(key, []).append({**txn, "name": name})
+    bills = []
+    for key, items in groups.items():
+        items.sort(key=lambda t: t["date"])
+        amounts = [-t["amount"] for t in items]
+        last = items[-1]
+        known = key.startswith("sub:")
+        gaps = [(b["date"] - a["date"]).days for a, b in zip(items, items[1:])]
+        monthly_gaps = [g for g in gaps if 25 <= g <= 35]
+        similar = max(amounts) <= min(amounts) * 1.2 if amounts else False
+        if not known and not (monthly_gaps and similar and len(items) >= 2):
+            continue
+        interval = round(sum(monthly_gaps) / len(monthly_gaps)) if monthly_gaps else 30
+        next_date = last["date"]
+        while next_date < today:
+            next_date = date.fromordinal(next_date.toordinal() + interval)
+        if (next_date - last["date"]).days > 100:
+            continue  # stopped paying a while ago
+        label = last["name"] or " ".join(w.capitalize() for w in key.split()) or "Bill"
+        bills.append({
+            "key": key,
+            "name": label,
+            "category": last["cat"],
+            "amount": round(amounts[-1], 2),
+            "last_date": last["date"].isoformat(),
+            "next_date": next_date.isoformat(),
+            "days_left": (next_date - today).days,
+            "kind": "subscription" if known else "bill",
+            "seen": len(items),
+        })
+    return sorted(bills, key=lambda b: (b["days_left"], -b["amount"]))
+
+
+# ── Forecast ────────────────────────────────────────────────────────────────
+def _days_in_month(d: date) -> int:
+    nxt = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+    return (nxt - date(d.year, d.month, 1)).days
+
+
+def spending_forecast(user_id: int) -> dict | None:
+    """'At this pace you'll spend ₹X this month', for the latest month in the data."""
+    txns = all_transactions(user_id)
+    if not txns:
+        return None
+    last_day = max(t["date"] for t in txns)
+    month = (last_day.year, last_day.month)
+    in_month = [t for t in txns if (t["date"].year, t["date"].month) == month]
+    spent = sum(-t["amount"] for t in in_month if t["amount"] < 0)
+    income = sum(t["amount"] for t in in_month if t["amount"] > 0)
+    days = _days_in_month(last_day)
+    elapsed = max(1, last_day.day)
+    projected = spent if elapsed >= days else spent / elapsed * days
+    prev = (month[0] - (month[1] == 1), 12 if month[1] == 1 else month[1] - 1)
+    prev_spent = sum(-t["amount"] for t in txns if (t["date"].year, t["date"].month) == prev and t["amount"] < 0)
+    return {
+        "month": f"{month[0]}-{month[1]:02d}",
+        "spent": round(spent, 2),
+        "income": round(income, 2),
+        "projected": round(projected, 2),
+        "day": elapsed,
+        "days_in_month": days,
+        "complete": elapsed >= days - 1,
+        "last_month": round(prev_spent, 2) if prev_spent else None,
+    }
+
+
+# ── Goals: what to save to get there on time ───────────────────────────────
+def goal_plan(target: float, saved: float, target_date: date | None, today: date | None = None) -> dict:
+    today = today or date.today()
+    remaining = max(0.0, float(target or 0) - float(saved or 0))
+    plan = {"remaining": round(remaining, 2), "done": remaining <= 0 and float(target or 0) > 0}
+    if target_date and remaining > 0:
+        days = (target_date - today).days
+        months = max(1.0, days / 30.44)
+        weeks = max(1.0, days / 7)
+        plan.update({
+            "days_left": days,
+            "monthly": round(remaining / months, 0),
+            "weekly": round(remaining / weeks, 0),
+            "overdue": days < 0,
+        })
+    return plan
+
+
+# ── Festival-season saving tips (dates are the usual observance dates) ────
+FESTIVALS = [
+    ("2026-01-14", "Pongal & Makar Sankranti"), ("2026-03-04", "Holi"), ("2026-03-20", "Eid al-Fitr"),
+    ("2026-04-20", "Akshaya Tritiya"), ("2026-08-26", "Onam"), ("2026-08-28", "Raksha Bandhan"),
+    ("2026-09-14", "Ganesh Chaturthi"), ("2026-10-20", "Dussehra"), ("2026-11-08", "Diwali"),
+    ("2026-12-25", "Christmas"), ("2027-01-14", "Pongal & Makar Sankranti"), ("2027-03-10", "Eid al-Fitr"),
+    ("2027-03-22", "Holi"), ("2027-05-09", "Akshaya Tritiya"), ("2027-08-17", "Raksha Bandhan"),
+    ("2027-09-04", "Ganesh Chaturthi"), ("2027-10-09", "Dussehra"), ("2027-10-29", "Diwali"),
+    ("2027-12-25", "Christmas"),
+]
+FESTIVAL_TIPS = {
+    "Diwali": "Gifts, sweets, travel and sales add up fast. Start a small Diwali fund now so it doesn't land on a credit card.",
+    "Akshaya Tritiya": "Thinking of gold? Compare digital gold or a Sovereign Gold Bond with jewellery making charges first.",
+    "Christmas": "Year-end sales and trips are tempting. Set a gift and party budget before the season starts.",
+    "Dussehra": "Navratri shopping and travel pile up. Decide a festival budget now and stick to UPI so you can track it.",
+}
+
+
+def festival_tip(monthly_spend: float, today: date | None = None) -> dict | None:
+    today = today or date.today()
+    for raw, name in FESTIVALS:
+        day = date.fromisoformat(raw)
+        days = (day - today).days
+        if 0 <= days <= 45:
+            weekly = max(100, round(monthly_spend * 0.08 / max(1, days / 7), -1)) if monthly_spend else 500
+            tip = FESTIVAL_TIPS.get(name, f"{name} usually means extra spending on gifts, food and travel. Plan a small budget for it now.")
+            return {"festival": name, "date": raw, "days": days, "weekly": weekly, "tip": tip}
+    return None
+
+
+# ── Home "money pulse" ──────────────────────────────────────────────────────
+def _is_recurring(txn: dict, bill_keys: set[str]) -> bool:
+    name = _subscription_name(txn["desc"])
+    return (("sub:" + name) if name else merchant_of(txn["desc"])) in bill_keys
+
+
+def _week_category_change(txns: list[dict], bill_keys: set[str] | None = None) -> dict | None:
+    """Biggest category change, last 7 days vs the 7 before (within the data).
+
+    Monthly bills are left out: rent landing in one week and not the other is
+    not a change in habits.
+    """
+    if bill_keys:
+        txns = [t for t in txns if not _is_recurring(t, bill_keys)]
+    if not txns:
+        return None
+    end = max(t["date"] for t in txns)
+    cut1 = end.toordinal() - 7
+    cut2 = cut1 - 7
+    now_week: dict[str, float] = {}
+    prev_week: dict[str, float] = {}
+    for t in txns:
+        if t["amount"] >= 0:
+            continue
+        o = t["date"].toordinal()
+        bucket = now_week if o > cut1 else prev_week if o > cut2 else None
+        if bucket is not None:
+            bucket[t["cat"]] = bucket.get(t["cat"], 0) + -t["amount"]
+    best = None
+    for cat, before in prev_week.items():
+        if before < 200:
+            continue
+        after = now_week.get(cat, 0.0)
+        change = (after - before) / before * 100
+        if best is None or abs(change) > abs(best["change"]):
+            best = {"category": cat, "change": round(change), "this_week": round(after, 2), "last_week": round(before, 2)}
+    return best
+
+
+def money_pulse(user_id: int, first_name: str = "") -> dict:
+    txns = all_transactions(user_id)
+    forecast = spending_forecast(user_id)
+    budgets = budget_status(user_id)
+    limit_total = sum(b["limit"] for b in budgets)
+    spent_total = sum(b["spent"] for b in budgets)
+    all_bills = recurring_bills(user_id)
+    bills = [b for b in all_bills if b["days_left"] <= 10]
+    goals = db.execute("SELECT name, target, saved, target_date FROM user_goals WHERE user_id=%s ORDER BY sort_order LIMIT 6",
+                       (user_id,), fetch=True) or []
+    cards: list[dict] = []
+
+    change = _week_category_change(txns, {b["key"] for b in all_bills})
+    if change and abs(change["change"]) >= 10:
+        less = change["change"] < 0
+        cards.append({
+            "kind": "good" if less else "watch", "icon": "📉" if less else "📈",
+            "title": f"{abs(change['change'])}% {'less' if less else 'more'} on {change['category']}",
+            "body": f"{_inr(change['this_week'])} in the last week vs {_inr(change['last_week'])} the week before.",
+        })
+    if bills:
+        b = bills[0]
+        when = "today" if b["days_left"] == 0 else "tomorrow" if b["days_left"] == 1 else f"in {b['days_left']} days"
+        cards.append({"kind": "info", "icon": "🔔", "title": f"{b['name']} renews {when}",
+                      "body": f"About {_inr(b['amount'])}. " + (f"{len(bills) - 1} more bill(s) due soon." if len(bills) > 1 else "")})
+    monthly_spend = forecast["projected"] if forecast else 0
+    festival = festival_tip(monthly_spend)
+    if festival:
+        cards.append({"kind": "festive", "icon": "🪔" if festival["festival"] == "Diwali" else "🎉",
+                      "title": f"{festival['festival']} is {festival['days']} days away",
+                      "body": f"{festival['tip']} Try {_inr(festival['weekly'])} a week."})
+    for g in goals:
+        plan = goal_plan(float(g["target"] or 0), float(g["saved"] or 0), g.get("target_date"))
+        if plan.get("monthly"):
+            cards.append({"kind": "info", "icon": "🎯", "title": f"{_inr(plan['monthly'])}/month for {g['name']}",
+                          "body": f"That's about {_inr(plan['weekly'])} a week to reach {_inr(g['target'])} on time."})
+            break
+    if forecast and not forecast["complete"] and forecast["spent"] > 0:
+        over = forecast["last_month"] and forecast["projected"] > forecast["last_month"] * 1.05
+        cards.append({
+            "kind": "watch" if over else "info", "icon": "🔮",
+            "title": f"On pace for {_inr(forecast['projected'])} this month",
+            "body": (f"{_inr(forecast['spent'])} spent by day {forecast['day']}"
+                     + (f"; last month was {_inr(forecast['last_month'])}." if forecast["last_month"] else ".")),
+        })
+    if not cards:
+        cards.append({"kind": "info", "icon": "📄", "title": "Add a bank statement",
+                      "body": "Upload a statement on the Dashboard and Finace will spot trends, bills and savings for you."})
+    return {
+        "name": first_name,
+        "month": forecast["month"] if forecast else None,
+        "income": forecast["income"] if forecast else 0,
+        "spent": forecast["spent"] if forecast else 0,
+        "net": round((forecast["income"] - forecast["spent"]), 2) if forecast else 0,
+        "budget": {"limit": round(limit_total, 2), "spent": round(spent_total, 2),
+                   "pct": round(spent_total / limit_total * 100) if limit_total else None},
+        "forecast": forecast,
+        "cards": cards[:3],
+        "has_data": bool(txns),
+    }
