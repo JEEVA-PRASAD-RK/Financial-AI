@@ -2,21 +2,30 @@ import mysql.connector
 from datetime import datetime
 from collections import Counter
 import re
-import schedule
 import time
 
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
+try:  # only needed when this file runs as the 6-hourly scheduler
+    import schedule
+except ImportError:  # pragma: no cover
+    schedule = None
+
+try:  # Selenium is only needed for the jeweller-site fallback
+    from selenium import webdriver
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.chrome.service import Service
+    from webdriver_manager.chrome import ChromeDriverManager
+    from selenium.webdriver.chrome.options import Options
+    from selenium.webdriver.support.ui import WebDriverWait
+    from selenium.webdriver.support import expected_conditions as EC
+except ImportError:  # pragma: no cover
+    webdriver = None
 
 if __package__:
     from .config import get_database_config
+    from . import ibja
 else:
     from config import get_database_config
+    import ibja
 
 
 # -------------------------
@@ -572,7 +581,17 @@ def save_rates(final_rates):
 # -------------------------
 
 def scrape_all():
-    print(f"\n[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Fetching jewellery rates...")
+    print(f"\n[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Fetching IBJA benchmark rates...")
+    try:
+        rates = ibja.fetch()
+        print("IBJA:", rates)
+        save_rates(rates)
+        return
+    except Exception as exc:
+        print(f"IBJA fetch failed ({exc}); falling back to jeweller sites.")
+    if webdriver is None:
+        print("Selenium is not installed (pip install -r backend/requirements-scraper.txt); skipping fallback.")
+        return
 
     driver = start_browser()
 

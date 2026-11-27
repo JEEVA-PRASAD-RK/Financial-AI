@@ -6,6 +6,9 @@
   <script src="auth-session.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
     <title>Finace — Sign In</title>
     <link
         href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=DM+Mono:wght@400;500&display=swap"
@@ -298,6 +301,21 @@ html.lunar[data-theme="light"] body.auth-page .otp-box:focus { background-color:
 .dob-calendar.is-closing { animation:dobCalendarOut .14s ease both; pointer-events:none; }
 .dob-calendar-header { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:13px; }
 .dob-calendar-month { margin:0; color:var(--text); font-size:.96rem; font-weight:700; letter-spacing:-.02em; }
+.sr-only-dob { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+.dob-calendar-jump { display:flex; flex:1; gap:6px; min-width:0; }
+.dob-calendar-select {
+  min-width:0; height:32px; padding:0 26px 0 10px; border:1px solid var(--border); border-radius:9px;
+  background:var(--surface-input) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238D96A5' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 8px center / 12px;
+  color:var(--text); font:600 .84rem 'Outfit',sans-serif; cursor:pointer; -webkit-appearance:none; appearance:none;
+  transition:border-color .16s ease, background-color .16s ease;
+}
+.dob-calendar-select:hover { border-color:var(--accent-soft); }
+.dob-calendar-select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.dob-calendar-select option { background:var(--surface-input); color:var(--text); }
+#reg-dob-month-select { flex:1.4; }
+#reg-dob-year-select { flex:1; }
+.dob-calendar-grid button:disabled { opacity:.28; cursor:not-allowed; }
+.dob-calendar-nav button:disabled { opacity:.35; cursor:not-allowed; }
 .dob-calendar-nav { display:flex; gap:6px; }
 .dob-calendar-nav button,.dob-calendar-clear {
   display:grid; min-width:32px; min-height:32px; place-items:center; border:1px solid var(--border);
@@ -359,6 +377,20 @@ html.lunar[data-theme="light"] body.auth-page .otp-box:focus { background-color:
 .submit-btn:disabled { opacity:.58; cursor:not-allowed; box-shadow:none; }
 .divider { display:flex; align-items:center; gap:12px; margin:16px 0; color:var(--muted); font-size:.73rem; }
 .divider::before,.divider::after { height:1px; flex:1; background:var(--border-soft); content:''; }
+.google-signin { display:flex; justify-content:center; min-height:46px; margin:0 0 14px; }
+.google-signin [hidden] { display:none!important; }
+.google-gis { display:flex; justify-content:center; width:100%; }
+.google-btn {
+  display:flex; width:100%; min-height:46px; align-items:center; justify-content:center; gap:10px; padding:10px 16px;
+  border:1px solid var(--border-soft); border-radius:999px; background:var(--surface-raised); color:var(--text);
+  font:600 .9rem 'Outfit',sans-serif; cursor:pointer;
+  box-shadow:inset 0 1px var(--control-highlight),0 2px 6px rgba(0,0,0,.12);
+  transition:transform .2s ease,border-color .2s ease,background .2s ease,box-shadow .2s ease;
+}
+.google-btn:hover { transform:translateY(-1px); border-color:var(--border); background:var(--field-focus); box-shadow:inset 0 1px var(--control-highlight),0 6px 16px rgba(0,0,0,.18); }
+.google-btn:active { transform:translateY(0); }
+.google-btn:focus-visible { outline:2px solid var(--rd-underline); outline-offset:2px; }
+.google-g { width:20px; height:20px; flex:0 0 20px; }
 .msg-box {
   display:none; align-items:flex-start; gap:8px; margin-bottom:12px; padding:10px 12px;
   border:1px solid transparent; border-radius:11px; font-size:.78rem; font-weight:500; line-height:1.45;
@@ -461,6 +493,25 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
   .feature-title { font-size:.84rem; }
   .feature-desc { font-size:.75rem; }
   .right-panel { padding-inline:18px; }
+}
+/* Cookie bar open: the page gives up the bar's height, so the headline,
+   features and sign-in card slide up and tighten instead of hiding under it.
+   When the bar closes, --fc-reserve returns to 0 and everything eases back. */
+.page, .left-panel, .right-panel, .auth-hover-region, .hero-headline, .hero-sub, .brand-mark, .feature-list, .feature-item {
+  transition:min-height .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1), font-size .45s ease, margin .45s ease, padding .45s ease, gap .45s ease;
+}
+html.fc-open .page { min-height:calc(100dvh - var(--fc-reserve,0px)); }
+html.fc-open .left-panel { min-height:calc(100dvh - var(--fc-reserve,0px)); padding-block:clamp(16px,2.6dvh,32px); }
+html.fc-open .right-panel { height:calc(100dvh - var(--fc-reserve,0px)); }
+html.fc-open .auth-hover-region { height:min(640px,calc(100dvh - var(--fc-reserve,0px) - var(--viewport-gutter) - var(--viewport-gutter))); }
+html.fc-open .auth-box.is-expanded { max-height:calc(100dvh - var(--fc-reserve,0px) - var(--viewport-gutter) - var(--viewport-gutter)); }
+html.fc-open .brand-mark { margin-bottom:clamp(12px,2dvh,20px); }
+html.fc-open .hero-headline { font-size:clamp(30px,3.4vw,46px); margin-bottom:clamp(10px,1.6dvh,16px); }
+html.fc-open .hero-sub { margin-bottom:clamp(14px,2.2dvh,20px); }
+html.fc-open .feature-list { gap:10px; }
+html.fc-open .feature-item { padding:12px 14px; }
+@media (prefers-reduced-motion:reduce) {
+  .page, .left-panel, .right-panel, .auth-hover-region, .hero-headline, .hero-sub, .brand-mark, .feature-list, .feature-item { transition:none; }
 }
 @media (max-width:720px) {
   .page { grid-template-columns:minmax(0,1fr); min-height:100vh; min-height:100dvh; }
@@ -603,6 +654,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                     <button class="submit-btn" id="li-btn" onclick="once('login', doLogin)">Sign In</button>
 
                     <div class="divider">or</div>
+                    <div class="google-signin" data-google-slot="login"><button class="google-btn" type="button" data-google-fallback><svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.6 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.6 15.1 18.9 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span>Continue with Google</span></button><div class="google-gis" hidden></div></div>
                     <p style="text-align:center;font-size:0.78rem;color:var(--mu)">
                         Don't have an account?&nbsp;<button class="text-action create-account-link" type="button"
                             onclick="switchTab('register')">Create one →</button>
@@ -653,6 +705,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                         Email</button>
 
                     <div class="divider">or</div>
+                    <div class="google-signin" data-google-slot="register"><button class="google-btn" type="button" data-google-fallback><svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.6 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.6 15.1 18.9 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span>Continue with Google</span></button><div class="google-gis" hidden></div></div>
                     <p style="text-align:center;font-size:0.78rem;color:var(--mu)">
                         Already have an account?&nbsp;<button class="text-action sign-in-link" type="button"
                             onclick="switchTab('login')">Sign in →</button>
@@ -806,7 +859,11 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
     <div class="dob-calendar" id="reg-dob-calendar" role="dialog" aria-modal="false"
         aria-label="Choose date of birth" hidden>
         <div class="dob-calendar-header">
-            <h2 class="dob-calendar-month" id="reg-dob-month" aria-live="polite"></h2>
+            <h2 class="dob-calendar-month sr-only-dob" id="reg-dob-month" aria-live="polite"></h2>
+            <div class="dob-calendar-jump">
+                <select class="dob-calendar-select" id="reg-dob-month-select" aria-label="Month"></select>
+                <select class="dob-calendar-select" id="reg-dob-year-select" aria-label="Year"></select>
+            </div>
             <div class="dob-calendar-nav">
                 <button type="button" data-calendar-action="previous" aria-label="Previous month">‹</button>
                 <button type="button" data-calendar-action="next" aria-label="Next month">›</button>
@@ -870,7 +927,11 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
             const grid = document.getElementById('reg-dob-grid');
             const status = document.getElementById('reg-dob-status');
             const clearButton = calendar?.querySelector('[data-calendar-action="clear"]');
-            if (!valueInput || !displayInput || !calendar || !monthLabel || !grid || !status || !clearButton) return;
+            const monthSelect = document.getElementById('reg-dob-month-select');
+            const yearSelect = document.getElementById('reg-dob-year-select');
+            const nextButton = calendar?.querySelector('[data-calendar-action="next"]');
+            const prevButton = calendar?.querySelector('[data-calendar-action="previous"]');
+            if (!valueInput || !displayInput || !calendar || !monthLabel || !grid || !status || !clearButton || !monthSelect || !yearSelect) return;
 
             const displayFormatter = new Intl.DateTimeFormat('en-GB', {
                 day: '2-digit',
@@ -885,8 +946,15 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
             });
             const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
             const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const MIN_YEAR = today.getFullYear() - 110;
+            const MAX_YEAR = today.getFullYear();
+            const defaultBirthDate = () => new Date(today.getFullYear() - 25, 0, 1);
+            const monthNames = Array.from({ length: 12 }, (_, m) => new Intl.DateTimeFormat('en-US', { month: 'long' }).format(new Date(2000, m, 1)));
+            monthNames.forEach((name, m) => monthSelect.add(new Option(name, String(m))));
+            for (let y = MAX_YEAR; y >= MIN_YEAR; y--) yearSelect.add(new Option(String(y), String(y)));
             let selectedDate = parseISODateValue(valueInput.value);
-            let activeDate = selectedDate || today;
+            let activeDate = selectedDate || defaultBirthDate();
             let viewYear = activeDate.getFullYear();
             let viewMonth = activeDate.getMonth();
             let closeTimer = null;
@@ -914,6 +982,12 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                 const selectedISO = selectedDate ? toISODate(selectedDate) : '';
                 const todayISO = toISODate(today);
                 monthLabel.textContent = monthFormatter.format(createDate(viewYear, viewMonth, 1));
+                monthSelect.value = String(viewMonth);
+                yearSelect.value = String(viewYear);
+                // Months after the current one can't be picked in the current year.
+                Array.from(monthSelect.options).forEach((option, m) => { option.disabled = viewYear === MAX_YEAR && m > today.getMonth(); });
+                if (nextButton) nextButton.disabled = viewYear === MAX_YEAR && viewMonth >= today.getMonth();
+                if (prevButton) prevButton.disabled = viewYear === MIN_YEAR && viewMonth === 0;
                 grid.replaceChildren();
 
                 for (let index = 0; index < 42; index++) {
@@ -933,6 +1007,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                         button.setAttribute('aria-current', 'date');
                     }
                     if (iso === selectedISO) button.classList.add('is-selected');
+                    if (date > today || date.getFullYear() < MIN_YEAR) button.disabled = true;
                     grid.appendChild(button);
                 }
 
@@ -994,7 +1069,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                 calendar.classList.remove('is-closing');
                 if (calendar.hidden) {
                     const current = parseISODateValue(valueInput.value);
-                    activeDate = current || new Date();
+                    activeDate = current || defaultBirthDate();
                     viewYear = activeDate.getFullYear();
                     viewMonth = activeDate.getMonth();
                 }
@@ -1008,7 +1083,29 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                 focusActiveDate();
             }
 
+            function clampDate(date) {
+                if (date > today) return new Date(today);
+                if (date.getFullYear() < MIN_YEAR) return createDate(MIN_YEAR, 0, 1);
+                return date;
+            }
+
+            function jumpTo(year, month) {
+                const last = daysInMonth(year, month);
+                activeDate = clampDate(createDate(year, month, Math.min(activeDate.getDate(), last)));
+                viewYear = year;
+                viewMonth = month;
+                renderCalendar();
+                positionCalendar();
+            }
+            monthSelect.addEventListener('change', () => jumpTo(viewYear, Number(monthSelect.value)));
+            yearSelect.addEventListener('change', () => {
+                let month = viewMonth;
+                if (Number(yearSelect.value) === MAX_YEAR && month > today.getMonth()) month = today.getMonth();
+                jumpTo(Number(yearSelect.value), month);
+            });
+
             function moveToDate(date) {
+                date = clampDate(date);
                 activeDate = date;
                 viewYear = date.getFullYear();
                 viewMonth = date.getMonth();
@@ -1018,10 +1115,12 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
             }
 
             function shiftMonth(amount) {
-                const nextMonth = createDate(viewYear, viewMonth + amount, 1);
+                let nextMonth = createDate(viewYear, viewMonth + amount, 1);
+                if (nextMonth > today) nextMonth = createDate(today.getFullYear(), today.getMonth(), 1);
+                if (nextMonth.getFullYear() < MIN_YEAR) nextMonth = createDate(MIN_YEAR, 0, 1);
                 viewYear = nextMonth.getFullYear();
                 viewMonth = nextMonth.getMonth();
-                activeDate = createDate(viewYear, viewMonth, Math.min(activeDate.getDate(), daysInMonth(viewYear, viewMonth)));
+                activeDate = clampDate(createDate(viewYear, viewMonth, Math.min(activeDate.getDate(), daysInMonth(viewYear, viewMonth))));
                 renderCalendar();
                 positionCalendar();
                 focusActiveDate();
@@ -1052,7 +1151,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
             });
             calendar.addEventListener('click', event => {
                 const button = event.target.closest('button');
-                if (!button || !calendar.contains(button)) return;
+                if (!button || !calendar.contains(button) || button.disabled) return;
                 if (button.dataset.calendarAction === 'previous') shiftMonth(-1);
                 else if (button.dataset.calendarAction === 'next') shiftMonth(1);
                 else if (button.dataset.calendarAction === 'clear') {
@@ -1181,18 +1280,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
 
             return apiPost('/login', fd)
                 .then(data => {
-                    const user = {
-                        id: data.user.id,
-                        name: data.user.full_name.split(' ')[0],
-                        fullName: data.user.full_name,
-                        email: data.user.email,
-                        initials: data.user.full_name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2),
-                        token: data.token,
-                        profile: data.profile || {},
-                        dob: data.user.dob,
-                        created_at: data.user.created_at
-                    };
-                    try { localStorage.setItem('ft_user', JSON.stringify(user)); } catch (_) { }
+                    const user = storeSession(data, data.profile);
                     showMsg('login-ok', '✓ Welcome back, ' + user.name + '! Redirecting…', 'ok');
                     setTimeout(() => redirectToApp(), 1200);
                 })
@@ -1247,18 +1335,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
 
             return apiPost('/verify-otp', fd)
                 .then(data => {
-                    const user = {
-                        id: data.user.id,
-                        name: data.user.full_name.split(' ')[0],
-                        fullName: data.user.full_name,
-                        email: data.user.email,
-                        initials: data.user.full_name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2),
-                        token: data.token,
-                        profile: {},
-                        dob: data.user.dob,
-                        created_at: data.user.created_at
-                    };
-                    try { localStorage.setItem('ft_user', JSON.stringify(user)); } catch (_) { }
+                    const user = storeSession(data, {});
                     showSuccess('🎉', 'Account Verified!', 'Your account is all set. Redirecting you to the app…');
                     setTimeout(() => redirectToApp(true), 2000);
                 })
@@ -1367,6 +1444,90 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
             document.getElementById('success-title').textContent = title;
             document.getElementById('success-sub').textContent = sub;
             showSection('section-success');
+        }
+
+        function storeSession(data, profile) {
+            const fullName = data.user.full_name || '';
+            const user = {
+                id: data.user.id,
+                name: fullName.split(' ')[0],
+                fullName: fullName,
+                email: data.user.email,
+                initials: fullName.split(' ').filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2),
+                profile: profile || {},
+                dob: data.user.dob,
+                created_at: data.user.created_at,
+                auth_provider: data.user.auth_provider || 'password'
+            };
+            if (window.finaceAuth) window.finaceAuth.setUser(user);
+            else try { localStorage.setItem('ft_user', JSON.stringify(user)); } catch (_) { }
+            return user;
+        }
+
+        /* ── GOOGLE SIGN-IN ──
+           The button is always shown. With FIN_AI_GOOGLE_CLIENT_ID set on the API,
+           Google's own button replaces it (needed for a verified ID token).
+           Without it, the button explains that Google sign-in isn't set up. */
+        function googleMessageTarget() {
+            return document.getElementById('section-register').classList.contains('visible') ? 'reg-err' : 'login-err';
+        }
+
+        function initGoogleSignIn() {
+            const slots = [...document.querySelectorAll('[data-google-slot]')];
+            slots.forEach(slot => slot.querySelector('[data-google-fallback]').addEventListener('click', () => {
+                const target = googleMessageTarget();
+                hideMsg('login-ok');
+                showMsg(target, "Google sign-in isn't switched on yet. Please use your email for now.");
+                console.info('[Finace] Set FIN_AI_GOOGLE_CLIENT_ID in backend/.env to enable Google sign-in (see README).');
+            }));
+            fetch(API + '/auth/config').then(r => r.ok ? r.json() : null).then(cfg => {
+                const clientId = cfg && cfg.google_client_id;
+                if (!clientId) return;
+                const script = document.createElement('script');
+                script.src = 'https://accounts.google.com/gsi/client';
+                script.async = true;
+                script.onload = () => {
+                    if (!window.google || !google.accounts || !google.accounts.id) return;
+                    google.accounts.id.initialize({ client_id: clientId, callback: onGoogleCredential, ux_mode: 'popup' });
+                    renderGoogleButtons();
+                    new MutationObserver(renderGoogleButtons)
+                        .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+                };
+                document.head.appendChild(script);
+            }).catch(() => { });
+        }
+
+        function renderGoogleButtons() {
+            const dark = document.documentElement.getAttribute('data-theme') !== 'light';
+            document.querySelectorAll('[data-google-slot]').forEach(slot => {
+                const mount = slot.querySelector('.google-gis');
+                const width = Math.round(Math.min(400, Math.max(200, slot.clientWidth || 320)));
+                mount.textContent = '';
+                google.accounts.id.renderButton(mount, {
+                    theme: dark ? 'filled_black' : 'outline', size: 'large', shape: 'pill',
+                    text: slot.dataset.googleSlot === 'register' ? 'signup_with' : 'continue_with',
+                    logo_alignment: 'center', width
+                });
+                mount.hidden = false;
+                slot.querySelector('[data-google-fallback]').hidden = true;
+            });
+        }
+
+        function onGoogleCredential(resp) {
+            const target = googleMessageTarget();
+            hideMsg('login-err'); hideMsg('reg-err'); hideMsg('login-ok');
+            if (!resp || !resp.credential) return;
+            fetch(API + '/auth/google', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ credential: resp.credential })
+            }).then(async res => {
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Google sign-in failed. Please try again.');
+                const user = storeSession(data, data.profile);
+                showMsg('login-ok', '✓ Welcome, ' + user.name + '! Redirecting…', 'ok');
+                setTimeout(() => redirectToApp(!!data.is_new), 900);
+            }).catch(err => showMsg(target, err.message));
         }
 
         function redirectToApp(isNewUser = false) {
@@ -1634,6 +1795,7 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
         });
 
         initDateOfBirthPicker();
+        initGoogleSignIn();
 
         /* ── CHECK EXISTING SESSION ── */
         try {
@@ -1643,8 +1805,12 @@ html.lunar[data-theme="light"] body.auth-page .toast { background-color:var(--su
                 history.replaceState(null, '', location.pathname);
             }
             const u = JSON.parse(localStorage.getItem('ft_user') || 'null');
-            const exp = (() => { try { return JSON.parse(atob(String(u.token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp; } catch (_) { return null; } })();
-            if (u && u.id && u.token && (!exp || exp * 1000 > Date.now())) redirectToApp();
+            // Signed in already (cookie session still valid)? Go straight in.
+            if (u && u.id && window.finaceAuth) {
+                window.finaceAuth.checkSession().then(data => {
+                    if (data && data.user && String(data.user.id) === String(u.id)) redirectToApp();
+                });
+            }
         } catch (_) { }
     </script>
     <script src="finace-bg.js"></script>

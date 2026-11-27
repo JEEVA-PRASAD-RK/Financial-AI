@@ -2,11 +2,11 @@ import calendar
 import logging
 
 import mysql.connector
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 
-from . import db
+from . import db, sessions
 from .config import get_jwt_secret_key
 
 ALGORITHM = "HS256"
@@ -55,15 +55,32 @@ def _fetch_user(user_id: int) -> dict | None:
             cursor.close()
 
 
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def _token_from(credentials: HTTPAuthorizationCredentials | None, request: Request | None) -> str | None:
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        return credentials.credentials
+    if request is None:
+        return None
+    token = request.cookies.get(sessions.ACCESS_COOKIE)
+    if token and request.method not in SAFE_METHODS and not request.headers.get(sessions.CSRF_HEADER):
+        # Cookies ride along on cross-site requests; a custom header cannot.
+        raise HTTPException(status_code=403, detail="Missing request header. Please reload the page.")
+    return token
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    request: Request = None,
 ) -> dict:
-    if credentials is None or credentials.scheme.lower() != "bearer":
+    token = _token_from(credentials, request)
+    if not token:
         raise _unauthorized("Authentication required.")
 
     try:
         claims = jwt.decode(
-            credentials.credentials,
+            token,
             get_jwt_secret_key(),
             algorithms=[ALGORITHM],
         )
@@ -87,10 +104,12 @@ def get_current_user(
 
 def get_optional_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    request: Request = None,
 ) -> dict | None:
-    if credentials is None:
+    has_cookie = request is not None and bool(request.cookies.get(sessions.ACCESS_COOKIE))
+    if credentials is None and not has_cookie:
         return None
-    return get_current_user(credentials)
+    return get_current_user(credentials, request)
 
 
 def require_user_id(requested_user_id: int, current_user: dict) -> None:

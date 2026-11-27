@@ -1,6 +1,6 @@
 # Finace audit — November 2026
 
-Everything in "Fixed" is already changed in the working tree (nothing committed). The backend test suite went from 17 tests (1 failing) to 34 passing, and the main flows were checked in a browser with a throwaway local account (since deleted).
+Everything in "Fixed" is committed on `levi-fin-ai-updates` (commit `6e2f6ce`). The backend test suite went from 17 tests (1 failing) to 34 passing, and the main flows were checked in a browser with a throwaway local account (since deleted).
 
 ## 1. Bugs fixed
 

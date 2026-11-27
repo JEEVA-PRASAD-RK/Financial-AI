@@ -13,6 +13,7 @@ per-IP rate limits work, and run several workers:
 See README.md ("Running at scale") for the full checklist.
 """
 
+import asyncio
 import hashlib
 import html
 import io
@@ -42,6 +43,7 @@ from fastapi import (
     Form,
     HTTPException,
     Request,
+    Response,
     UploadFile,
 )
 from fastapi.middleware.cors import CORSMiddleware
@@ -51,14 +53,17 @@ from jose import JWTError, jwt
 from pypdf import PdfReader
 from starlette.concurrency import run_in_threadpool
 
-from . import db, limits, llm
+from pydantic import BaseModel, Field
+
+from . import cache, db, features, ibja, insights, limits, llm, migrations, sessions
 from .auth import get_current_user, get_optional_current_user, require_user_id
 from .bank_parser import get_fastapi_router
 from .config import get_jwt_secret_key, get_mail_config
-from .networth import init_networth_tables
 from .networth import router as networth_router
+from .observability import RequestContextMiddleware, configure_logging
 from .rag import add_document, build_index, search_many
 
+configure_logging()
 logger = logging.getLogger(__name__)
 
 # ─────────────────────────────────────────────────────────
@@ -66,7 +71,7 @@ logger = logging.getLogger(__name__)
 # ─────────────────────────────────────────────────────────
 ALGORITHM = "HS256"
 OTP_EXPIRE_MINUTES = 10
-SESSION_HOURS = 24
+MONTHLY_AI_TOKENS = int(os.getenv("FIN_AI_MONTHLY_TOKENS", "500000") or 0)
 MAX_SAVED_SUGGESTIONS = 5
 MAX_PASSWORD_CHARS = 128
 CHAT_MAX_MESSAGE_CHARS = 4000
@@ -156,135 +161,14 @@ def db_exec(sql: str, params=None, fetch=False):
     return db.execute(sql, params, fetch=fetch)
 
 
-TABLE_SQLS = [
-    """CREATE TABLE IF NOT EXISTS metal_rates (
-        id    INT AUTO_INCREMENT PRIMARY KEY,
-        date  DATE        NOT NULL,
-        metal VARCHAR(20) NOT NULL,
-        karat VARCHAR(20) NOT NULL,
-        price INT         NOT NULL,
-        UNIQUE KEY uq_date_metal_karat (date, metal, karat)
-    )""",
-    """CREATE TABLE IF NOT EXISTS users (
-        id                  INT AUTO_INCREMENT PRIMARY KEY,
-        full_name           VARCHAR(120)  NOT NULL,
-        email               VARCHAR(180)  NOT NULL UNIQUE,
-        dob                 DATE,
-        password_hash       VARCHAR(255)  NOT NULL,
-        is_verified         TINYINT(1)    DEFAULT 0,
-        password_changed_at DATETIME      NULL DEFAULT NULL,
-        created_at          DATETIME      DEFAULT CURRENT_TIMESTAMP
-    )""",
-    """CREATE TABLE IF NOT EXISTS otp_tokens (
-        id         INT AUTO_INCREMENT PRIMARY KEY,
-        email      VARCHAR(180) NOT NULL,
-        otp        VARCHAR(10)  NOT NULL,
-        expires_at DATETIME     NOT NULL,
-        used       TINYINT(1)   DEFAULT 0,
-        INDEX idx_email (email)
-    )""",
-    """CREATE TABLE IF NOT EXISTS password_reset_tokens (
-        token_hash CHAR(64) PRIMARY KEY,
-        user_id    INT NOT NULL,
-        expires_at DATETIME NOT NULL,
-        used_at    DATETIME DEFAULT NULL,
-        INDEX idx_reset_user (user_id)
-    )""",
-    """CREATE TABLE IF NOT EXISTS auth_rate_limits (
-        scope              VARCHAR(48) NOT NULL,
-        subject_hash       CHAR(64) NOT NULL,
-        window_started_at  DATETIME NOT NULL,
-        request_count      INT UNSIGNED NOT NULL DEFAULT 0,
-        PRIMARY KEY (scope, subject_hash)
-    )""",
-    """CREATE TABLE IF NOT EXISTS user_profiles (
-        id              INT AUTO_INCREMENT PRIMARY KEY,
-        user_id         INT            NOT NULL UNIQUE,
-        monthly_income  DECIMAL(12,2)  DEFAULT 0,
-        monthly_expense DECIMAL(12,2)  DEFAULT 0,
-        gender          VARCHAR(40),
-        work_field      VARCHAR(80),
-        has_insurance   VARCHAR(40),
-        emergency_fund  VARCHAR(60),
-        updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP
-                        ON UPDATE CURRENT_TIMESTAMP,
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-    )""",
-    """CREATE TABLE IF NOT EXISTS user_statements (
-        id                INT AUTO_INCREMENT PRIMARY KEY,
-        user_id           INT           NOT NULL,
-        uploaded_at       DATETIME      DEFAULT CURRENT_TIMESTAMP,
-        period_label      VARCHAR(100),
-        total_income      DECIMAL(14,2) DEFAULT 0,
-        total_expense     DECIMAL(14,2) DEFAULT 0,
-        transactions_json MEDIUMTEXT,
-        cat_totals_json   TEXT,
-        INDEX idx_stmt_user (user_id)
-    )""",
-    """CREATE TABLE IF NOT EXISTS user_suggestions (
-        id               INT AUTO_INCREMENT PRIMARY KEY,
-        user_id          INT            NOT NULL,
-        suggestion_text  TEXT           NOT NULL,
-        suggestion_type  VARCHAR(50)    DEFAULT 'general',
-        is_starred       TINYINT(1)     DEFAULT 0,
-        is_read          TINYINT(1)     DEFAULT 0,
-        created_at       DATETIME       DEFAULT CURRENT_TIMESTAMP,
-        source           VARCHAR(50)    DEFAULT 'ai_analysis',
-        INDEX idx_sugg_user (user_id),
-        INDEX idx_sugg_starred (is_starred),
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-    )""",
-    """CREATE TABLE IF NOT EXISTS user_income_sources (
-        id              INT AUTO_INCREMENT PRIMARY KEY,
-        user_id         INT            NOT NULL,
-        source_name     VARCHAR(120)   NOT NULL,
-        monthly_amount  DECIMAL(12,2)  DEFAULT 0,
-        created_at      DATETIME       DEFAULT CURRENT_TIMESTAMP,
-        updated_at      DATETIME       DEFAULT CURRENT_TIMESTAMP
-                                       ON UPDATE CURRENT_TIMESTAMP,
-        INDEX idx_income_user (user_id),
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-    )""",
-    """CREATE TABLE IF NOT EXISTS user_budgets (
-        id         INT AUTO_INCREMENT PRIMARY KEY,
-        user_id    INT           NOT NULL,
-        category   VARCHAR(100)  NOT NULL,
-        amount     DECIMAL(12,2) DEFAULT 0,
-        created_at DATETIME      DEFAULT CURRENT_TIMESTAMP,
-        updated_at DATETIME      DEFAULT CURRENT_TIMESTAMP
-                   ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uq_user_category (user_id, category),
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-    )""",
-]
-
-# Idempotent schema upgrades for databases created by older versions.
-# 1060 = duplicate column, 1061 = duplicate index: already applied.
-MIGRATIONS = [
-    "ALTER TABLE users ADD COLUMN password_changed_at DATETIME NULL DEFAULT NULL",
-    "CREATE INDEX idx_otp_expires ON otp_tokens (expires_at)",
-    "CREATE INDEX idx_rate_window ON auth_rate_limits (window_started_at)",
-]
-
-
 def _initialise_database() -> None:
-    for sql in TABLE_SQLS:
-        try:
-            db_exec(sql)
-        except Exception as exc:
-            logger.warning("Table setup failed: %s", exc)
-    for sql in MIGRATIONS:
-        try:
-            db_exec(sql)
-        except mysql.connector.Error as exc:
-            if getattr(exc, "errno", None) not in (1060, 1061):
-                logger.warning("Migration failed (%s): %s", sql, exc)
     try:
-        init_networth_tables()
-    except Exception as exc:
-        logger.warning("Net worth table setup failed: %s", exc)
+        version = migrations.run()
+        logger.info("Database ready (schema version %s).", version)
+    except Exception:
+        logger.exception("Database migrations failed; the API will start but some features may not work.")
     _purge_expired_auth_rows()
-    logger.info("Database ready.")
+    sessions.purge_expired()
 
 
 def _purge_expired_auth_rows() -> None:
@@ -383,6 +267,7 @@ if _bp_router:
 else:
     logger.warning("bank_parser router not available.")
 app.include_router(networth_router)
+app.include_router(features.router)
 
 
 # ─────────────────────────────────────────────────────────
@@ -428,7 +313,7 @@ def make_token(
             "exp": expires_at or utcnow() + (
                 timedelta(minutes=OTP_EXPIRE_MINUTES)
                 if purpose == "password_reset"
-                else timedelta(hours=SESSION_HOURS)
+                else timedelta(minutes=sessions.ACCESS_MINUTES)
             ),
         },
         get_jwt_secret_key(), algorithm=ALGORITHM,
@@ -629,6 +514,7 @@ def _user_payload(user: dict) -> dict:
         "email": user["email"],
         "dob": user["dob"].isoformat() if user.get("dob") else None,
         "created_at": user["created_at"].strftime("%d %B %Y") if user.get("created_at") else None,
+        "auth_provider": user.get("auth_provider") or "password",
     }
 
 
@@ -737,7 +623,7 @@ def health():
         db_exec("SELECT 1", fetch=True)
     except Exception:
         raise HTTPException(status_code=503, detail="Database unavailable.") from None
-    return {"status": "ok", "knowledge_base": index is not None}
+    return {"status": "ok", "knowledge_base": index is not None, "schema_version": migrations.current_version()}
 
 
 # ─────────────────────────────────────────────────────────
@@ -760,18 +646,26 @@ async def register(
     _validate_new_password(password)
     await run_in_threadpool(_enforce_auth_rate_limit, "register", email, _client_ip(request))
     _require_mailer()
+    existing = await run_in_threadpool(
+        db_exec, "SELECT is_verified FROM users WHERE email=%s", (email,), True
+    )
+    if existing and existing[0]["is_verified"]:
+        return {"message": REGISTER_MESSAGE, "email": email}
     # bcrypt is deliberately slow (~0.25 s); keep it off the event loop.
     password_hash = await run_in_threadpool(hash_password, password)
     otp = gen_otp()
+    # Send first, write after: no database connection is held while SMTP
+    # runs, and a failed send leaves nothing behind.
+    await email_otp(email, otp, full_name.split()[0])
     async with db.async_transaction() as cursor:
         cursor.execute(
-            "SELECT id, full_name, is_verified FROM users WHERE email=%s FOR UPDATE",
+            "SELECT id, is_verified FROM users WHERE email=%s FOR UPDATE",
             (email,),
         )
-        existing = cursor.fetchone()
-        if existing and existing["is_verified"]:
+        current = cursor.fetchone()
+        if current and current["is_verified"]:
             return {"message": REGISTER_MESSAGE, "email": email}
-        if existing is None:
+        if current is None:
             cursor.execute(
                 "INSERT INTO users (full_name, email, dob, password_hash, is_verified) "
                 "VALUES (%s,%s,%s,%s,0)",
@@ -784,10 +678,9 @@ async def register(
             cursor.execute(
                 "UPDATE users SET full_name=%s, dob=%s, password_hash=%s "
                 "WHERE id=%s AND is_verified=0",
-                (full_name, dob_value, password_hash, existing["id"]),
+                (full_name, dob_value, password_hash, current["id"]),
             )
         _replace_active_otp(cursor, email, otp)
-        await email_otp(email, otp, full_name.split()[0])
     return {"message": REGISTER_MESSAGE, "email": email}
 
 
@@ -796,18 +689,19 @@ async def resend_otp(request: Request, email: str = Form(...)):
     email = _normalize_email(email)
     await run_in_threadpool(_enforce_auth_rate_limit, "resend_otp", email, _client_ip(request))
     _require_mailer()
+    message = {"message": "If an eligible account exists, a new code will be sent."}
+    rows = await run_in_threadpool(
+        db_exec, "SELECT full_name FROM users WHERE email=%s AND is_verified=0", (email,), True
+    )
+    if not rows:
+        return message
     otp = gen_otp()
+    await email_otp(email, otp, rows[0]["full_name"].split()[0])
     async with db.async_transaction() as cursor:
-        cursor.execute(
-            "SELECT full_name FROM users WHERE email=%s AND is_verified=0 FOR UPDATE",
-            (email,),
-        )
-        user = cursor.fetchone()
-        if user is None:
-            return {"message": "If an eligible account exists, a new code will be sent."}
-        _replace_active_otp(cursor, email, otp)
-        await email_otp(email, otp, user["full_name"].split()[0])
-    return {"message": "If an eligible account exists, a new code will be sent."}
+        cursor.execute("SELECT full_name FROM users WHERE email=%s AND is_verified=0 FOR UPDATE", (email,))
+        if cursor.fetchone() is not None:
+            _replace_active_otp(cursor, email, otp)
+    return message
 
 
 @app.post("/verify-otp")
@@ -816,19 +710,22 @@ def verify_otp(
     background_tasks: BackgroundTasks,
     email: str = Form(...),
     otp: str = Form(...),
+    response: Response = None,
 ):
     email = _normalize_email(email)
     _enforce_auth_rate_limit("verify_otp", email, _client_ip(request))
     with db.transaction() as cursor:
         user = _consume_otp(cursor, email, otp.strip(), purpose="registration")
     token = make_token(user["id"], user["email"])
+    if response is not None:
+        sessions.start(response, user["id"], token, request.headers.get("user-agent"))
     # Send the welcome email after responding so sign-up isn't slowed by SMTP.
     background_tasks.add_task(send_welcome_email, user["email"], user["full_name"])
     return {"token": token, "user": _user_payload(user)}
 
 
 @app.post("/login")
-def login(request: Request, email: str = Form(...), password: str = Form(...)):
+def login(request: Request, email: str = Form(...), password: str = Form(...), response: Response = None):
     email = _normalize_email(email)
     _enforce_auth_rate_limit("login", email, _client_ip(request))
     rows = db_exec(
@@ -844,6 +741,8 @@ def login(request: Request, email: str = Form(...), password: str = Form(...)):
     if not user["is_verified"]:
         raise HTTPException(403, detail="Please verify your email before logging in.")
     token = make_token(user["id"], user["email"])
+    if response is not None:
+        sessions.start(response, user["id"], token, request.headers.get("user-agent"))
     profile_rows = db_exec("SELECT * FROM user_profiles WHERE user_id=%s", (user["id"],), fetch=True)
     return {
         "message": "Login successful.",
@@ -858,18 +757,19 @@ async def forgot_password(request: Request, email: str = Form(...)):
     email = _normalize_email(email)
     await run_in_threadpool(_enforce_auth_rate_limit, "forgot_password", email, _client_ip(request))
     _require_mailer()
+    message = {"message": "If an eligible account exists, a code will be sent."}
+    rows = await run_in_threadpool(
+        db_exec, "SELECT full_name FROM users WHERE email=%s AND is_verified=1", (email,), True
+    )
+    if not rows:
+        return message
     otp = gen_otp()
+    await email_otp(email, otp, rows[0]["full_name"].split()[0])
     async with db.async_transaction() as cursor:
-        cursor.execute(
-            "SELECT id, full_name FROM users WHERE email=%s AND is_verified=1 FOR UPDATE",
-            (email,),
-        )
-        user = cursor.fetchone()
-        if user is None:
-            return {"message": "If an eligible account exists, a code will be sent."}
-        _replace_active_otp(cursor, email, otp)
-        await email_otp(email, otp, user["full_name"].split()[0])
-    return {"message": "If an eligible account exists, a code will be sent."}
+        cursor.execute("SELECT id FROM users WHERE email=%s AND is_verified=1 FOR UPDATE", (email,))
+        if cursor.fetchone() is not None:
+            _replace_active_otp(cursor, email, otp)
+    return message
 
 
 @app.post("/verify-forgot-otp")
@@ -951,7 +851,79 @@ def reset_password(
             )
         if cursor.rowcount != 1:
             raise HTTPException(404, detail="User not found.")
+        try:
+            sessions.revoke_all(cursor, user_id)
+        except mysql.connector.Error:
+            logger.warning("Could not revoke refresh tokens after a password reset.")
     return {"message": "Password updated successfully."}
+
+
+# ─────────────────────────────────────────────────────────
+#  ROUTES — SESSIONS (cookies, refresh, Google)
+# ─────────────────────────────────────────────────────────
+def _session_user(user_id: int) -> dict:
+    rows = db_exec("SELECT id, full_name, email, dob, created_at, auth_provider FROM users WHERE id=%s", (user_id,), fetch=True)
+    if not rows:
+        raise HTTPException(401, detail="Authenticated account is unavailable.")
+    profile_rows = db_exec("SELECT * FROM user_profiles WHERE user_id=%s", (user_id,), fetch=True)
+    return {"user": _user_payload(rows[0]), "profile": _profile_payload(profile_rows[0] if profile_rows else None)}
+
+
+@app.get("/auth/config")
+def auth_config():
+    return {"google_client_id": sessions.google_client_id() or None}
+
+
+@app.get("/auth/me")
+def auth_me(current_user: dict = Depends(get_current_user)):
+    return _session_user(current_user["id"])
+
+
+@app.post("/auth/refresh")
+def auth_refresh(request: Request, response: Response):
+    """Swap the refresh cookie for a new access cookie (and a rotated refresh cookie)."""
+    user, new_refresh = sessions.rotate(request.cookies.get(sessions.REFRESH_COOKIE), request.headers.get("user-agent"))
+    sessions.set_cookies(response, make_token(user["id"], user["email"]), new_refresh)
+    return _session_user(user["id"])
+
+
+@app.post("/auth/logout")
+def auth_logout(request: Request, response: Response):
+    sessions.revoke(request.cookies.get(sessions.REFRESH_COOKIE))
+    sessions.clear_cookies(response)
+    return {"message": "Signed out."}
+
+
+class GoogleCredential(BaseModel):
+    credential: str = Field(min_length=10, max_length=4096)
+
+
+@app.post("/auth/google")
+async def auth_google(body: GoogleCredential, request: Request, response: Response):
+    claims = await sessions.verify_google_credential(body.credential)
+    email = _normalize_email(claims["email"])
+    name = _validate_full_name(claims.get("name") or email.split("@")[0])
+
+    def upsert() -> tuple[dict, bool]:
+        with db.transaction() as cur:
+            cur.execute("SELECT id, google_sub FROM users WHERE google_sub=%s OR email=%s FOR UPDATE", (claims["sub"], email))
+            row = cur.fetchone()
+            if row:
+                # Google has verified this inbox, so linking is safe.
+                cur.execute("UPDATE users SET google_sub=%s, is_verified=1 WHERE id=%s", (claims["sub"], row["id"]))
+                return {"id": row["id"]}, False
+            cur.execute(
+                "INSERT INTO users (full_name, email, dob, password_hash, is_verified, google_sub, auth_provider) "
+                "VALUES (%s,%s,NULL,%s,1,%s,'google')",
+                (name, email, hash_password(secrets.token_urlsafe(32)), claims["sub"]),
+            )
+            return {"id": cur.lastrowid}, True
+
+    user, created = await run_in_threadpool(upsert)
+    payload = await run_in_threadpool(_session_user, user["id"])
+    token = make_token(user["id"], email)
+    await run_in_threadpool(sessions.start, response, user["id"], token, request.headers.get("user-agent"))
+    return {**payload, "token": token, "is_new": created}
 
 
 # ─────────────────────────────────────────────────────────
@@ -1059,7 +1031,7 @@ def save_statement(
     cat_totals_json: str = Form("{}"),
     current_user: dict = Depends(get_current_user),
 ):
-    """Save parsed statement data — replaces any previous statement for this user."""
+    """Save parsed statement data (the last 12 uploads are kept for history)."""
     require_user_id(user_id, current_user)
     if len(transactions_json) > MAX_STATEMENT_JSON_CHARS or len(cat_totals_json) > 200_000:
         raise HTTPException(413, detail="This statement is too large to save. Try a shorter period.")
@@ -1070,8 +1042,16 @@ def save_statement(
         raise HTTPException(400, detail="Statement data is not valid JSON.") from None
     if not isinstance(transactions, list) or not isinstance(categories, dict):
         raise HTTPException(400, detail="Statement data has an unexpected format.")
+    transactions = features.apply_rules(user_id, [t for t in transactions if isinstance(t, dict)])
+    transactions_json = json.dumps(transactions)
     with db.transaction() as cursor:
-        cursor.execute("DELETE FROM user_statements WHERE user_id=%s", (user_id,))
+        # Keep the last 12 statements so monthly charts have history.
+        cursor.execute(
+            "DELETE FROM user_statements WHERE user_id=%s AND id NOT IN ("
+            " SELECT id FROM (SELECT id FROM user_statements WHERE user_id=%s"
+            " ORDER BY uploaded_at DESC, id DESC LIMIT 11) keep)",
+            (user_id, user_id),
+        )
         cursor.execute(
             """INSERT INTO user_statements
                    (user_id, period_label, total_income, total_expense,
@@ -1094,7 +1074,7 @@ def get_statement(user_id: int, current_user: dict = Depends(get_current_user)):
     """Return the latest saved statement for a user."""
     require_user_id(user_id, current_user)
     rows = db_exec(
-        "SELECT * FROM user_statements WHERE user_id=%s ORDER BY uploaded_at DESC LIMIT 1",
+        "SELECT * FROM user_statements WHERE user_id=%s ORDER BY uploaded_at DESC, id DESC LIMIT 1",
         (user_id,), fetch=True,
     )
     if not rows:
@@ -1492,6 +1472,16 @@ async def _prepare_chat(
                 f"\n\nThe user is signed in{f' as {first_name}' if first_name else ''}. "
                 f"Their saved profile:\n{_profile_lines(rows[0])}"
             )
+        try:
+            snapshot = await run_in_threadpool(insights.financial_context, user_id)
+        except Exception:
+            logger.warning("Could not build the financial snapshot for chat.", exc_info=True)
+            snapshot = ""
+        if snapshot:
+            system += (
+                "\n\nThe user's saved data in Finace (use it to answer questions about their own money; "
+                "say which figures you used, and point out if data looks out of date):\n" + snapshot
+            )
     knowledge = await run_in_threadpool(_knowledge_context, message)
     if knowledge:
         system += (
@@ -1502,7 +1492,66 @@ async def _prepare_chat(
     user_content = message
     if file_text:
         user_content += f"\n\n[Attached file: {file_name}]\n{file_text}"
-    return [{"role": "system", "content": system}, *_parse_history(chat_history), {"role": "user", "content": user_content}]
+    history = _parse_history(chat_history)
+    conversation = [{"role": "system", "content": system}, *history, {"role": "user", "content": user_content}]
+    return ChatRequest(conversation, message, file_name, llm.choose_model(message, has_file=bool(file_text), history_turns=len(history)))
+
+
+class ChatRequest(list):
+    """The message list for the model plus what we need to store the turn."""
+
+    def __init__(self, messages, message: str, file_name: str, model: str):
+        super().__init__(messages)
+        self.message = message
+        self.file_name = file_name
+        self.model = model
+
+
+def _open_conversation(current_user: dict | None, conversation_id: int | None, first_message: str) -> int | None:
+    if not current_user:
+        return None
+    if conversation_id:
+        features.owned_conversation(conversation_id, current_user["id"])
+        return conversation_id
+    return features.create_conversation(current_user["id"], first_message)
+
+
+def _month_tokens(user_id: int) -> int:
+    start = date_type.today().replace(day=1)
+    rows = db_exec(
+        "SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS used FROM ai_usage "
+        "WHERE user_id=%s AND created_at >= %s",
+        (user_id, start), fetch=True,
+    )
+    return int(rows[0]["used"] or 0) if rows else 0
+
+
+def _check_allowance(current_user: dict | None) -> None:
+    if not current_user or MONTHLY_AI_TOKENS <= 0:
+        return
+    try:
+        used = _month_tokens(current_user["id"])
+    except mysql.connector.Error:
+        return  # usage table missing on an un-migrated database
+    if used >= MONTHLY_AI_TOKENS:
+        raise HTTPException(429, detail="You've used this month's AI allowance. It resets on the 1st.")
+
+
+def _record_usage(user_id: int | None, usage: dict) -> None:
+    if not usage.get("model"):
+        return
+    try:
+        db_exec(
+            "INSERT INTO ai_usage (user_id, model, prompt_tokens, completion_tokens) VALUES (%s,%s,%s,%s)",
+            (user_id, usage["model"][:80], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)),
+        )
+    except Exception:
+        logger.warning("Could not record AI usage.")
+
+
+@app.get("/ai/usage")
+def ai_usage(current_user: dict = Depends(get_current_user)):
+    return {"used": _month_tokens(current_user["id"]), "limit": MONTHLY_AI_TOKENS}
 
 
 def _check_chat_rate(request: Request, current_user: dict | None) -> None:
@@ -1522,13 +1571,21 @@ async def chat(
     message: str = Form(""),
     chat_history: Optional[str] = Form(None),
     user_id: Optional[int] = Form(None),
+    conversation_id: Optional[int] = Form(None),
     file: Optional[UploadFile] = File(None),
     current_user: Optional[dict] = Depends(get_optional_current_user),
 ):
     _check_chat_rate(request, current_user)
-    conversation = await _prepare_chat(message, chat_history, user_id, file, current_user)
-    reply = await llm.chat(conversation)
-    return {"reply": reply}
+    await run_in_threadpool(_check_allowance, current_user)
+    prepared = await _prepare_chat(message, chat_history, user_id, file, current_user)
+    conv_id = await run_in_threadpool(_open_conversation, current_user, conversation_id, prepared.message)
+    usage: dict = {}
+    reply = await llm.chat(list(prepared), model=prepared.model, usage=usage)
+    await run_in_threadpool(_record_usage, current_user and current_user["id"], usage)
+    if conv_id:
+        await run_in_threadpool(features.add_message, conv_id, "user", prepared.message, prepared.file_name)
+        await run_in_threadpool(features.add_message, conv_id, "assistant", reply)
+    return {"reply": reply, "conversation_id": conv_id}
 
 
 @app.post("/chat/stream")
@@ -1537,18 +1594,33 @@ async def chat_stream(
     message: str = Form(""),
     chat_history: Optional[str] = Form(None),
     user_id: Optional[int] = Form(None),
+    conversation_id: Optional[int] = Form(None),
+    regenerate: bool = Form(False),
     file: Optional[UploadFile] = File(None),
     current_user: Optional[dict] = Depends(get_optional_current_user),
 ):
-    """Server-sent events: ``{"delta": "..."}`` chunks, then ``{"done": true}``
-    (or ``{"error": "..."}``).  Validation errors are normal JSON responses."""
+    """Server-sent events: ``{"conversation_id": n}`` (signed-in users), then
+    ``{"delta": "..."}`` chunks, then ``{"done": true}`` (or ``{"error": "..."}``).
+    Validation errors are normal JSON responses."""
     _check_chat_rate(request, current_user)
-    conversation = await _prepare_chat(message, chat_history, user_id, file, current_user)
+    await run_in_threadpool(_check_allowance, current_user)
+    prepared = await _prepare_chat(message, chat_history, user_id, file, current_user)
+    conv_id = await run_in_threadpool(_open_conversation, current_user, conversation_id, prepared.message)
+    if conv_id and regenerate and conversation_id:
+        # Same question again: replace the previous answer instead of repeating the question.
+        await run_in_threadpool(features.drop_last_assistant, conv_id)
+    elif conv_id:
+        await run_in_threadpool(features.add_message, conv_id, "user", prepared.message, prepared.file_name)
 
     async def events():
+        usage: dict = {}
+        reply: list[str] = []
         try:
-            async with aclosing(llm.stream_chat(conversation)) as stream:
+            if conv_id:
+                yield _sse({"conversation_id": conv_id})
+            async with aclosing(llm.stream_chat(list(prepared), model=prepared.model, usage=usage)) as stream:
                 async for delta in stream:
+                    reply.append(delta)
                     yield _sse({"delta": delta})
             yield _sse({"done": True})
         except HTTPException as exc:
@@ -1556,6 +1628,19 @@ async def chat_stream(
         except Exception:
             logger.exception("Chat stream failed.")
             yield _sse({"error": "Finace AI hit an unexpected error. Please try again."})
+        finally:
+            # Runs even when the user presses Stop, so partial answers are kept.
+            text = "".join(reply)
+
+            def persist():
+                _record_usage(current_user and current_user["id"], usage)
+                if conv_id and text.strip():
+                    features.add_message(conv_id, "assistant", text)
+
+            try:
+                await asyncio.shield(run_in_threadpool(persist))
+            except Exception:
+                logger.warning("Could not save the chat turn.", exc_info=True)
 
     return StreamingResponse(
         events(),
@@ -1567,6 +1652,24 @@ async def chat_stream(
 # ─────────────────────────────────────────────────────────
 #  ROUTES — METAL RATES
 # ─────────────────────────────────────────────────────────
+def _refresh_rates_if_stale() -> None:
+    """Fetch today's IBJA rates at most every 30 minutes when today's are missing."""
+    if os.getenv("FIN_AI_RATES_AUTO_FETCH", "true").lower() in {"0", "false", "no", "off"}:
+        return
+    today = date_type.today()
+    rows = db_exec("SELECT COUNT(*) AS n FROM metal_rates WHERE date=%s", (today,), fetch=True)
+    if rows and rows[0]["n"]:
+        return
+    if cache.get_json("ibja:attempted"):
+        return
+    cache.set_json("ibja:attempted", True, 1800)
+    try:
+        ibja.save(ibja.fetch(timeout=6), db_exec)
+        logger.info("Saved today's IBJA rates.")
+    except Exception as exc:
+        logger.warning("IBJA rate fetch failed (%s).", type(exc).__name__)
+
+
 @app.get("/metal-rates")
 def get_rates(date: str | None = None):
     """Rates for ``date`` (default today) or the latest earlier day available.
@@ -1580,6 +1683,11 @@ def get_rates(date: str | None = None):
             target = date_type.fromisoformat(date)
         except ValueError:
             raise HTTPException(400, detail="date must be YYYY-MM-DD.") from None
+    if target >= date_type.today():
+        try:
+            _refresh_rates_if_stale()
+        except Exception:
+            logger.warning("Rate refresh check failed.", exc_info=True)
     try:
         rows = db_exec(
             "SELECT metal, karat, price, date FROM metal_rates "
@@ -1604,6 +1712,7 @@ def get_rates(date: str | None = None):
     return {
         "rates": [{"metal": r["metal"], "karat": r["karat"], "price": r["price"]} for r in rows],
         "date": rate_date,
+        "source": "IBJA",
     }
 
 
@@ -1612,8 +1721,11 @@ def get_rates(date: str | None = None):
 app = CORSMiddleware(
     app=app,
     allow_origins=CORS_ALLOWED_ORIGINS,
-    allow_credentials=False,
+    # Credentials are needed for the httpOnly session cookies. Origins are an
+    # explicit allow-list (never "*"), which credentials require.
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Accept", "Authorization", "Content-Type"],
-    expose_headers=["Retry-After"],
+    allow_headers=["Accept", "Authorization", "Content-Type", "X-Requested-With", "X-Request-ID"],
+    expose_headers=["Retry-After", "X-Request-ID"],
 )
+app = RequestContextMiddleware(app)
