@@ -256,6 +256,34 @@ FEATURES_2026_12 = [
 ]
 
 
+FEATURES_2027_01 = [
+    "ALTER TABLE users ADD COLUMN referral_code VARCHAR(12) NULL DEFAULT NULL",
+    "CREATE UNIQUE INDEX uq_users_referral_code ON users (referral_code)",
+    "ALTER TABLE users ADD COLUMN referred_by INT NULL DEFAULT NULL",
+    "ALTER TABLE users ADD COLUMN referral_rewarded TINYINT(1) NOT NULL DEFAULT 0",
+    "ALTER TABLE user_settings ADD COLUMN streak_freezes INT NOT NULL DEFAULT 0",
+    """CREATE TABLE IF NOT EXISTS user_challenges (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        group_id CHAR(16) NULL,
+        household_id INT NULL,
+        template VARCHAR(40) NOT NULL,
+        title VARCHAR(120) NOT NULL,
+        rule_json TEXT NOT NULL,
+        saving DECIMAL(12,2) NOT NULL DEFAULT 0,
+        start_date DATE NOT NULL,
+        end_date DATE NOT NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'active',
+        self_reported TINYINT(1) NOT NULL DEFAULT 0,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        resolved_at DATETIME NULL DEFAULT NULL,
+        INDEX idx_ch_user (user_id, status),
+        INDEX idx_ch_group (group_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+]
+
+
 def _networth_tables() -> list[str]:
     from .networth import _TABLES  # local import: networth imports db too
     return list(_TABLES) + [
@@ -269,6 +297,7 @@ def migrations() -> list[tuple[int, str, list[str]]]:
         (1, "baseline schema", BASELINE + _networth_tables()),
         (2, "sessions, sync, chat history, insights, AI usage", FEATURES_2026_11),
         (3, "goal dates, households, two-factor sign-in, user settings", FEATURES_2026_12),
+        (4, "invites, streak freezes, challenges", FEATURES_2027_01),
     ]
 
 

@@ -119,7 +119,7 @@ class FakeTransactionCursor:
                 user = None
             self.result = user
         elif sql.startswith("insert into users"):
-            full_name, email, dob, password_hash = params
+            full_name, email, dob, password_hash = params[:4]  # then referred_by
             user = {
                 "id": len(self.connection.users) + 1,
                 "full_name": full_name,
@@ -132,7 +132,7 @@ class FakeTransactionCursor:
             self.connection.users.append(user)
             self.lastrowid = user["id"]
         elif sql.startswith("update users set full_name"):
-            full_name, dob, password_hash, user_id = params
+            full_name, dob, password_hash, _referrer, user_id = params
             for user in self.connection.users:
                 if user["id"] == user_id and not user["is_verified"]:
                     user.update(full_name=full_name, dob=dob, password_hash=password_hash)

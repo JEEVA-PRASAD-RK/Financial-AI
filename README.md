@@ -16,6 +16,10 @@ Fin AI is a financial assistant with a FastAPI backend and a static HTML/CSS/Jav
 - Household: shared budgets with family or flatmates (join with an invite code; members see totals, never transactions)
 - Two-factor sign-in with an authenticator app (QR setup, 8 one-time recovery codes)
 - Weekly money summary email every Monday (opt in on Profile) and a one-page monthly PDF report
+- Daily budget streak: days inside the daily allowance grow it; an over-budget day cools it (halves it) instead of resetting it; streak freezes absorb a bad day; badges at 7, 30 and 100 days
+- Weekly challenges picked from the user's own spending ("No food delivery this weekend; save ~₹350"), checked against statement data or self check-in, and household challenges done together
+- Finace Wrapped: a monthly shareable image with percentages and counts only (never amounts) and the user's invite code
+- Invite links (`auth.html?ref=CODE`): a friend who signs up starts with a challenge and both get a streak freeze
 - Signature violet accent, count-up numbers, staggered cards, a celebration when a goal is reached, category icons and illustrated empty states
 - FastAPI backend with MySQL (pooled connections)
 - Financial-rate endpoints and a separate gold/silver rate scraper
@@ -47,7 +51,7 @@ Open http://127.0.0.1:5517/auth.html. The frontend calls the API at `http://127.
 
 Database changes are versioned in `backend/migrations.py` and applied automatically at startup (`GET /health` reports `schema_version`).
 
-Tests: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth`
+Tests: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage`
 
 Weekly emails go out on Mondays from 9:00 (server time) to users who switched them on; set `FIN_AI_WEEKLY_EMAILS=false` to stop the sender on a server. Only one worker sends at a time (MySQL lock).
 
@@ -103,6 +107,7 @@ backend/
   features.py      goals, reminders, chat history, insights, categories, export/delete
   extras.py        money pulse, bills, forecast, household, settings, weekly email, PDF report
   twofactor.py     authenticator-app sign-in (TOTP), recovery codes
+  engage.py        streaks, challenges, Wrapped, invite rewards
   insights.py      monthly totals, budget status, the AI's view of the user's data
   sessions.py      cookie sessions, refresh tokens, Google sign-in
   migrations.py    versioned schema changes
@@ -125,6 +130,9 @@ frontend/
   finace-accent.css signature accent colour, motion and character styles
   finace-motion.js count-up numbers, card entrance, celebrations, category tiles, empty states
   household.html   shared household budgets
+  challenges.html  streak, badges, challenges and invites
+  wrapped.html     monthly shareable Wrapped image
+  finace-engage.js streak card, invite sharing, one-time celebrations
   transactions.html searchable, filterable transactions with CSV export
   sw.js, manifest.webmanifest  installable app
   ai-chat.js/.css  AI Advisor chat
