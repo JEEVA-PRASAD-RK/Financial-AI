@@ -1,0 +1,11 @@
+.git
+.venv
+node_modules
+PNG
+e2e
+frontend
+**/__pycache__
+**/*.pyc
+backend/.env
+*.log
+AUDIT_REPORT.pdf

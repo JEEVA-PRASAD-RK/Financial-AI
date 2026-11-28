@@ -22,7 +22,7 @@ if defined APP for %%I in ("%APP%") do set "APP=%%~fI"
 
 set "FRONTEND=%APP%\frontend"
 set "PYTHON=%APP%\.venv\Scripts\python.exe"
-set "URL=http://127.0.0.1:5517/auth.html"
+set "URL=http://localhost:5517/auth.html"
 
 echo.
 echo ==========================================

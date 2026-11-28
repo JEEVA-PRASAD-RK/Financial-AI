@@ -3,6 +3,7 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
   <script src="layout.js" defer></script>
   <script src="finace-motion.js" defer></script>
   <meta charset="UTF-8" />
@@ -42,7 +43,21 @@
     .txp-desc-preview { margin-bottom: 12px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-hover);
       color: var(--tx-pri); font-size: .76rem; overflow-wrap: anywhere; }
     .txp-page .sum-card { cursor: default; }
-    .upload-btn[disabled] { opacity: .5; cursor: not-allowed; transform: none; }
+    .upload-btn[disabled], .edit-btn[disabled] { opacity: .5; cursor: not-allowed; transform: none; }
+    .txp-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .txp-src { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--tx-sec); font-size: .62rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+    .txp-del { margin-left: 6px; border: 0; background: none; color: var(--tx-muted); cursor: pointer; font-size: .72rem; }
+    .txp-del:hover { color: var(--red); }
+    .txp-modal-box { max-width: 560px; }
+    .txp-area { width: 100%; min-height: 150px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .82rem; resize: vertical; }
+    .txp-preview { max-height: 220px; overflow: auto; margin-top: 10px; }
+    .txp-prow { display: flex; justify-content: space-between; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: .8rem; color: var(--tx-pri); }
+    .txp-prow small { color: var(--tx-muted); }
+    .txp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .txp-addr { padding: 10px 12px; border: 1px dashed var(--accent-line); border-radius: 10px; background: var(--accent-soft); color: var(--tx-pri); font-family: 'Space Grotesk', monospace; font-size: .86rem; word-break: break-all; }
+    .txp-steps { margin: 8px 0 0; padding-left: 18px; color: var(--tx-sec); font-size: .8rem; line-height: 1.6; }
+    .txp-log { margin-top: 10px; font-size: .74rem; color: var(--tx-muted); }
+    .txp-photo { max-width: 100%; max-height: 200px; border-radius: 10px; display: block; margin: 8px 0; }
     @media (max-width: 640px) {
       .txp-table .tx-table-header, .txp-table .tx-table-row { grid-template-columns: 62px minmax(0,1fr) 92px; }
       .txp-table .tx-table-header .tx-th:nth-child(3), .txp-table .tx-table-row > :nth-child(3) { display: none; }
@@ -93,9 +108,15 @@
         <div class="page-header-row">
           <div class="page-header-left">
             <h1>Your transactions</h1>
-            <p id="txp-period">From your latest bank statement</p>
+            <p id="txp-period">From your statements, bank SMS, receipts and cash entries</p>
           </div>
-          <button class="upload-btn" id="txp-export" type="button" disabled>⬇ Download CSV</button>
+          <div class="txp-actions">
+            <button class="upload-btn" id="txp-add-sms" type="button">📩 Paste bank SMS</button>
+            <button class="edit-btn" id="txp-add-receipt" type="button">🧾 Scan receipt</button>
+            <button class="edit-btn" id="txp-add-cash" type="button">💵 Add cash expense</button>
+            <button class="edit-btn" id="txp-auto" type="button">📬 Auto-import</button>
+            <button class="edit-btn" id="txp-export" type="button" disabled>⬇ CSV</button>
+          </div>
         </div>
 
         <div class="summary-strip">
@@ -150,6 +171,43 @@
     </div>
   </div>
 
+
+  <!-- Paste bank SMS -->
+  <div class="budget-edit-modal" id="txp-sms-modal" role="dialog" aria-modal="true" aria-labelledby="txp-sms-title">
+    <div class="budget-edit-box txp-modal-box">
+      <div class="be-title" id="txp-sms-title">📩 Paste bank SMS or alert e-mails</div>
+      <div class="be-sub">Copy one or many messages from your SMS app (UPI, debit card, NEFT alerts) and paste them here. Finace keeps only the payee, date and amount.</div>
+      <textarea class="txp-area" id="txp-sms-text" placeholder="Rs.450.00 debited from A/c XX1234 on 27-11-26 to VPA swiggy@icici. UPI Ref 412345678901"></textarea>
+      <div class="txp-preview" id="txp-sms-preview"></div>
+      <div class="be-actions"><button class="be-cancel" type="button" data-close>Cancel</button><button class="be-save" type="button" id="txp-sms-save" disabled>Add transactions</button></div>
+    </div>
+  </div>
+
+  <!-- Receipt / cash expense -->
+  <div class="budget-edit-modal" id="txp-cash-modal" role="dialog" aria-modal="true" aria-labelledby="txp-cash-title">
+    <div class="budget-edit-box txp-modal-box">
+      <div class="be-title" id="txp-cash-title">💵 Add a cash expense</div>
+      <div class="be-sub" id="txp-cash-sub">For spending that never shows in your bank: chai, auto fares, the vegetable market.</div>
+      <input type="file" id="txp-photo-input" accept="image/jpeg,image/png,image/webp" capture="environment" hidden />
+      <img class="txp-photo" id="txp-photo" alt="Receipt photo" hidden />
+      <div class="be-row"><label class="be-label" for="txp-cash-desc">What was it?</label><input class="be-input" id="txp-cash-desc" maxlength="200" placeholder="e.g. Saravana Bhavan lunch" /></div>
+      <div class="txp-grid2">
+        <div class="be-row"><label class="be-label" for="txp-cash-amt">Amount (₹)</label><input class="be-input" id="txp-cash-amt" type="number" min="1" step="0.01" inputmode="decimal" /></div>
+        <div class="be-row"><label class="be-label" for="txp-cash-date">Date</label><input class="be-input" id="txp-cash-date" type="date" /></div>
+      </div>
+      <div class="be-row"><label class="be-label" for="txp-cash-cat">Category</label><select class="be-input txp-select" id="txp-cash-cat" style="width:100%"></select></div>
+      <div class="be-actions"><button class="be-cancel" type="button" data-close>Cancel</button><button class="be-save" type="button" id="txp-cash-save">💾 Save</button></div>
+    </div>
+  </div>
+
+  <!-- Auto-import by e-mail -->
+  <div class="budget-edit-modal" id="txp-auto-modal" role="dialog" aria-modal="true" aria-labelledby="txp-auto-title">
+    <div class="budget-edit-box txp-modal-box">
+      <div class="be-title" id="txp-auto-title">📬 Auto-import by e-mail</div>
+      <div id="txp-auto-body" class="be-sub">Loading…</div>
+      <div class="be-actions"><button class="be-cancel" type="button" data-close>Close</button></div>
+    </div>
+  </div>
   <div class="budget-edit-modal" id="txp-cat-modal" role="dialog" aria-modal="true" aria-labelledby="txp-cat-title">
     <div class="budget-edit-box">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
@@ -214,7 +272,8 @@
       let type = String(t.type || t.txn_type || '').toLowerCase();
       if (type !== 'credit' && type !== 'debit') type = amount > 0 ? 'credit' : 'debit';
       amount = type === 'credit' ? Math.abs(amount) : -Math.abs(amount);
-      return { date: String(t.date || ''), desc: String(t.desc || t.description || t.narration || t.particulars || ''), amount, type, cat: t.cat || t.category || 'Others' };
+      return { date: String(t.date || ''), desc: String(t.desc || t.description || t.narration || t.particulars || ''), amount, type, cat: t.cat || t.category || 'Others',
+               source: t.source || 'statement', id: t.id || null };
     }
 
     // "01 Apr", "01/04/2026", "2026-04-01", "01-Apr-26" → { key: "2026-04", label: "Apr 2026" }
@@ -282,7 +341,9 @@
           slice.map(t => {
             const credit = t.amount > 0;
             return '<div class="tx-table-row"><div class="tx-td-date">' + esc(t.date) + '</div>' +
-              '<div class="tx-td-desc">' + (window.finaceUI && window.finaceUI.categoryTile ? window.finaceUI.categoryTile(t.cat, 32) : '') + '<div class="txp-desc-text"><div class="tx-td-desc-main" title="' + esc(t.desc) + '">' + esc(t.desc || '—') + '</div>' +
+              '<div class="tx-td-desc">' + (window.finaceUI && window.finaceUI.categoryTile ? window.finaceUI.categoryTile(t.cat, 32) : '') + '<div class="txp-desc-text"><div class="tx-td-desc-main" title="' + esc(t.desc) + '">' + esc(t.desc || '—') +
+              (t.source !== 'statement' ? '<span class="txp-src">' + esc(t.source) + '</span>' : '') +
+              (t.id ? '<button class="txp-del" type="button" data-del="' + t.id + '" title="Delete this entry" aria-label="Delete this entry">✕</button>' : '') + '</div>' +
               '<button class="txp-cat-btn" type="button" data-edit="' + t.index + '" title="Change category" aria-label="Category ' + esc(t.cat) + ', change">' +
               esc(t.cat) +
               '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg></button></div></div>' +
@@ -326,17 +387,15 @@
         return;
       }
       try {
-        const res = await fetch(API + '/statement/' + encodeURIComponent(user.id));
+        const res = await fetch(API + '/transactions/all');
         if (!res.ok) throw new Error();
-        const data = await res.json();
-        const s = data.statement;
-        if (!s) { emptyState('Add one on the <a href="dashboard.html">Dashboard</a> and every transaction shows up here, ready to search and sort.', 'statement', 'No statement yet'); return; }
-        const up = s.uploaded_at ? new Date(s.uploaded_at) : null;
-        if (up && !isNaN(up)) state.year = up.getFullYear();
-        $('txp-period').textContent = (s.period_label ? s.period_label + ' · ' : '') + (s.uploaded_at ? 'Uploaded ' + s.uploaded_at : 'From your latest bank statement');
-        let list = [];
-        try { list = JSON.parse(s.transactions_json || '[]'); } catch (_) {}
-        if (!Array.isArray(list) || !list.length) { emptyState('Your latest statement has no transactions.'); return; }
+        const list = (await res.json()).transactions || [];
+        if (!list.length) {
+          emptyState('Add a statement on the <a href="dashboard.html">Dashboard</a>, paste a bank SMS, or add a cash expense above. Everything shows up here, ready to search and sort.', 'statement', 'Nothing here yet');
+          ['txp-count', 'txp-in', 'txp-out', 'txp-net'].forEach(id => { $(id).textContent = '—'; });
+          return;
+        }
+        state.year = new Date().getFullYear();
         setTransactions(list);
       } catch (_) {
         emptyState("Can't load transactions right now. Check your connection and try again.");
@@ -423,6 +482,112 @@
     $('txp-cat-save').addEventListener('click', saveCategory);
     modal.addEventListener('click', e => { if (e.target === modal || e.target.closest('[data-close]')) closeEditor(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.classList.contains('open')) closeEditor(); });
+
+    /* ── Add: SMS, receipt, cash, auto-import ── */
+    const CATS = ['Food & Dining', 'Transport', 'Shopping', 'Health', 'Entertainment', 'Rent & Utilities', 'Mobile & Internet', 'Education', 'Others'];
+    const openModal = id => $(id).classList.add('open');
+    const closeModals = () => document.querySelectorAll('.budget-edit-modal.open').forEach(m => m.classList.remove('open'));
+    document.querySelectorAll('.budget-edit-modal').forEach(m => m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) m.classList.remove('open'); }));
+    const needUser = () => { if (window.finaceAuth.getUser()) return true; toast('🔒', 'Sign in to add transactions.'); return false; };
+    async function postJSON(path, body) {
+      const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Something went wrong.');
+      return d;
+    }
+
+    let smsTimer;
+    $('txp-add-sms').addEventListener('click', () => { if (!needUser()) return; $('txp-sms-text').value = ''; $('txp-sms-preview').innerHTML = ''; $('txp-sms-save').disabled = true; openModal('txp-sms-modal'); setTimeout(() => $('txp-sms-text').focus(), 50); });
+    $('txp-sms-text').addEventListener('input', () => {
+      clearTimeout(smsTimer);
+      smsTimer = setTimeout(async () => {
+        const text = $('txp-sms-text').value.trim();
+        if (text.length < 15) { $('txp-sms-preview').innerHTML = ''; $('txp-sms-save').disabled = true; return; }
+        try {
+          const d = await postJSON('/import/sms', { text, preview: true });
+          $('txp-sms-preview').innerHTML = d.count ? d.transactions.map(t => `<div class="txp-prow"><span>${esc(t.description)} <small>${esc(t.date)} · ${esc(t.category)}</small></span><b style="color:${t.amount > 0 ? 'var(--green)' : 'var(--red)'}">${t.amount > 0 ? '+' : '−'}${fmt(t.amount)}</b></div>`).join('')
+            : '<div class="txp-log">No debits or credits found yet. OTPs, reminders and declined payments are skipped.</div>';
+          $('txp-sms-save').disabled = !d.count;
+          $('txp-sms-save').textContent = d.count ? `Add ${d.count} transaction${d.count > 1 ? 's' : ''}` : 'Add transactions';
+        } catch (err) { $('txp-sms-preview').innerHTML = '<div class="txp-log">' + esc(err.message) + '</div>'; }
+      }, 300);
+    });
+    $('txp-sms-save').addEventListener('click', async () => {
+      try {
+        const d = await postJSON('/import/sms', { text: $('txp-sms-text').value });
+        closeModals(); toast('✅', d.added ? `Added ${d.added}` + (d.skipped ? `, ${d.skipped} were already here.` : '.') : 'All of those were already here.');
+        load();
+      } catch (err) { toast('⚠️', err.message); }
+    });
+
+    function openCash(prefill, fromReceipt) {
+      $('txp-cash-cat').innerHTML = CATS.map(c => `<option${c === (prefill.category || 'Food & Dining') ? ' selected' : ''}>${esc(c)}</option>`).join('');
+      $('txp-cash-desc').value = prefill.merchant || '';
+      $('txp-cash-amt').value = prefill.amount || '';
+      $('txp-cash-date').value = prefill.date || new Date().toISOString().slice(0, 10);
+      $('txp-cash-date').max = new Date().toISOString().slice(0, 10);
+      $('txp-cash-title').textContent = fromReceipt ? '🧾 Check the receipt' : '💵 Add a cash expense';
+      $('txp-cash-sub').textContent = fromReceipt ? 'Finace read this from your photo. Fix anything that looks wrong, then save.' : 'For spending that never shows in your bank: chai, auto fares, the vegetable market.';
+      $('txp-cash-modal').dataset.source = fromReceipt ? 'receipt' : 'manual';
+      openModal('txp-cash-modal');
+    }
+    $('txp-add-cash').addEventListener('click', () => { if (!needUser()) return; $('txp-photo').hidden = true; openCash({}, false); });
+    $('txp-add-receipt').addEventListener('click', () => { if (!needUser()) return; $('txp-photo-input').click(); });
+    $('txp-photo-input').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const img = $('txp-photo'); img.src = URL.createObjectURL(file); img.hidden = false;
+      toast('🔍', 'Reading your receipt…');
+      const fd = new FormData(); fd.append('file', file);
+      try {
+        const r = await fetch(API + '/receipts/scan', { method: 'POST', body: fd });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Could not read that receipt.');
+        openCash(d, true);
+      } catch (err) { toast('⚠️', err.message); openCash({}, true); }
+    });
+    $('txp-cash-save').addEventListener('click', async () => {
+      const amount = parseFloat($('txp-cash-amt').value);
+      const description = $('txp-cash-desc').value.trim();
+      if (!description || !(amount > 0)) { toast('⚠️', 'Add what it was and the amount.'); return; }
+      try {
+        await postJSON('/transactions/manual', { date: $('txp-cash-date').value, description, amount, kind: 'debit', category: $('txp-cash-cat').value, source: $('txp-cash-modal').dataset.source || 'manual' });
+        closeModals(); toast('✅', 'Saved.'); load();
+      } catch (err) { toast('⚠️', err.message); }
+    });
+
+    $('txp-auto').addEventListener('click', async () => {
+      if (!needUser()) return;
+      openModal('txp-auto-modal');
+      const body = $('txp-auto-body');
+      try {
+        const r = await fetch(API + '/import/address'); const d = await r.json();
+        if (!d.configured) {
+          body.innerHTML = 'Auto-import isn\'t switched on for this Finace server yet. Until then, paste bank SMS or upload statements on the Dashboard.';
+          return;
+        }
+        const log = (d.log || []).map(l => `<div>${l.status === 'ok' ? '✅' : l.status === 'error' ? '⚠️' : '•'} ${esc(l.detail || '')} <small>${esc((l.created_at || '').slice(0, 10))}</small></div>`).join('');
+        body.innerHTML = `<p>Forward bank e-mails to your private address. Statements (PDF or CSV) and transaction-alert e-mails are added automatically.</p>
+          <div class="txp-addr" id="txp-addr">${esc(d.address)}</div>
+          <div class="ch-actions" style="margin-top:8px"><button class="edit-btn" type="button" id="txp-addr-copy">Copy address</button><button class="edit-btn" type="button" id="txp-addr-new">Make a new address</button></div>
+          <ol class="txp-steps"><li>In Gmail or Outlook, add a forwarding rule for e-mails from your bank (for example <i>alerts@hdfcbank.net</i>) to this address.</li>
+          <li>Ask your bank for e-statements by e-mail. Password-protected PDFs can't be read: upload those on the Dashboard instead.</li>
+          <li>Keep this address private. Anyone who knows it could add transactions to your account; make a new one if it leaks.</li></ol>
+          ${log ? '<div class="txp-log"><b>Recent imports</b>' + log + '</div>' : ''}`;
+        $('txp-addr-copy').onclick = () => navigator.clipboard.writeText(d.address).then(() => toast('📋', 'Address copied.'));
+        $('txp-addr-new').onclick = async () => { if (confirm('Make a new address? The old one stops working.')) { await postJSON('/import/address/regenerate', {}); $('txp-auto').click(); } };
+      } catch (_) { body.textContent = "Can't load your import address right now."; }
+    });
+
+    $('txp-body').addEventListener('click', async e => {
+      const del = e.target.closest('[data-del]');
+      if (!del) return;
+      e.stopPropagation();
+      if (!confirm('Delete this entry?')) return;
+      await fetch(API + '/transactions/manual/' + encodeURIComponent(del.dataset.del), { method: 'DELETE' });
+      toast('🗑', 'Deleted.'); load();
+    }, true);
 
     load();
   })();

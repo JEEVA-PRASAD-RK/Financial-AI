@@ -435,34 +435,48 @@ async def inbound_email(request: Request):
 
 # ── Demo data (guided first run) ────────────────────────────────────────────
 def demo_transactions(today: date | None = None) -> list[dict]:
+    """Three months of believable spending: fixed bills on fixed days, everyday
+    spending on varied days and amounts (so it isn't mistaken for bills)."""
+    import random
+
     today = today or date.today()
     out = []
 
     def add(day: date, desc: str, amount: float, cat: str):
-        out.append({"date": day.strftime("%d/%m/%Y"), "desc": desc, "amount": amount,
-                    "type": "Credit" if amount > 0 else "Debit", "cat": cat})
-    for back in (2, 1, 0):
-        first = (today.replace(day=1) - timedelta(days=1)).replace(day=1) if back == 1 else today.replace(day=1)
-        if back == 2:
-            first = ((today.replace(day=1) - timedelta(days=1)).replace(day=1) - timedelta(days=1)).replace(day=1)
-        last_day = today if back == 0 else (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+        if day <= today:
+            out.append({"date": day.strftime("%d/%m/%Y"), "desc": desc, "amount": round(amount, 2),
+                        "type": "Credit" if amount > 0 else "Debit", "cat": cat})
+
+    first_this = today.replace(day=1)
+    months = []
+    m = first_this
+    for _ in range(3):
+        months.insert(0, m)
+        m = (m - timedelta(days=1)).replace(day=1)
+    for first in months:
+        rng = random.Random(first.toordinal())  # same sample every time for the same month
+        last = (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
         def on(d):
-            return first.replace(day=min(d, last_day.day))
+            return first.replace(day=min(d, last.day))
+        # Fixed income and bills
         add(on(1), "SALARY CREDIT DEMO TECH PVT LTD", 72000, "Salary / Income")
         add(on(2), "UPI/NETFLIX.COM", -649, "Entertainment")
         add(on(3), "AIRTEL POSTPAID BILL", -499, "Mobile & Internet")
         add(on(5), "RENT TRANSFER HOUSE OWNER", -18000, "Rent & Utilities")
-        add(on(7), "UPI/SWIGGY", -540 - back * 60, "Food & Dining")
-        add(on(9), "UPI/BIGBASKET", -2300, "Shopping")
-        add(on(12), "UPI/ZOMATO", -720, "Food & Dining")
-        add(on(14), "SIP AXIS ELSS TAX SAVER", -3000, "Investment")
-        add(on(16), "UPI/UBER INDIA", -410, "Transport")
-        add(on(19), "AMAZON PAY", -1900 + back * 300, "Shopping")
-        add(on(21), "UPI/SWIGGY", -460, "Food & Dining")
-        add(on(24), "APOLLO PHARMACY", -620, "Health")
-        add(on(27), "INDIAN OIL PETROL", -1500, "Transport")
-    return [t for t in out if datetime.strptime(t["date"], "%d/%m/%Y").date() <= today]
+        add(on(10), "SIP AXIS ELSS TAX SAVER", -3000, "Investment")
+        add(on(12), "TNEB ELECTRICITY BILL", -rng.randrange(900, 2100, 10), "Rent & Utilities")
+        # Everyday spending: varied days and amounts
+        for desc, cat, times, low, high in (
+            ("UPI/SWIGGY", "Food & Dining", (5, 9), 160, 720), ("UPI/ZOMATO", "Food & Dining", (2, 5), 180, 650),
+            ("UPI/BIGBASKET", "Shopping", (2, 4), 600, 2600), ("UPI/UBER INDIA", "Transport", (4, 9), 90, 480),
+            ("UPI/CHAI POINT", "Food & Dining", (4, 10), 40, 160), ("AMAZON PAY", "Shopping", (1, 3), 350, 3800),
+            ("INDIAN OIL PETROL", "Transport", (1, 3), 500, 1600), ("APOLLO PHARMACY", "Health", (0, 2), 120, 900),
+            ("PVR CINEMAS", "Entertainment", (0, 2), 300, 900),
+        ):
+            for _ in range(rng.randint(*times)):
+                add(on(rng.randint(1, last.day)), desc, -rng.randrange(low, high, 10), cat)
+    return sorted(out, key=lambda t: datetime.strptime(t["date"], "%d/%m/%Y"))
 
 
 @router.get("/demo")

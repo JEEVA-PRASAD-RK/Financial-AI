@@ -20,6 +20,13 @@ Fin AI is a financial assistant with a FastAPI backend and a static HTML/CSS/Jav
 - Weekly challenges picked from the user's own spending ("No food delivery this weekend; save ~₹350"), checked against statement data or self check-in, and household challenges done together
 - Finace Wrapped: a monthly shareable image with percentages and counts only (never amounts) and the user's invite code
 - Invite links (`auth.html?ref=CODE`): a friend who signs up starts with a challenge and both get a streak freeze
+- Phone notifications (web push): bills due tomorrow, card dues, challenge deadlines, paused streaks, Wrapped ready, advance tax; at most 3 a day
+- Fresh data without uploads: paste bank SMS / alert e-mails, scan a receipt photo (AI vision, Tesseract fallback), add cash expenses, or forward bank e-mails to a private import address
+- Finace Score (300–900) with its five parts and the one thing to fix first
+- Tax helper (old vs new regime with the user's numbers, 80C/80D/NPS found in transactions, advance-tax dates), credit card tracker, and bill splitting with UPI payment links
+- Tamil and Hindi interface (menus, buttons, headings) and AI replies in the chosen language
+- Guided first run with one-click sample data; team dashboard (active users, retention, feature use, AI cost); signed-in devices with sign-out controls
+- Statements encrypted at rest
 - Signature violet accent, count-up numbers, staggered cards, a celebration when a goal is reached, category icons and illustrated empty states
 - FastAPI backend with MySQL (pooled connections)
 - Financial-rate endpoints and a separate gold/silver rate scraper
@@ -56,6 +63,31 @@ Tests: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features
 Weekly emails go out on Mondays from 9:00 (server time) to users who switched them on; set `FIN_AI_WEEKLY_EMAILS=false` to stop the sender on a server. Only one worker sends at a time (MySQL lock).
 
 The rate scraper is optional and runs as its own process: `pip install -r backend/requirements-scraper.txt`, then `python -m backend.rates`.
+
+### One command with Docker
+
+```text
+copy backend\.env.example backend\.env      (fill in the values)
+docker compose up --build
+```
+
+This starts MySQL, Redis, the API and the website; open http://localhost:5517/auth.html. On Windows without Docker, `start-finace.bat` starts the API and website from the project's `.venv` and opens the browser.
+
+### Tests
+
+- Backend: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools`
+- Frontend syntax: `node scripts/check-frontend.mjs`
+- Browser (needs Finace running): `.venv\Scripts\python -m playwright install chromium` once, then `.venv\Scripts\python -m pytest e2e`. A throwaway account is created and removed; the AI chat is faked so no credits are spent.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs all three on every push, with a MySQL service.
+
+### Optional features: what to set up
+
+- **Phone notifications:** `python -m backend.push keys` prints a key pair; put the three lines in `backend/.env`. Notifications need HTTPS in production (localhost works for development). On iPhone they work after "Add to Home Screen".
+- **Forward-to-import:** pick a domain or subdomain for incoming mail (for example `in.yourdomain.com`), point its MX record at an inbound-parse service (SendGrid Inbound Parse or Mailgun Routes), and set the webhook URL to `https://<api>/inbound/email?secret=<FIN_AI_INBOUND_SECRET>`. Set `FIN_AI_IMPORT_DOMAIN` and `FIN_AI_INBOUND_SECRET`. Password-protected PDF statements can't be read; users upload those instead.
+- **Live bank data (Account Aggregator):** needs an agreement with an AA partner such as Setu or Finvu (an RBI-licensed consent flow). Not built yet: the SMS, receipt and e-mail imports cover fresh data until then.
+- **Team dashboard:** add team e-mails to `FIN_AI_ADMIN_EMAILS` (or set `users.is_admin = 1`); they get a "Team" item in the menu.
+- **Statement encryption key:** set `FIN_AI_DATA_KEY` (a Fernet key) in production so rotating the JWT secret never locks old statements.
 
 ## Running at scale
 
@@ -108,6 +140,13 @@ backend/
   extras.py        money pulse, bills, forecast, household, settings, weekly email, PDF report
   twofactor.py     authenticator-app sign-in (TOTP), recovery codes
   engage.py        streaks, challenges, Wrapped, invite rewards
+  push.py          web push subscriptions and the daily notification sender
+  imports.py       bank SMS parser, receipts, manual entries, inbound e-mail import, sample data
+  score.py         Finace Score
+  tax.py           old vs new regime, deductions, advance tax
+  tools.py         credit cards, bill splitting, language and UPI preferences
+  admin.py         usage events, team metrics, signed-in devices
+  crypto.py        encryption of stored statements
   insights.py      monthly totals, budget status, the AI's view of the user's data
   sessions.py      cookie sessions, refresh tokens, Google sign-in
   migrations.py    versioned schema changes
@@ -133,6 +172,14 @@ frontend/
   challenges.html  streak, badges, challenges and invites
   wrapped.html     monthly shareable Wrapped image
   finace-engage.js streak card, invite sharing, one-time celebrations
+  finace-notify.js turning phone notifications on and off
+  finace-i18n.js   Tamil and Hindi interface text
+  tools.html, tax.html, cards.html, split.html   money tools
+  admin.html       team dashboard
+  dashboard.js, profile.js   page scripts (moved out of the HTML)
+e2e/               browser tests (Playwright)
+scripts/           check-frontend.mjs
+deploy/nginx.conf  web server config used by docker-compose
   transactions.html searchable, filterable transactions with CSV export
   sw.js, manifest.webmanifest  installable app
   ai-chat.js/.css  AI Advisor chat
