@@ -55,7 +55,7 @@ from starlette.concurrency import run_in_threadpool
 
 from pydantic import BaseModel, Field
 
-from . import cache, db, engage, extras, features, ibja, insights, limits, llm, migrations, sessions, twofactor
+from . import admin, cache, crypto, db, engage, extras, features, ibja, imports, insights, limits, llm, migrations, push, score, sessions, tax, tools, twofactor
 from .auth import get_current_user, get_optional_current_user, require_user_id
 from .bank_parser import get_fastapi_router
 from .config import get_jwt_secret_key, get_mail_config
@@ -84,6 +84,7 @@ EMAIL_PATTERN = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DOCUMENT_FOLDERS = (PROJECT_ROOT / "documents", Path(__file__).resolve().parent / "documents")
 
+LANGUAGE_NAMES = {"hi": "Hindi", "ta": "Tamil"}
 SYSTEM_PROMPT = """You are Finace AI, a friendly personal-finance assistant for people in India.
 - Give practical, specific guidance in plain language. Use ₹ and Indian conventions (lakh/crore, CIBIL, EPF, PPF, NPS, SIP, ELSS, old vs new tax regime).
 - Lead with the direct answer, then short sections or bullet points. Use Markdown: short headings, bullet lists, and tables for comparisons. Avoid filler and repetition.
@@ -169,6 +170,10 @@ def _initialise_database() -> None:
         logger.exception("Database migrations failed; the API will start but some features may not work.")
     _purge_expired_auth_rows()
     sessions.purge_expired()
+    try:
+        crypto.encrypt_existing()  # statements saved before encryption existed
+    except Exception:
+        logger.exception("Encrypting existing statements failed; they stay readable and will be retried.")
 
 
 def _purge_expired_auth_rows() -> None:
@@ -235,12 +240,14 @@ async def lifespan(_app: FastAPI):
     weekly = None
     if os.getenv("FIN_AI_WEEKLY_EMAILS", "true").lower() not in {"0", "false", "no", "off"}:
         weekly = asyncio.create_task(extras.weekly_loop(stop))
+    pushes = asyncio.create_task(push.push_loop(stop))
     try:
         yield
     finally:
         stop.set()
         if weekly is not None:
             weekly.cancel()
+        pushes.cancel()
         await llm.aclose()
 
 
@@ -278,6 +285,8 @@ app.include_router(features.router)
 app.include_router(extras.router)
 app.include_router(twofactor.router)
 app.include_router(engage.router)
+for _router in (imports.router, admin.router, score.router, tax.router, tools.router, push.router):
+    app.include_router(_router)
 
 
 # ─────────────────────────────────────────────────────────
@@ -733,6 +742,7 @@ def verify_otp(
         sessions.start(response, user["id"], token, request.headers.get("user-agent"))
     # Send the welcome email after responding so sign-up isn't slowed by SMTP.
     background_tasks.add_task(send_welcome_email, user["email"], user["full_name"])
+    admin.record_event(user["id"], "signup")
     try:
         engage.on_account_verified(user["id"])  # invite rewards, if they came with a link
     except Exception:
@@ -759,6 +769,7 @@ def login(request: Request, email: str = Form(...), password: str = Form(...), r
     if user.get("totp_enabled"):
         # Password is right; the session starts only after the app code.
         return {"two_factor_required": True, "challenge": twofactor.make_challenge(user["id"])}
+    admin.record_event(user["id"], "login")
     token = make_token(user["id"], user["email"])
     if response is not None:
         sessions.start(response, user["id"], token, request.headers.get("user-agent"))
@@ -926,6 +937,7 @@ def two_factor_verify(body: TwoFactorIn, request: Request, response: Response):
     payload = _session_user(user_id)
     token = make_token(user_id, payload["user"]["email"])
     sessions.start(response, user_id, token, request.headers.get("user-agent"))
+    admin.record_event(user_id, "login_2fa")
     return {**payload, "token": token, "message": "Login successful."}
 
 
@@ -965,6 +977,7 @@ async def auth_google(body: GoogleCredential, request: Request, response: Respon
     if not created and await run_in_threadpool(twofactor.is_enabled, user["id"]):
         return {"two_factor_required": True, "challenge": twofactor.make_challenge(user["id"])}
     payload = await run_in_threadpool(_session_user, user["id"])
+    await run_in_threadpool(admin.record_event, user["id"], "signup" if created else "login_google")
     token = make_token(user["id"], email)
     await run_in_threadpool(sessions.start, response, user["id"], token, request.headers.get("user-agent"))
     return {**payload, "token": token, "is_new": created}
@@ -1087,7 +1100,8 @@ def save_statement(
     if not isinstance(transactions, list) or not isinstance(categories, dict):
         raise HTTPException(400, detail="Statement data has an unexpected format.")
     transactions = features.apply_rules(user_id, [t for t in transactions if isinstance(t, dict)])
-    transactions_json = json.dumps(transactions)
+    transactions_json = crypto.seal(json.dumps(transactions))
+    admin.record_event(user_id, "statement_saved", str(len(transactions)))
     with db.transaction() as cursor:
         # Keep the last 12 statements so monthly charts have history.
         cursor.execute(
@@ -1130,7 +1144,7 @@ def get_statement(user_id: int, current_user: dict = Depends(get_current_user)):
             "total_income": float(r["total_income"]) if r.get("total_income") else 0,
             "total_expense": float(r["total_expense"]) if r.get("total_expense") else 0,
             "uploaded_at": r["uploaded_at"].strftime("%d %b %Y") if r.get("uploaded_at") else "",
-            "transactions_json": r.get("transactions_json", "[]"),
+            "transactions_json": crypto.open_text(r.get("transactions_json"), "[]"),
             "cat_totals_json": r.get("cat_totals_json", "{}"),
         }
     }
@@ -1505,6 +1519,10 @@ async def _prepare_chat(
         message = f"Please review the attached file ({file_name}) and summarise the key financial points."
 
     system = SYSTEM_PROMPT
+    language = await run_in_threadpool(tools.user_language, current_user and current_user["id"])
+    if language in LANGUAGE_NAMES:
+        system += (f"\n\nReply in {LANGUAGE_NAMES[language]} (use its script), keeping numbers, ₹ amounts and "
+                   "product names like SIP, EMI, UPI as they are, unless the user writes in another language.")
     if user_id is not None:
         if current_user is None:
             raise HTTPException(status_code=401, detail="Authentication required.")
@@ -1623,6 +1641,7 @@ async def chat(
     await run_in_threadpool(_check_allowance, current_user)
     prepared = await _prepare_chat(message, chat_history, user_id, file, current_user)
     conv_id = await run_in_threadpool(_open_conversation, current_user, conversation_id, prepared.message)
+    await run_in_threadpool(admin.record_event, current_user and current_user["id"], "chat_message")
     usage: dict = {}
     reply = await llm.chat(list(prepared), model=prepared.model, usage=usage)
     await run_in_threadpool(_record_usage, current_user and current_user["id"], usage)
@@ -1650,6 +1669,7 @@ async def chat_stream(
     await run_in_threadpool(_check_allowance, current_user)
     prepared = await _prepare_chat(message, chat_history, user_id, file, current_user)
     conv_id = await run_in_threadpool(_open_conversation, current_user, conversation_id, prepared.message)
+    await run_in_threadpool(admin.record_event, current_user and current_user["id"], "chat_message")
     if conv_id and regenerate and conversation_id:
         # Same question again: replace the previous answer instead of repeating the question.
         await run_in_threadpool(features.drop_last_assistant, conv_id)

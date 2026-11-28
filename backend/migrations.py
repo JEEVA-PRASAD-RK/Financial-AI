@@ -284,6 +284,134 @@ FEATURES_2027_01 = [
 ]
 
 
+FEATURES_2027_02 = [
+    # Phone notifications
+    """CREATE TABLE IF NOT EXISTS push_subscriptions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        endpoint_hash CHAR(64) NOT NULL,
+        endpoint TEXT NOT NULL,
+        p256dh VARCHAR(255) NOT NULL,
+        auth VARCHAR(255) NOT NULL,
+        user_agent VARCHAR(200) NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_push_endpoint (endpoint_hash),
+        INDEX idx_push_user (user_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS push_log (
+        user_id INT NOT NULL,
+        push_key VARCHAR(120) NOT NULL,
+        sent_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, push_key),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    # Fresh data: SMS, receipts, manual entries, email import
+    """CREATE TABLE IF NOT EXISTS manual_transactions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        txn_date DATE NOT NULL,
+        description VARCHAR(200) NOT NULL,
+        amount DECIMAL(14,2) NOT NULL,
+        category VARCHAR(60) NOT NULL DEFAULT 'Others',
+        source VARCHAR(12) NOT NULL DEFAULT 'manual',
+        fingerprint CHAR(40) NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_manual_fp (user_id, fingerprint),
+        INDEX idx_manual_user (user_id, txn_date),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS import_log (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        source VARCHAR(12) NOT NULL,
+        status VARCHAR(12) NOT NULL,
+        detail VARCHAR(255) NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_import_user (user_id, created_at),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    "ALTER TABLE users ADD COLUMN import_token VARCHAR(16) NULL DEFAULT NULL",
+    "CREATE UNIQUE INDEX uq_users_import_token ON users (import_token)",
+    "ALTER TABLE user_statements ADD COLUMN source VARCHAR(12) NOT NULL DEFAULT 'upload'",
+    # Finace Score history
+    """CREATE TABLE IF NOT EXISTS finace_scores (
+        user_id INT NOT NULL,
+        month CHAR(7) NOT NULL,
+        score INT NOT NULL,
+        components_json TEXT NOT NULL,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, month),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    # Tax helper, credit cards, splits
+    """CREATE TABLE IF NOT EXISTS tax_profiles (
+        user_id INT NOT NULL,
+        fy CHAR(7) NOT NULL,
+        data_json TEXT NOT NULL,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, fy),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS user_cards (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        name VARCHAR(60) NOT NULL,
+        last4 CHAR(4) NULL,
+        statement_day TINYINT NOT NULL,
+        due_day TINYINT NOT NULL,
+        card_limit DECIMAL(12,2) NOT NULL DEFAULT 0,
+        current_due DECIMAL(12,2) NOT NULL DEFAULT 0,
+        min_due DECIMAL(12,2) NOT NULL DEFAULT 0,
+        paid_for_cycle CHAR(7) NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_cards_user (user_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS splits (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        title VARCHAR(80) NOT NULL,
+        total DECIMAL(12,2) NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_splits_user (user_id, created_at),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS split_shares (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        split_id INT NOT NULL,
+        name VARCHAR(60) NOT NULL,
+        amount DECIMAL(12,2) NOT NULL,
+        is_me TINYINT(1) NOT NULL DEFAULT 0,
+        settled_at DATETIME NULL DEFAULT NULL,
+        FOREIGN KEY (split_id) REFERENCES splits(id) ON DELETE CASCADE
+    )""",
+    "ALTER TABLE users ADD COLUMN upi_id VARCHAR(60) NULL DEFAULT NULL",
+    "ALTER TABLE users ADD COLUMN language VARCHAR(5) NOT NULL DEFAULT 'en'",
+    "ALTER TABLE user_settings ADD COLUMN advance_tax_reminders TINYINT(1) NOT NULL DEFAULT 0",
+    # Admin metrics and account activity
+    "ALTER TABLE users ADD COLUMN is_admin TINYINT(1) NOT NULL DEFAULT 0",
+    """CREATE TABLE IF NOT EXISTS user_activity (
+        user_id INT NOT NULL,
+        day DATE NOT NULL,
+        PRIMARY KEY (user_id, day),
+        INDEX idx_activity_day (day),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS user_events (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NULL,
+        event VARCHAR(40) NOT NULL,
+        meta VARCHAR(200) NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_events_event (event, created_at),
+        INDEX idx_events_user (user_id, created_at)
+    )""",
+    "ALTER TABLE refresh_tokens ADD COLUMN last_used_at DATETIME NULL DEFAULT NULL",
+    "ALTER TABLE refresh_tokens ADD COLUMN ip VARCHAR(45) NULL DEFAULT NULL",
+]
+
+
 def _networth_tables() -> list[str]:
     from .networth import _TABLES  # local import: networth imports db too
     return list(_TABLES) + [
@@ -298,6 +426,7 @@ def migrations() -> list[tuple[int, str, list[str]]]:
         (2, "sessions, sync, chat history, insights, AI usage", FEATURES_2026_11),
         (3, "goal dates, households, two-factor sign-in, user settings", FEATURES_2026_12),
         (4, "invites, streak freezes, challenges", FEATURES_2027_01),
+        (5, "push, imports, score, tax, cards, splits, admin, activity", FEATURES_2027_02),
     ]
 
 

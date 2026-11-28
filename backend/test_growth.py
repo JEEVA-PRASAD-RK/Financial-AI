@@ -39,7 +39,8 @@ TXNS = [
 
 class InsightTests(unittest.TestCase):
     def setUp(self):
-        self.patches = [mock.patch.object(insights, "_statements", return_value=[statement(TXNS)])]
+        self.patches = [mock.patch.object(insights, "_statements", return_value=[statement(TXNS)]),
+                        mock.patch.object(insights, "_manual_rows", return_value=[])]
         for p in self.patches:
             p.start()
 
@@ -126,6 +127,7 @@ class TwoFactorTests(unittest.TestCase):
 class ReportTests(unittest.TestCase):
     def test_monthly_pdf(self):
         with mock.patch.object(insights, "_statements", return_value=[statement(TXNS)]), \
+             mock.patch.object(insights, "_manual_rows", return_value=[]), \
              mock.patch.object(insights, "budget_status", return_value=[{"category": "Food & Dining", "limit": 3000, "spent": 3900, "pct": 130}]), \
              mock.patch.object(extras.db, "execute", return_value=[{"name": "Trip", "target": 50000, "saved": 10000, "target_date": date(2027, 6, 1)}]):
             pdf, name = extras.build_monthly_pdf({"id": 1, "full_name": "Asha Test"}, "2026-11")

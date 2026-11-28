@@ -202,6 +202,8 @@ def enable(body: CodeIn, current_user: dict = Depends(get_current_user)):
     codes = new_recovery_codes()
     db.execute("UPDATE users SET totp_enabled=1, totp_recovery=%s WHERE id=%s",
                (json.dumps([_hash_recovery(c) for c in codes]), current_user["id"]))
+    from .admin import record_event
+    record_event(current_user["id"], "2fa_on")
     return {"enabled": True, "recovery_codes": codes}
 
 
@@ -217,4 +219,6 @@ def disable(body: DisableIn, current_user: dict = Depends(get_current_user)):
     if not check_second_factor(current_user["id"], body.code):
         raise HTTPException(400, detail="That code didn't match.")
     db.execute("UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_recovery=NULL WHERE id=%s", (current_user["id"],))
+    from .admin import record_event
+    record_event(current_user["id"], "2fa_off")
     return {"enabled": False}

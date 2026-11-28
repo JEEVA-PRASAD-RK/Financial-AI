@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from . import db, insights, sessions
+from . import crypto, db, insights, sessions
 from .auth import get_current_user
 
 router = APIRouter(tags=["Account data"])
@@ -385,7 +385,7 @@ def fix_category(body: CategoryFix, current_user: dict = Depends(get_current_use
         row = cur.fetchone()
         if not row:
             raise HTTPException(404, detail="No statement saved yet.")
-        txns = [t for t in json.loads(row["transactions_json"] or "[]") if isinstance(t, dict)]
+        txns = [t for t in crypto.open_json(row["transactions_json"], []) if isinstance(t, dict)]
         changed = 0
         for txn in txns:
             desc = str(txn.get("desc") or "")
@@ -401,8 +401,14 @@ def fix_category(body: CategoryFix, current_user: dict = Depends(get_current_use
                 totals[txn.get("cat") or "Others"] = round(totals.get(txn.get("cat") or "Others", 0) + abs(amount), 2)
         cur.execute(
             "UPDATE user_statements SET transactions_json=%s, cat_totals_json=%s WHERE id=%s",
-            (json.dumps(txns), json.dumps(totals), row["id"]),
+            (crypto.seal(json.dumps(txns)), json.dumps(totals), row["id"]),
         )
+    # SMS, receipt and manual rows follow the same correction.
+    manual = db.execute("SELECT id, description FROM manual_transactions WHERE user_id=%s", (user_id,), fetch=True) or []
+    for m in manual:
+        if m["description"] == body.description or (body.apply_to_similar and key and merchant_key(m["description"]) == key):
+            db.execute("UPDATE manual_transactions SET category=%s WHERE id=%s", (body.category.strip(), m["id"]))
+            changed += 1
     return {"updated": changed, "rule": key if body.apply_to_similar else None}
 
 
@@ -439,7 +445,7 @@ def export_account(current_user: dict = Depends(get_current_user)):
     data["reminders"] = [_json_or_raw(r["payload"]) for r in data["reminders"]]
     for statement in data["statements"]:
         try:
-            statement["transactions"] = json.loads(statement.pop("transactions_json") or "[]")
+            statement["transactions"] = crypto.open_json(statement.pop("transactions_json"), [])
         except ValueError:
             statement["transactions"] = []
     for item in data["assets_and_liabilities"]:

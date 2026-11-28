@@ -315,6 +315,16 @@ def start_challenge(user_id: int, idea: dict, with_household: bool = False) -> i
                  idea["saving"], idea["start_date"], idea["end_date"], status))
             if uid == user_id:
                 new_id = cur.lastrowid
+    from .admin import record_event
+    record_event(user_id, "challenge_accepted", idea["template"][:40])
+    if others:
+        try:
+            from . import push
+            name = (db.execute("SELECT full_name FROM users WHERE id=%s", (user_id,), fetch=True) or [{}])[0].get("full_name") or "Someone"
+            push.notify_users(others, f"{name.split(' ')[0]} started a household challenge",
+                              f"{idea['title']}. Join in?", "challenges.html", key=f"hh_invite:{group_id}")
+        except Exception:
+            pass
     return new_id
 
 
