@@ -13,7 +13,7 @@ import json
 import re
 from datetime import date, datetime
 
-from . import db
+from . import crypto, db
 
 MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
@@ -55,7 +55,7 @@ def _statements(user_id: int, limit: int = 12) -> list[dict]:
 
 def _transactions(row: dict) -> list[dict]:
     try:
-        items = json.loads(row.get("transactions_json") or "[]")
+        items = crypto.open_json(row.get("transactions_json"), [])
     except ValueError:
         return []
     return [t for t in items if isinstance(t, dict)]
@@ -75,26 +75,15 @@ def _signed_amount(txn: dict) -> float:
 
 
 def monthly_totals(user_id: int, months: int = 6) -> list[dict]:
-    """Income/expense per calendar month across saved statements (deduplicated)."""
-    seen: set[tuple] = set()
+    """Income/expense per calendar month across statements and manual entries."""
     buckets: dict[str, dict] = {}
-    for row in _statements(user_id):
-        fallback_year = (row.get("uploaded_at") or datetime.now()).year
-        for txn in _transactions(row):
-            when = parse_txn_date(txn.get("date"), fallback_year)
-            if when is None:
-                continue
-            amount = _signed_amount(txn)
-            key = (when.isoformat(), str(txn.get("desc") or "")[:60], round(amount, 2))
-            if key in seen:
-                continue  # the same transaction appears in overlapping statements
-            seen.add(key)
-            bucket = buckets.setdefault(when.strftime("%Y-%m"), {"income": 0.0, "expense": 0.0, "count": 0})
-            if amount >= 0:
-                bucket["income"] += amount
-            else:
-                bucket["expense"] += -amount
-            bucket["count"] += 1
+    for txn in all_transactions(user_id):
+        bucket = buckets.setdefault(txn["date"].strftime("%Y-%m"), {"income": 0.0, "expense": 0.0, "count": 0})
+        if txn["amount"] >= 0:
+            bucket["income"] += txn["amount"]
+        else:
+            bucket["expense"] += -txn["amount"]
+        bucket["count"] += 1
     ordered = sorted(buckets.items())[-months:]
     return [{"month": k, "income": round(v["income"], 2), "expense": round(v["expense"], 2), "count": v["count"]}
             for k, v in ordered]
@@ -201,8 +190,27 @@ def all_transactions(user_id: int) -> list[dict]:
             if key in seen or not amount:
                 continue
             seen.add(key)
-            out.append({"date": when, "desc": desc, "amount": amount, "cat": str(txn.get("cat") or "Others")})
+            out.append({"date": when, "desc": desc, "amount": amount, "cat": str(txn.get("cat") or "Others"),
+                        "source": "statement"})
+    # SMS, receipts, manual and e-mail-alert rows. A row the statement already
+    # has (same amount within a day) is the same payment: count it once.
+    on_statement = {(t["date"].toordinal() + shift, round(t["amount"], 2)) for t in out for shift in (-1, 0, 1)}
+    for row in _manual_rows(user_id):
+        amount = round(float(row["amount"]), 2)
+        if (row["txn_date"].toordinal(), amount) in on_statement:
+            continue
+        out.append({"date": row["txn_date"], "desc": row["description"], "amount": amount,
+                    "cat": row["category"] or "Others", "source": row["source"], "manual_id": row["id"]})
     return sorted(out, key=lambda t: t["date"])
+
+
+def _manual_rows(user_id: int) -> list[dict]:
+    try:
+        return db.execute(
+            "SELECT id, txn_date, description, amount, category, source FROM manual_transactions "
+            "WHERE user_id=%s ORDER BY txn_date DESC LIMIT 2000", (user_id,), fetch=True) or []
+    except Exception:  # table not there yet (older schema)
+        return []
 
 
 # ── Bills and subscriptions ─────────────────────────────────────────────────

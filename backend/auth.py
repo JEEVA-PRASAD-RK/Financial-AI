@@ -99,6 +99,11 @@ def get_current_user(
     changed_at = user.pop("password_changed_at", None)
     if changed_at is not None and issued_at < calendar.timegm(changed_at.timetuple()):
         raise _unauthorized("Your session has ended. Please sign in again.")
+    try:
+        from .admin import record_activity  # local import: admin imports this module
+        record_activity(user["id"])
+    except Exception:
+        pass
     return user
 
 
