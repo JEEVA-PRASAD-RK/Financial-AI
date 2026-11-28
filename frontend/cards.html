@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script src="theme-controller.js"></script>
+  <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
+  <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Credit cards — Finace</title>
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet">
+  <script>try{var t=localStorage.getItem('ft_theme')||localStorage.getItem('finace_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
+  <link rel="stylesheet" href="app-shell.css" />
+  <link rel="stylesheet" href="theme-common.css" />
+  <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script src="cursor-light.js" defer></script>
+  <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <style>
+    .pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .pg-section { margin: 18px 0 10px; color: var(--tx-sec); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .pg-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+    .pg-big { color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: clamp(1.6rem, 3.4vw, 2.4rem); font-weight: 700; line-height: 1.1; }
+    .pg-sub { color: var(--tx-sec); font-size: .84rem; line-height: 1.5; }
+    .pg-note { color: var(--tx-muted); font-size: .74rem; line-height: 1.5; }
+    .pg-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+    .pg-form label { display: block; margin-bottom: 5px; color: var(--tx-sec); font-size: .72rem; font-weight: 600; }
+    .pg-input { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .86rem; }
+    .pg-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .pg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pg-chip { padding: 3px 10px; border-radius: 999px; background: var(--bg-hover); color: var(--tx-sec); font-size: .74rem; font-weight: 600; white-space: nowrap; }
+    .pg-chip.good { background: var(--green-dim); color: var(--green); }
+    .pg-chip.warn { background: var(--amber-dim); color: var(--amber); }
+    .pg-chip.bad { background: var(--red-dim); color: var(--red); }
+    .pg-chip.accent { background: var(--accent-soft); color: var(--tx-pri); }
+    .pg-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--bg-hover); }
+    .pg-fill { height: 100%; border-radius: 99px; background: var(--accent-grad); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+    .pg-fill.warn { background: var(--amber); } .pg-fill.bad { background: var(--red); }
+    .pg-list { display: flex; flex-direction: column; }
+    .pg-li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--border); color: var(--tx-pri); font-size: .84rem; }
+    .pg-li:last-child { border-bottom: 0; }
+    .pg-li small { color: var(--tx-muted); }
+    .card h3 { margin: 0; color: var(--tx-pri); font-size: 1rem; font-weight: 600; }
+    .cc-card { display: flex; flex-direction: column; gap: 10px; }
+    .cc-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .cc-name { color: var(--tx-pri); font-size: 1rem; font-weight: 600; }
+    .cc-num { color: var(--tx-muted); font-family: 'Space Grotesk', monospace; font-size: .8rem; letter-spacing: .12em; }
+    .cc-due { color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: 1.5rem; font-weight: 700; }
+    .cc-warn { padding: 8px 10px; border-radius: 10px; background: var(--amber-dim); color: var(--tx-pri); font-size: .78rem; line-height: 1.45; }
+    .cc-modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  </style>
+  <link rel="stylesheet" href="finace-accent.css" />
+</head>
+<body class="capitalio-page capitalio-dashboard-page">
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sb-brand">
+        <div class="sb-icon">
+          <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
+            onerror="this.style.display='none';this.parentElement.innerHTML='💼'" />
+        </div>
+        <div><div class="sb-name">Finace</div><div class="sb-sub">Smart Finance Assistant</div></div>
+      </div>
+      <nav class="sb-nav" aria-label="Main"></nav>
+      <div class="sb-user">
+        <div class="sb-user-row">
+          <a class="sb-av" id="sb-av" href="profile.html" title="My Profile" aria-label="Open profile">G</a>
+          <div class="sb-profile-copy">
+            <a class="sb-uname" id="sb-uname" href="profile.html">Guest</a>
+            <div class="sb-uemail" id="sb-uemail">Not logged in</div>
+          </div>
+        </div>
+        <button class="sb-logout" id="sb-logout-btn" style="display:none">→ Logout</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="top-nav">
+        <div class="top-nav-title">
+          <h1>Credit cards</h1>
+          <div class="tn-meta"><span>Due dates, reminders and interest</span></div>
+        </div>
+        <div class="top-nav-right"><div id="finace-theme-toggle" aria-label="Theme"></div></div>
+      </div>
+      <div class="content" id="page-content">
+        <div class="card"><div class="empty-state">Loading your cards…</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="budget-edit-modal" id="cc-modal" role="dialog" aria-modal="true" aria-labelledby="cc-title">
+    <div class="budget-edit-box">
+      <div class="be-title" id="cc-title">Add a credit card</div>
+      <div class="be-sub">Only the last 4 digits, never the full card number.</div>
+      <div class="cc-modal-grid">
+        <div class="be-row" style="grid-column:1/-1"><label class="be-label" for="cc-name">Card name</label><input class="be-input" id="cc-name" maxlength="60" placeholder="e.g. HDFC Millennia" /></div>
+        <div class="be-row"><label class="be-label" for="cc-last4">Last 4 digits</label><input class="be-input" id="cc-last4" maxlength="4" inputmode="numeric" /></div>
+        <div class="be-row"><label class="be-label" for="cc-card_limit">Credit limit (₹)</label><input class="be-input" id="cc-card_limit" type="number" min="0" /></div>
+        <div class="be-row"><label class="be-label" for="cc-statement_day">Statement day</label><input class="be-input" id="cc-statement_day" type="number" min="1" max="31" /></div>
+        <div class="be-row"><label class="be-label" for="cc-due_day">Due day</label><input class="be-input" id="cc-due_day" type="number" min="1" max="31" /></div>
+        <div class="be-row"><label class="be-label" for="cc-current_due">This bill (₹)</label><input class="be-input" id="cc-current_due" type="number" min="0" /></div>
+        <div class="be-row"><label class="be-label" for="cc-min_due">Minimum due (₹)</label><input class="be-input" id="cc-min_due" type="number" min="0" /></div>
+      </div>
+      <div class="pg-note" id="cc-msg" style="color:var(--red)"></div>
+      <div class="be-actions"><button class="be-cancel" type="button" data-close>Cancel</button><button class="be-save" type="button" id="cc-save">💾 Save</button></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status"><span id="toast-icon">✅</span><span id="toast-text">Done!</span></div>
+  <div class="ai-advisor-wrap">
+    <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+    const API = window.FINACE_API_BASE;
+    const $ = id => document.getElementById(id);
+    let ui, esc;
+    const inr = n => (Number(n) < 0 ? '−' : '') + '₹' + Math.round(Math.abs(Number(n) || 0)).toLocaleString('en-IN');
+    function toast(icon, text) {
+      $('toast-icon').textContent = icon; $('toast-text').textContent = text;
+      $('toast').classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('show'), 2800);
+    }
+    async function api(path, method, body) {
+      const res = await fetch(API + path, method ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) } : undefined);
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof out.detail === 'string' ? out.detail : (Array.isArray(out.detail) && out.detail[0] && out.detail[0].msg) || 'Something went wrong.');
+      return out;
+    }
+    function guest(kind, title, text) {
+      ui.showGuestBanner('You are browsing as a guest. Sign in to use this.');
+      $('page-content').innerHTML = '<div class="card">' + ui.emptyState(kind, title, text) + '</div>';
+    }
+    let cards = [], editing = null;
+    function guestView() { guest('bills', 'Credit card tracker', '<a href="auth.html">Sign in</a> to track due dates and avoid late fees.'); }
+    function cardHTML(c) {
+      const due = new Date(c.due_date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      const chip = c.paid ? `<span class="pg-chip good">Paid${c.paid_detected ? ' (found in your transactions)' : ''}</span>`
+        : c.current_due <= 0 ? '<span class="pg-chip">No bill this cycle</span>'
+        : `<span class="pg-chip ${c.days_left <= 3 ? 'bad' : c.days_left <= 7 ? 'warn' : 'accent'}">${c.days_left < 0 ? 'Overdue' : c.days_left === 0 ? 'Due today' : 'Due in ' + c.days_left + ' days'} · ${due}</span>`;
+      const util = c.utilisation;
+      return `<article class="card cc-card">
+        <div class="cc-top"><div><div class="cc-name">${esc(c.name)}</div><div class="cc-num">${c.last4 ? '•••• ' + esc(c.last4) : ''}</div></div>${chip}</div>
+        <div><div class="pg-note">Bill this cycle</div><div class="cc-due">${inr(c.current_due)}</div><div class="pg-note">Minimum ${inr(c.min_due)} · statement on the ${c.statement_day}${['th','st','nd','rd'][(c.statement_day % 10 < 4 && Math.floor(c.statement_day / 10) !== 1) ? c.statement_day % 10 : 0]}</div></div>
+        ${util !== null ? `<div><div class="pg-row" style="justify-content:space-between"><span class="pg-note">Limit used</span><span class="pg-note">${util}%</span></div><div class="pg-track"><div class="pg-fill${util > 50 ? ' bad' : util > 30 ? ' warn' : ''}" style="width:${Math.min(100, util)}%"></div></div>${util > 30 ? '<div class="pg-note">Keeping it under 30% helps your CIBIL score.</div>' : ''}</div>` : ''}
+        ${!c.paid && c.interest_if_min > 0 ? `<div class="cc-warn">Paying only the minimum would cost about <b>${inr(c.interest_if_min)}</b> in interest next month, and new purchases lose the interest-free period. Pay ${inr(c.current_due)} in full if you can.</div>` : ''}
+        <div class="pg-row">${!c.paid && c.current_due > 0 ? `<button class="upload-btn" data-paid="${c.id}">I've paid it</button>` : ''}<button class="edit-btn" data-edit="${c.id}">Update bill</button><button class="edit-btn" data-del="${c.id}">Remove</button></div>
+      </article>`;
+    }
+    function render() {
+      const unpaid = cards.filter(c => !c.paid && c.current_due > 0);
+      const total = unpaid.reduce((s, c) => s + c.current_due, 0);
+      $('page-content').innerHTML = `
+        <div class="card pg-hero"><div><div class="pg-sub">To pay across your cards</div><div class="pg-big">${inr(total)}</div>
+          <div class="pg-note">${unpaid.length ? `Next: ${esc(unpaid[0].name)} in ${unpaid[0].days_left} days. You'll get a reminder 3 days and 1 day before.` : cards.length ? 'Nothing due right now.' : 'Add a card to get due-date reminders.'}</div></div>
+          <button class="upload-btn" type="button" id="cc-add">+ Add card</button></div>
+        <div class="pg-grid">${cards.map(cardHTML).join('') || '<div class="card">' + ui.emptyState('bills', 'No cards yet', 'Add a card with its statement and due dates. Finace never asks for the full card number.') + '</div>'}</div>`;
+      $('cc-add').onclick = () => openForm(null);
+    }
+    function openForm(card) {
+      editing = card;
+      const c = card || { name: '', last4: '', statement_day: 5, due_day: 25, card_limit: '', current_due: '', min_due: '' };
+      $('cc-title').textContent = card ? 'Update ' + card.name : 'Add a credit card';
+      ['name', 'last4', 'statement_day', 'due_day', 'card_limit', 'current_due', 'min_due'].forEach(k => { $('cc-' + k).value = c[k] === 0 ? '' : c[k]; });
+      $('cc-msg').textContent = '';
+      $('cc-modal').classList.add('open');
+    }
+    async function save() {
+      const body = { name: $('cc-name').value.trim(), last4: $('cc-last4').value.trim(), statement_day: Number($('cc-statement_day').value),
+        due_day: Number($('cc-due_day').value), card_limit: Number($('cc-card_limit').value) || 0, current_due: Number($('cc-current_due').value) || 0, min_due: Number($('cc-min_due').value) || 0 };
+      try {
+        cards = (await api(editing ? '/cards/' + editing.id : '/cards', editing ? 'PUT' : 'POST', body)).cards;
+        $('cc-modal').classList.remove('open'); render(); toast('💳', 'Saved.');
+      } catch (err) { $('cc-msg').textContent = err.message; }
+    }
+    async function start() {
+      cards = (await api('/cards')).cards; render();
+      $('cc-save').onclick = save;
+      $('cc-modal').addEventListener('click', e => { if (e.target.id === 'cc-modal' || e.target.closest('[data-close]')) $('cc-modal').classList.remove('open'); });
+      $('page-content').addEventListener('click', async e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.paid) { cards = (await api('/cards/' + b.dataset.paid + '/paid', 'POST')).cards; render(); ui.celebrate('Bill paid on time!'); }
+        else if (b.dataset.edit) openForm(cards.find(c => String(c.id) === b.dataset.edit));
+        else if (b.dataset.del && confirm('Remove this card?')) { cards = (await api('/cards/' + b.dataset.del, 'DELETE')).cards; render(); }
+      });
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      ui = window.finaceUI; esc = ui.escapeHtml;
+      const user = window.finaceAuth.getUser();
+      if (!user || user.id == null) { guestView(); return; }
+      start(user).catch(err => { $('page-content').innerHTML = '<div class="card">' + ui.emptyState('chart', "Can't load this page", esc(err.message)) + '</div>'; });
+    });
+  })();
+  </script>
+</body>
+</html>

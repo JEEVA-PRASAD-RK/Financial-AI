@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script src="theme-controller.js"></script>
+  <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
+  <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Split a bill — Finace</title>
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet">
+  <script>try{var t=localStorage.getItem('ft_theme')||localStorage.getItem('finace_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
+  <link rel="stylesheet" href="app-shell.css" />
+  <link rel="stylesheet" href="theme-common.css" />
+  <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script src="cursor-light.js" defer></script>
+  <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <style>
+    .pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .pg-section { margin: 18px 0 10px; color: var(--tx-sec); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .pg-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+    .pg-big { color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: clamp(1.6rem, 3.4vw, 2.4rem); font-weight: 700; line-height: 1.1; }
+    .pg-sub { color: var(--tx-sec); font-size: .84rem; line-height: 1.5; }
+    .pg-note { color: var(--tx-muted); font-size: .74rem; line-height: 1.5; }
+    .pg-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+    .pg-form label { display: block; margin-bottom: 5px; color: var(--tx-sec); font-size: .72rem; font-weight: 600; }
+    .pg-input { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .86rem; }
+    .pg-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .pg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pg-chip { padding: 3px 10px; border-radius: 999px; background: var(--bg-hover); color: var(--tx-sec); font-size: .74rem; font-weight: 600; white-space: nowrap; }
+    .pg-chip.good { background: var(--green-dim); color: var(--green); }
+    .pg-chip.warn { background: var(--amber-dim); color: var(--amber); }
+    .pg-chip.bad { background: var(--red-dim); color: var(--red); }
+    .pg-chip.accent { background: var(--accent-soft); color: var(--tx-pri); }
+    .pg-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--bg-hover); }
+    .pg-fill { height: 100%; border-radius: 99px; background: var(--accent-grad); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+    .pg-fill.warn { background: var(--amber); } .pg-fill.bad { background: var(--red); }
+    .pg-list { display: flex; flex-direction: column; }
+    .pg-li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--border); color: var(--tx-pri); font-size: .84rem; }
+    .pg-li:last-child { border-bottom: 0; }
+    .pg-li small { color: var(--tx-muted); }
+    .card h3 { margin: 0; color: var(--tx-pri); font-size: 1rem; font-weight: 600; }
+    .sp-people { display: flex; flex-direction: column; gap: 8px; }
+    .sp-person { display: grid; grid-template-columns: minmax(0, 1fr) 120px 32px; gap: 8px; align-items: center; }
+    .sp-share { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 2px; border-bottom: 1px solid var(--border); }
+    .sp-share:last-child { border-bottom: 0; }
+    .sp-share .who { color: var(--tx-pri); font-size: .86rem; }
+    .sp-share.settled .who { color: var(--tx-muted); text-decoration: line-through; }
+    .sp-mini { padding: 4px 9px; font-size: .72rem; min-height: 0; }
+    .sp-del { border: 0; background: none; color: var(--tx-muted); cursor: pointer; font-size: 1rem; }
+  </style>
+  <link rel="stylesheet" href="finace-accent.css" />
+</head>
+<body class="capitalio-page capitalio-dashboard-page">
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sb-brand">
+        <div class="sb-icon">
+          <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
+            onerror="this.style.display='none';this.parentElement.innerHTML='💼'" />
+        </div>
+        <div><div class="sb-name">Finace</div><div class="sb-sub">Smart Finance Assistant</div></div>
+      </div>
+      <nav class="sb-nav" aria-label="Main"></nav>
+      <div class="sb-user">
+        <div class="sb-user-row">
+          <a class="sb-av" id="sb-av" href="profile.html" title="My Profile" aria-label="Open profile">G</a>
+          <div class="sb-profile-copy">
+            <a class="sb-uname" id="sb-uname" href="profile.html">Guest</a>
+            <div class="sb-uemail" id="sb-uemail">Not logged in</div>
+          </div>
+        </div>
+        <button class="sb-logout" id="sb-logout-btn" style="display:none">→ Logout</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="top-nav">
+        <div class="top-nav-title">
+          <h1>Split a bill</h1>
+          <div class="tn-meta"><span>Share costs, get paid back by UPI</span></div>
+        </div>
+        <div class="top-nav-right"><div id="finace-theme-toggle" aria-label="Theme"></div></div>
+      </div>
+      <div class="content" id="page-content">
+        <div class="card"><div class="empty-state">Loading…</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"><span id="toast-icon">✅</span><span id="toast-text">Done!</span></div>
+  <div class="ai-advisor-wrap">
+    <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+    const API = window.FINACE_API_BASE;
+    const $ = id => document.getElementById(id);
+    let ui, esc;
+    const inr = n => (Number(n) < 0 ? '−' : '') + '₹' + Math.round(Math.abs(Number(n) || 0)).toLocaleString('en-IN');
+    function toast(icon, text) {
+      $('toast-icon').textContent = icon; $('toast-text').textContent = text;
+      $('toast').classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('show'), 2800);
+    }
+    async function api(path, method, body) {
+      const res = await fetch(API + path, method ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) } : undefined);
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof out.detail === 'string' ? out.detail : (Array.isArray(out.detail) && out.detail[0] && out.detail[0].msg) || 'Something went wrong.');
+      return out;
+    }
+    function guest(kind, title, text) {
+      ui.showGuestBanner('You are browsing as a guest. Sign in to use this.');
+      $('page-content').innerHTML = '<div class="card">' + ui.emptyState(kind, title, text) + '</div>';
+    }
+    let data;
+    function guestView() { guest('house', 'Split a bill', '<a href="auth.html">Sign in</a> to split bills and send UPI payment links.'); }
+    function upiLink(amount, note) {
+      const p = new URLSearchParams({ pa: data.upi_id, pn: data.payee_name || 'Finace user', am: Number(amount).toFixed(2), cu: 'INR', tn: note.slice(0, 40) });
+      return 'upi://pay?' + p.toString();
+    }
+    function personRow(name, amount, me) {
+      return `<div class="sp-person"><input class="pg-input sp-name" value="${esc(name)}" ${me ? 'readonly data-me="1"' : ''} placeholder="Friend's name" maxlength="60" />
+        <input class="pg-input sp-amt" type="number" min="0" step="0.01" value="${amount || ''}" placeholder="₹" />
+        ${me ? '<span></span>' : '<button class="sp-del" type="button" title="Remove">✕</button>'}</div>`;
+    }
+    function render() {
+      $('page-content').innerHTML = `
+        <div class="card pg-hero"><div><div class="pg-sub">Friends owe you</div><div class="pg-big">${inr(data.owed_to_you)}</div></div>
+          <div style="min-width:240px"><label class="pg-note" for="sp-upi">Your UPI ID (friends pay you here)</label>
+            <div class="pg-row"><input class="pg-input" id="sp-upi" value="${esc(data.upi_id || '')}" placeholder="yourname@okicici" style="flex:1" /><button class="edit-btn" id="sp-upi-save" type="button">Save</button></div></div></div>
+        <div class="pg-section">New split</div>
+        <form class="card" id="sp-form">
+          <div class="pg-form"><div><label for="sp-title">What for?</label><input class="pg-input" id="sp-title" maxlength="80" placeholder="e.g. Friday dinner" required /></div>
+            <div><label for="sp-total">Total (₹)</label><input class="pg-input" id="sp-total" type="number" min="1" step="0.01" required /></div></div>
+          <div class="pg-section" style="margin-top:14px">People</div>
+          <div class="sp-people" id="sp-people">${personRow('Me', '', true)}${personRow('', '')}</div>
+          <div class="pg-row" style="margin-top:10px"><button class="edit-btn" type="button" id="sp-add">+ Person</button><button class="edit-btn" type="button" id="sp-equal">Split equally</button>
+            <button class="upload-btn" type="submit">Save split</button><span class="pg-note" id="sp-msg" style="color:var(--red)"></span></div>
+        </form>
+        <div class="pg-section">Your splits</div>
+        <div class="pg-grid">${data.splits.map(s => `<article class="card"><div class="pg-row" style="justify-content:space-between"><h3>${esc(s.title)}</h3><button class="sp-del" data-del-split="${s.id}" title="Delete">🗑</button></div>
+          <div class="pg-note">${inr(s.total)} · ${s.settled ? 'everyone has paid' : inr(s.outstanding) + ' still to come'}</div>
+          <div>${s.shares.map(x => x.is_me ? '' : `<div class="sp-share${x.settled ? ' settled' : ''}"><span class="who">${esc(x.name)} · ${inr(x.amount)}</span>
+            <span class="pg-row">${x.settled ? '<span class="pg-chip good">Paid</span>' : `<button class="edit-btn sp-mini" data-remind="${x.id}" data-split="${s.id}">Ask to pay</button>`}
+            <button class="edit-btn sp-mini" data-settle="${x.id}">${x.settled ? 'Undo' : 'Mark paid'}</button></span></div>`).join('')}</div></article>`).join('') || '<div class="card">' + ui.emptyState('house', 'No splits yet', 'Add one above. Your friends get a UPI link to pay you back.') + '</div>'}</div>`;
+      wire();
+    }
+    function wire() {
+      $('sp-upi-save').onclick = async () => {
+        try { const p = await api('/prefs', 'PUT', { upi_id: $('sp-upi').value }); data.upi_id = p.upi_id; toast('✅', 'UPI ID saved.'); } catch (err) { toast('⚠️', err.message); }
+      };
+      $('sp-add').onclick = () => $('sp-people').insertAdjacentHTML('beforeend', personRow('', ''));
+      $('sp-equal').onclick = () => {
+        const rows = [...document.querySelectorAll('.sp-person')]; const total = Number($('sp-total').value) || 0;
+        if (!total) { toast('⚠️', 'Enter the total first.'); return; }
+        const each = Math.floor(total / rows.length * 100) / 100;
+        rows.forEach((r, i) => { r.querySelector('.sp-amt').value = i === 0 ? (total - each * (rows.length - 1)).toFixed(2) : each.toFixed(2); });
+      };
+      $('sp-people').onclick = e => { if (e.target.closest('.sp-del')) e.target.closest('.sp-person').remove(); };
+      $('sp-form').onsubmit = async e => {
+        e.preventDefault();
+        const shares = [...document.querySelectorAll('.sp-person')].map(r => ({ name: r.querySelector('.sp-name').value.trim(), amount: Number(r.querySelector('.sp-amt').value) || 0, is_me: !!r.querySelector('[data-me]') })).filter(s => s.name);
+        try { data = await api('/splits', 'POST', { title: $('sp-title').value.trim(), total: Number($('sp-total').value), shares }); render(); toast('🍕', 'Split saved.'); }
+        catch (err) { $('sp-msg').textContent = err.message; }
+      };
+      $('page-content').querySelectorAll('[data-settle]').forEach(b => b.onclick = async () => { data = await api('/splits/shares/' + b.dataset.settle + '/settle', 'POST'); render(); });
+      $('page-content').querySelectorAll('[data-del-split]').forEach(b => b.onclick = async () => { if (confirm('Delete this split?')) { data = await api('/splits/' + b.dataset.delSplit, 'DELETE'); render(); } });
+      $('page-content').querySelectorAll('[data-remind]').forEach(b => b.onclick = () => {
+        const split = data.splits.find(s => String(s.id) === b.dataset.split); const share = split.shares.find(x => String(x.id) === b.dataset.remind);
+        if (!data.upi_id) { toast('⚠️', 'Add your UPI ID at the top first.'); $('sp-upi').focus(); return; }
+        const link = upiLink(share.amount, split.title);
+        const text = `Hi ${share.name}, your share for "${split.title}" is ${inr(share.amount)}. Pay me by UPI: ${data.upi_id} or tap ${link}`;
+        if (navigator.share) navigator.share({ title: split.title, text }).catch(() => {});
+        else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+      });
+    }
+    async function start() { data = await api('/splits'); render(); }
+    document.addEventListener('DOMContentLoaded', () => {
+      ui = window.finaceUI; esc = ui.escapeHtml;
+      const user = window.finaceAuth.getUser();
+      if (!user || user.id == null) { guestView(); return; }
+      start(user).catch(err => { $('page-content').innerHTML = '<div class="card">' + ui.emptyState('chart', "Can't load this page", esc(err.message)) + '</div>'; });
+    });
+  })();
+  </script>
+</body>
+</html>

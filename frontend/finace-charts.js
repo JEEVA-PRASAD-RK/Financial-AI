@@ -58,9 +58,11 @@
   }
 
   // 4 "nice" gridline values spanning [min, max].
-  function ticks(min, max) {
+  function ticks(min, max, whole) {
     if (max === min) { max = min + 1; }
-    var span = max - min, raw = span / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    var span = max - min, raw = span / 4;
+    if (whole) raw = Math.max(1, raw);  // counts: no 0.5 of a person
+    var mag = Math.pow(10, Math.floor(Math.log10(raw)));
     var step = [1, 2, 2.5, 5, 10].map(function (m) { return m * mag; }).find(function (s) { return s >= raw; });
     var lo = Math.floor(min / step) * step, out = [];
     for (var v = lo; v <= max + step * 0.001; v += step) out.push(+v.toFixed(6));
@@ -103,12 +105,16 @@
   }
   function hideTip(f) { f.tip.classList.remove('show'); }
 
-  function axes(f, pad, tickVals, scaleY) {
+  function axisText(v, opts) {
+    return opts && opts.count ? Math.round(v).toLocaleString('en-IN') : compact(v);
+  }
+
+  function axes(f, pad, tickVals, scaleY, opts) {
     tickVals.forEach(function (t) {
       var y = scaleY(t);
       el('line', { class: 'fc-grid', x1: pad.l, x2: f.width - pad.r, y1: y, y2: y }, f.svg);
       var label = el('text', { class: 'fc-axis', x: pad.l - 8, y: y + 3.5, 'text-anchor': 'end' }, f.svg);
-      label.textContent = compact(t);
+      label.textContent = axisText(t, opts);
     });
   }
 
@@ -118,11 +124,11 @@
     if (!f) return;
     var pad = { t: 12, r: 8, b: 26, l: 48 };
     var max = Math.max.apply(null, rows.map(function (r) { return r.value; }).concat([0]));
-    var tv = ticks(0, max || 1);
+    var tv = ticks(0, max || 1, opts.count);
     var top = tv[tv.length - 1];
     var plotH = f.height - pad.t - pad.b;
     var scaleY = function (v) { return pad.t + plotH - (v / top) * plotH; };
-    axes(f, pad, tv, scaleY);
+    axes(f, pad, tv, scaleY, opts);
 
     var slot = (f.width - pad.l - pad.r) / rows.length;
     var bw = Math.max(8, Math.min(36, slot * 0.56));
@@ -138,7 +144,8 @@
         : '';
       var bar = d ? el('path', { class: 'fc-bar', d: d }, f.svg) : null;
       var lbl = el('text', { class: 'fc-axis', x: cx, y: f.height - 8, 'text-anchor': 'middle' }, f.svg);
-      lbl.textContent = r.short || r.label;
+      var every = Math.max(1, Math.ceil(46 / slot));
+      lbl.textContent = (rows.length - 1 - i) % every === 0 ? (r.short || r.label) : '';  // newest always labelled
       var hit = el('rect', { class: 'fc-hit', x: pad.l + slot * i, y: pad.t, width: slot, height: plotH, tabindex: 0, 'aria-label': r.label + ': ' + (r.tipText || compact(r.value)) }, f.svg);
       var enter = function () {
         if (bar) bar.classList.add('is-active');
@@ -160,7 +167,7 @@
     var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
     if (min > 0 && (max - min) / max < 0.05) min = min * 0.95; // keep a flat line off the floor
     if (min > 0 && min < max * 0.4) min = 0;
-    var tv = ticks(min, max);
+    var tv = ticks(min, max, opts.count);
     var lo = tv[0], hi = tv[tv.length - 1];
     var plotH = f.height - pad.t - pad.b, plotW = f.width - pad.l - pad.r;
     var scaleY = function (v) { return pad.t + plotH - ((v - lo) / (hi - lo || 1)) * plotH; };
@@ -171,7 +178,7 @@
       if (points.length === 1) return pad.l + plotW / 2;
       return pad.l + (timed ? (points[i].t - t0) / tSpan : i / (points.length - 1)) * plotW;
     };
-    axes(f, pad, tv, scaleY);
+    axes(f, pad, tv, scaleY, opts);
 
     var coords = points.map(function (p, i) { return [scaleX(i), scaleY(p.value)]; });
     var path = coords.map(function (c, i) { return (i ? 'L' : 'M') + c[0].toFixed(1) + ',' + c[1].toFixed(1); }).join('');

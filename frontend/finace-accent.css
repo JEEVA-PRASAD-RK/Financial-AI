@@ -188,3 +188,7 @@ html[data-theme] body.capitalio-page .ai-advisor-fab { border-color: var(--accen
 .ch-member.completed { background: var(--green-dim); color: var(--green); }
 .ch-member.failed { background: var(--red-dim); color: var(--red); }
 .ch-pill { padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--tx-pri); font-size: .7rem; font-weight: 600; }
+
+/* Summary rows on tool pages: text left, action right (cards default to a column). */
+.card.pg-hero { flex-direction: row !important; align-items: center !important; justify-content: space-between !important; }
+@media (max-width: 640px) { .card.pg-hero { flex-direction: column !important; align-items: stretch !important; } }

@@ -3,9 +3,11 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
   <script src="layout.js" defer></script>
   <script src="finace-motion.js" defer></script>
   <script src="finace-engage.js" defer></script>
+  <script src="finace-notify.js" defer></script>
   <script src="notification-actions.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
@@ -112,6 +114,18 @@
     </div>
 
     <div class="content">
+      <div class="demo-banner" id="demo-banner" hidden>
+        <span>✨ You're looking at <b>sample data</b>. Add your own statement or bank SMS whenever you're ready.</span>
+        <span class="pg-row"><a class="edit-btn" href="transactions.html">Add mine</a><button class="edit-btn" type="button" id="demo-remove">Remove sample data</button></span>
+      </div>
+
+      <section class="card firstrun" id="firstrun" hidden aria-labelledby="firstrun-title">
+        <div class="firstrun-head"><div><h2 id="firstrun-title">Get started</h2><p>Four quick steps and Finace starts working for you.</p></div>
+          <button class="firstrun-x" type="button" id="firstrun-hide" aria-label="Hide the checklist">✕</button></div>
+        <div class="firstrun-bar"><div class="firstrun-fill" id="firstrun-fill"></div></div>
+        <ol class="firstrun-steps" id="firstrun-steps"></ol>
+      </section>
+
       <section class="pulse-hero" aria-labelledby="greet">
         <div class="pulse-main">
           <div class="pulse-kicker"><span class="pulse-live" aria-hidden="true"></span><span id="today-date"></span></div>
@@ -139,6 +153,19 @@
       </section>
 
       <div class="smart-grid" id="smart-cards" aria-label="Smart insights"></div>
+
+      <section class="card score-card" id="score" hidden aria-labelledby="score-title">
+        <div class="score-ring" aria-hidden="true">
+          <svg viewBox="0 0 120 120"><circle class="score-track" cx="60" cy="60" r="50"/><circle class="score-fill" id="score-fill" cx="60" cy="60" r="50" stroke-dasharray="314.2" stroke-dashoffset="314.2"/></svg>
+          <div class="score-num"><b id="score-num" data-countup>—</b><small id="score-band"></small></div>
+        </div>
+        <div class="score-body">
+          <div class="score-head"><h2 id="score-title">Finace Score</h2><span class="pg-chip accent" id="score-change" hidden></span></div>
+          <div class="score-parts" id="score-parts"></div>
+          <div class="score-fix" id="score-fix" hidden></div>
+          <p class="pg-note" id="score-note"></p>
+        </div>
+      </section>
 
       <section class="engage-row" id="engage-row" hidden aria-label="Streak and challenge">
         <a class="card engage-streak" href="challenges.html" id="engage-streak"></a>
@@ -324,6 +351,87 @@ function renderEngage(streak, ch) {
   E.celebrateNew(streak, ch);
 }
 
+/* ── Finace Score ──────────────────────────────────── */
+var SCORE_NAMES = { savings: 'Savings rate', emergency: 'Emergency fund', debt: 'Debt load', insurance: 'Insurance', consistency: 'Spending consistency' };
+function renderScore(sc) {
+  $('score').hidden = false;
+  $('score-num').textContent = sc.score;
+  $('score-band').textContent = sc.band;
+  var pct = (sc.score - 300) / 600;
+  requestAnimationFrame(function () { $('score-fill').style.strokeDashoffset = 314.2 * (1 - pct); });
+  $('score-fill').setAttribute('class', 'score-fill ' + (sc.score >= 700 ? 'good' : sc.score >= 580 ? 'fair' : 'low'));
+  if (sc.change !== null && sc.change !== undefined && sc.change !== 0) {
+    $('score-change').hidden = false;
+    $('score-change').textContent = (sc.change > 0 ? '+' : '') + sc.change + ' since last month';
+  }
+  $('score-parts').innerHTML = Object.keys(SCORE_NAMES).map(function (k) {
+    var p = sc.parts[k]; var w = Math.round(p.points / p.max * 100);
+    return '<div class="score-part"><div class="score-part-top"><span>' + SCORE_NAMES[k] + '</span><span>' + p.points + '/' + p.max + '</span></div>' +
+      '<div class="pg-track"><div class="pg-fill' + (w < 40 ? ' bad' : w < 70 ? ' warn' : '') + '" style="width:' + w + '%"></div></div>' +
+      '<small>' + esc(p.detail) + '</small></div>';
+  }).join('');
+  if (sc.fix_first) {
+    $('score-fix').hidden = false;
+    $('score-fix').innerHTML = '<b>Fix first: ' + SCORE_NAMES[sc.fix_first.part] + ' (up to +' + sc.fix_first.gain + ' points)</b>' + esc(sc.fix_first.action);
+  }
+  $('score-note').textContent = sc.data_complete ? 'Updated from your data each time you visit.' : 'Some parts use your profile answers. Add net worth and statements for a sharper score.';
+}
+
+/* ── First run: checklist and sample data ─────────── */
+function renderFirstRun(st) {
+  var hidden = false;
+  try { hidden = localStorage.getItem(window.finaceAuth.userKey('finace_firstrun_hidden')) === '1'; } catch (_) {}
+  var steps = [
+    { done: st.data, title: 'Add your money data', body: 'Upload a statement, paste a bank SMS, or try sample data first.',
+      action: st.data ? '' : '<a class="edit-btn" href="transactions.html">Add mine</a><button class="upload-btn" type="button" id="fr-demo">Try sample data</button>' },
+    { done: st.budgets, title: 'Set a budget', body: 'Pick limits for food, shopping and travel. Your daily streak uses them.',
+      action: st.budgets ? '' : '<a class="edit-btn" href="dashboard.html">Set budgets</a>' },
+    { done: st.challenge, title: 'Take a challenge', body: 'Small weekly goals picked from your own spending.',
+      action: st.challenge ? '' : '<a class="edit-btn" href="challenges.html">See challenges</a>' },
+    { done: st.notify, title: 'Turn on notifications', body: 'Bill and card reminders on your phone, never more than 3 a day.',
+      action: st.notify || !window.finaceNotify ? '' : '<button class="edit-btn" type="button" id="fr-notify">Turn on</button>' }
+  ];
+  var done = steps.filter(function (x) { return x.done; }).length;
+  if (hidden || done === steps.length) { $('firstrun').hidden = true; return; }
+  $('firstrun').hidden = false;
+  $('firstrun-fill').style.width = Math.round(done / steps.length * 100) + '%';
+  $('firstrun-steps').innerHTML = steps.map(function (x) {
+    return '<li class="' + (x.done ? 'done' : '') + '"><span class="fr-dot" aria-hidden="true">' + (x.done ? '✓' : '') + '</span><div><b>' + x.title + '</b><p>' + x.body + '</p>' +
+      (x.action ? '<div class="pg-row">' + x.action + '</div>' : '') + '</div></li>';
+  }).join('');
+  var demo = document.getElementById('fr-demo');
+  if (demo) demo.onclick = function () {
+    demo.disabled = true; demo.textContent = 'Loading…';
+    fetch(API + '/demo/load', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function () { location.reload(); });
+  };
+  var notify = document.getElementById('fr-notify');
+  if (notify) notify.onclick = function () {
+    window.finaceNotify.enable().then(function () { notify.textContent = 'On ✓'; loadFirstRun(); })
+      .catch(function (err) { alert(err.message); });
+  };
+}
+
+function loadFirstRun() {
+  if (!currentUser) return;
+  var get = function (p) { return fetch(API + p).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
+  Promise.all([get('/demo'), get('/budget-status'), get('/challenges'),
+    window.finaceNotify ? window.finaceNotify.state() : Promise.resolve('unsupported')]).then(function (res) {
+    var demo = res[0] || {}, budgets = res[1] || {}, ch = res[2] || {};
+    $('demo-banner').hidden = !demo.demo;
+    renderFirstRun({
+      data: !!(demo.has_real_data || demo.demo),
+      budgets: !!(budgets.budgets && budgets.budgets.length),
+      challenge: !!((ch.active && ch.active.length) || (ch.history && ch.history.length)),
+      notify: res[3] === 'on' || res[3] === 'unsupported' || res[3] === 'not-configured'
+    });
+  });
+}
+
+function loadScore() {
+  if (!currentUser) return;
+  fetch(API + '/score').then(function (r) { return r.ok ? r.json() : null; }).then(function (sc) { if (sc) renderScore(sc); }).catch(function () {});
+}
+
 function loadEngage() {
   if (!currentUser) return;
   Promise.all([
@@ -343,7 +451,9 @@ function loadPulse() {
 function renderHeader() {
   var hour = new Date().getHours();
   var first = (DATA.name || '').split(/\s+/)[0];
-  $('greet').textContent = (hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening') + (first ? ', ' + first : '');
+  var hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  if (window.finaceI18n) hello = window.finaceI18n.t(hello);
+  $('greet').textContent = hello + (first ? ', ' + first : '');
   var today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   $('today-date').textContent = today;
   $('top-date').textContent = today;
@@ -617,7 +727,17 @@ renderDashboard();
 refreshNotificationPopover();
 syncNotificationsFromAccount();
 loadPulse();
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadEngage); else loadEngage();
+function loadHomeExtras() {
+  loadEngage(); loadScore(); loadFirstRun();
+  $('firstrun-hide').onclick = function () {
+    try { localStorage.setItem(window.finaceAuth.userKey('finace_firstrun_hidden'), '1'); } catch (_) {}
+    $('firstrun').hidden = true;
+  };
+  $('demo-remove').onclick = function () {
+    fetch(API + '/demo/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function () { location.reload(); });
+  };
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadHomeExtras); else loadHomeExtras();
 
 // Pull the account's reminders and budget alerts so the bell is right on any device.
 function syncNotificationsFromAccount() {

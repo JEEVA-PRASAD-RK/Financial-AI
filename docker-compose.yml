@@ -1,0 +1,55 @@
+# One command runs all of Finace locally:
+#
+#   copy backend\.env.example backend\.env   (fill in the API key, JWT secret, mail settings)
+#   docker compose up --build
+#
+# Then open http://localhost:5517/auth.html
+# The database lives in the "mysql-data" volume, so it survives restarts.
+
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${FINACE_DB_ROOT_PASSWORD:-finace-local-root}
+      MYSQL_DATABASE: finance_ai
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${FINACE_DB_ROOT_PASSWORD:-finace-local-root}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build: .
+    env_file: backend/.env
+    environment:
+      # Point the API at the database container (overrides backend/.env).
+      FIN_AI_DB_HOST: db
+      FIN_AI_DB_USER: root
+      FIN_AI_DB_PASSWORD: ${FINACE_DB_ROOT_PASSWORD:-finace-local-root}
+      FIN_AI_DB_NAME: finance_ai
+      FIN_AI_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    ports:
+      - "8000:8000"
+
+  redis:
+    image: redis:7-alpine
+
+  web:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "5517:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql-data:

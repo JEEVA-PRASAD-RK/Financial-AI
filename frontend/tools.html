@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script src="theme-controller.js"></script>
+  <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
+  <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Tools — Finace</title>
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet">
+  <script>try{var t=localStorage.getItem('ft_theme')||localStorage.getItem('finace_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
+  <link rel="stylesheet" href="app-shell.css" />
+  <link rel="stylesheet" href="theme-common.css" />
+  <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script src="cursor-light.js" defer></script>
+  <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <style>
+    .pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .pg-section { margin: 18px 0 10px; color: var(--tx-sec); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .pg-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+    .pg-big { color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: clamp(1.6rem, 3.4vw, 2.4rem); font-weight: 700; line-height: 1.1; }
+    .pg-sub { color: var(--tx-sec); font-size: .84rem; line-height: 1.5; }
+    .pg-note { color: var(--tx-muted); font-size: .74rem; line-height: 1.5; }
+    .pg-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+    .pg-form label { display: block; margin-bottom: 5px; color: var(--tx-sec); font-size: .72rem; font-weight: 600; }
+    .pg-input { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .86rem; }
+    .pg-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .pg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pg-chip { padding: 3px 10px; border-radius: 999px; background: var(--bg-hover); color: var(--tx-sec); font-size: .74rem; font-weight: 600; white-space: nowrap; }
+    .pg-chip.good { background: var(--green-dim); color: var(--green); }
+    .pg-chip.warn { background: var(--amber-dim); color: var(--amber); }
+    .pg-chip.bad { background: var(--red-dim); color: var(--red); }
+    .pg-chip.accent { background: var(--accent-soft); color: var(--tx-pri); }
+    .pg-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--bg-hover); }
+    .pg-fill { height: 100%; border-radius: 99px; background: var(--accent-grad); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+    .pg-fill.warn { background: var(--amber); } .pg-fill.bad { background: var(--red); }
+    .pg-list { display: flex; flex-direction: column; }
+    .pg-li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--border); color: var(--tx-pri); font-size: .84rem; }
+    .pg-li:last-child { border-bottom: 0; }
+    .pg-li small { color: var(--tx-muted); }
+    .card h3 { margin: 0; color: var(--tx-pri); font-size: 1rem; font-weight: 600; }
+    .tool-card { display: flex; flex-direction: column; gap: 10px; color: inherit; text-decoration: none; transition: transform .2s ease, border-color .2s ease; }
+    .tool-card:hover { transform: translateY(-2px); border-color: var(--accent-line); }
+    .tool-ic { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 14px; background: var(--accent-soft); font-size: 1.5rem; }
+    .tool-status { margin-top: auto; }
+  </style>
+  <link rel="stylesheet" href="finace-accent.css" />
+</head>
+<body class="capitalio-page capitalio-dashboard-page">
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sb-brand">
+        <div class="sb-icon">
+          <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
+            onerror="this.style.display='none';this.parentElement.innerHTML='💼'" />
+        </div>
+        <div><div class="sb-name">Finace</div><div class="sb-sub">Smart Finance Assistant</div></div>
+      </div>
+      <nav class="sb-nav" aria-label="Main"></nav>
+      <div class="sb-user">
+        <div class="sb-user-row">
+          <a class="sb-av" id="sb-av" href="profile.html" title="My Profile" aria-label="Open profile">G</a>
+          <div class="sb-profile-copy">
+            <a class="sb-uname" id="sb-uname" href="profile.html">Guest</a>
+            <div class="sb-uemail" id="sb-uemail">Not logged in</div>
+          </div>
+        </div>
+        <button class="sb-logout" id="sb-logout-btn" style="display:none">→ Logout</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="top-nav">
+        <div class="top-nav-title">
+          <h1>Tools</h1>
+          <div class="tn-meta"><span>Tax, cards and splitting bills</span></div>
+        </div>
+        <div class="top-nav-right"><div id="finace-theme-toggle" aria-label="Theme"></div></div>
+      </div>
+      <div class="content" id="page-content">
+        <div class="pg-grid" id="tools-grid">
+          <a class="card tool-card" href="tax.html"><span class="tool-ic">🧾</span><h3>Tax helper</h3>
+            <p class="pg-sub">Old or new regime? Finace finds 80C, 80D and NPS payments in your transactions and works it out with your numbers.</p>
+            <div class="tool-status pg-row" id="st-tax"></div></a>
+          <a class="card tool-card" href="cards.html"><span class="tool-ic">💳</span><h3>Credit cards</h3>
+            <p class="pg-sub">Every card's due date in one place, a reminder before it's due, and what paying only the minimum would cost.</p>
+            <div class="tool-status pg-row" id="st-cards"></div></a>
+          <a class="card tool-card" href="split.html"><span class="tool-ic">🍕</span><h3>Split a bill</h3>
+            <p class="pg-sub">Split dinner or a trip, send friends a UPI link to pay you back, and see who still owes what.</p>
+            <div class="tool-status pg-row" id="st-split"></div></a>
+          <a class="card tool-card" href="Home.html#score"><span class="tool-ic">💯</span><h3>Finace Score</h3>
+            <p class="pg-sub">One number for your financial health, from 300 to 900, and the single change that would lift it most.</p>
+            <div class="tool-status pg-row" id="st-score"></div></a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"><span id="toast-icon">✅</span><span id="toast-text">Done!</span></div>
+  <div class="ai-advisor-wrap">
+    <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+    const API = window.FINACE_API_BASE;
+    const $ = id => document.getElementById(id);
+    let ui, esc;
+    const inr = n => (Number(n) < 0 ? '−' : '') + '₹' + Math.round(Math.abs(Number(n) || 0)).toLocaleString('en-IN');
+    function toast(icon, text) {
+      $('toast-icon').textContent = icon; $('toast-text').textContent = text;
+      $('toast').classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('show'), 2800);
+    }
+    async function api(path, method, body) {
+      const res = await fetch(API + path, method ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) } : undefined);
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof out.detail === 'string' ? out.detail : (Array.isArray(out.detail) && out.detail[0] && out.detail[0].msg) || 'Something went wrong.');
+      return out;
+    }
+    function guest(kind, title, text) {
+      ui.showGuestBanner('You are browsing as a guest. Sign in to use this.');
+      $('page-content').innerHTML = '<div class="card">' + ui.emptyState(kind, title, text) + '</div>';
+    }
+    function guestView() { ui.showGuestBanner('Sign in to use the money tools with your own numbers.'); }
+    async function start() {
+      api('/tax').then(t => { $('st-tax').innerHTML = `<span class="pg-chip accent">${t.result.better === 'new' ? 'New' : 'Old'} regime saves ${inr(t.result.saving)}</span>`; }).catch(() => {});
+      api('/cards').then(c => {
+        const due = c.cards.filter(x => !x.paid && x.current_due > 0);
+        $('st-cards').innerHTML = c.cards.length ? (due.length ? `<span class="pg-chip ${due[0].days_left <= 3 ? 'bad' : 'warn'}">${esc(due[0].name)} due in ${due[0].days_left} days</span>` : '<span class="pg-chip good">All paid</span>') : '<span class="pg-chip">Add your first card</span>';
+      }).catch(() => {});
+      api('/splits').then(s => { $('st-split').innerHTML = s.owed_to_you ? `<span class="pg-chip warn">${inr(s.owed_to_you)} owed to you</span>` : '<span class="pg-chip">Nothing pending</span>'; }).catch(() => {});
+      api('/score').then(s => { $('st-score').innerHTML = `<span class="pg-chip accent">${s.score} · ${esc(s.band)}</span>`; }).catch(() => {});
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      ui = window.finaceUI; esc = ui.escapeHtml;
+      const user = window.finaceAuth.getUser();
+      if (!user || user.id == null) { guestView(); return; }
+      start(user).catch(err => { $('page-content').innerHTML = '<div class="card">' + ui.emptyState('chart', "Can't load this page", esc(err.message)) + '</div>'; });
+    });
+  })();
+  </script>
+</body>
+</html>

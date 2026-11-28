@@ -1621,7 +1621,12 @@ html.fc-open .feature-item { padding:12px 14px; }
         }
 
         function redirectToApp(isNewUser = false) {
-            window.location.href = isNewUser ? 'Home.html?onboard=1' : 'Home.html';
+            const go = () => { window.location.href = isNewUser ? 'Home.html?onboard=1' : 'Home.html'; };
+            // Bring the account's language to this device before showing the app.
+            fetch(API + '/prefs').then(r => r.ok ? r.json() : null).then(p => {
+                if (p && p.language) { try { localStorage.setItem('finace_lang', p.language); } catch (_) { } }
+            }).catch(() => { }).finally(go);
+            return;
         }
 
         function setupAuthReveal() {

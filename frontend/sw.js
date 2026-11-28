@@ -8,7 +8,7 @@
  *  - Anything else (the API, other sites, non-GET requests) is never touched,
  *    so financial data is never stored by the service worker.
  */
-const VERSION = 'finace-v3';
+const VERSION = 'finace-v4';
 const SHELL = [
   'Home.html', 'dashboard.html', 'transactions.html', 'index.html', 'auth.html',
   'app-shell.css', 'theme-common.css', 'auth-session.js', 'layout.js', 'theme-controller.js',
@@ -58,4 +58,27 @@ self.addEventListener('fetch', event => {
     }).catch(() => caches.match(request, { ignoreSearch: true })
       .then(hit => hit || (request.mode === 'navigate' ? caches.match('Home.html') : Response.error())))
   );
+});
+
+// ── Phone / desktop notifications ──
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (_) { data = { title: 'Finace', body: event.data && event.data.text() }; }
+  event.waitUntil(self.registration.showNotification(data.title || 'Finace', {
+    body: data.body || '',
+    icon: 'assets/brand/icon-192.png',
+    badge: 'assets/brand/icon-maskable-192.png',
+    tag: data.tag || 'finace',
+    data: { url: data.url || 'Home.html' }
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || 'Home.html', self.registration.scope).href;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    if (open) { open.navigate(target).catch(() => {}); return open.focus(); }
+    return self.clients.openWindow(target);
+  }));
 });
