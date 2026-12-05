@@ -252,12 +252,17 @@ def _receipt_from_text(text: str) -> dict:
 @router.post("/receipts/scan")
 async def scan_receipt(file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
     RECEIPT_LIMIT.hit(f"user:{current_user['id']}")
-    data = await file.read(MAX_RECEIPT_BYTES + 1)
-    if len(data) > MAX_RECEIPT_BYTES:
-        raise HTTPException(413, detail="Photos can be up to 6 MB.")
-    kind = (file.content_type or "").lower()
-    if kind not in {"image/jpeg", "image/png", "image/webp"}:
-        raise HTTPException(400, detail="Use a JPG, PNG or WebP photo of the receipt.")
+    from . import images
+    data = await file.read(images.MAX_IMAGE_BYTES + 1)
+    if len(data) > images.MAX_IMAGE_BYTES:
+        raise HTTPException(413, detail="Photos can be up to 10 MB.")
+    try:
+        # Any phone photo (HEIC included) → upright, smaller JPEG without location data.
+        data_url = await run_in_threadpool(images.to_data_url, data)
+    except images.ImageError as exc:
+        raise HTTPException(400, detail=str(exc)) from None
+    data = base64.b64decode(data_url.split(",", 1)[1])
+    kind = "image/jpeg"
     draft = None
     usage: dict = {}
     if os.getenv("FIN_AI_OPENROUTER_API_KEY"):
@@ -265,7 +270,7 @@ async def scan_receipt(file: UploadFile = File(...), current_user: dict = Depend
             content = [{"type": "text", "text": RECEIPT_PROMPT},
                        {"type": "image_url", "image_url": {"url": f"data:{kind};base64,{base64.b64encode(data).decode()}"}}]
             reply = await llm.chat([{"role": "user", "content": content}],
-                                   model=os.getenv("FIN_AI_LLM_MODEL_VISION", "openai/gpt-4o-mini"), usage=usage, temperature=0)
+                                   model=llm.MODEL_VISION, usage=usage, temperature=0)
             match = re.search(r"\{.*\}", reply, re.S)
             draft = json.loads(match.group(0)) if match else None
         except Exception:

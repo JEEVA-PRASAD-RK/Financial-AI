@@ -55,7 +55,7 @@ from starlette.concurrency import run_in_threadpool
 
 from pydantic import BaseModel, Field
 
-from . import admin, cache, crypto, db, engage, extras, features, ibja, imports, insights, limits, llm, migrations, push, score, sessions, tax, tools, twofactor
+from . import admin, cache, crypto, db, images, engage, extras, features, ibja, imports, insights, limits, llm, migrations, push, score, sessions, tax, tools, twofactor
 from .auth import get_current_user, get_optional_current_user, require_user_id
 from .bank_parser import get_fastapi_router
 from .config import get_jwt_secret_key, get_mail_config
@@ -1504,19 +1504,31 @@ async def _prepare_chat(
     current_user: dict | None,
 ) -> list[dict[str, str]]:
     message = (message or "").strip()[:CHAT_MAX_MESSAGE_CHARS]
-    file_text, file_name = "", ""
+    file_text, file_name, image_url = "", "", ""
     if file is not None and file.filename:
         file_name = Path(file.filename).name[:120]
-        raw = await file.read(CHAT_MAX_FILE_BYTES + 1)
-        if len(raw) > CHAT_MAX_FILE_BYTES:
-            raise HTTPException(413, detail="Attachments can be up to 5 MB.")
-        file_text = await run_in_threadpool(_extract_file_text, file_name, raw)
-        if not file_text:
-            raise HTTPException(422, detail="That file has no readable text (scanned PDFs aren't supported yet).")
-    if not message and not file_text:
+        if images.is_image(file_name):
+            # Screenshots and photos: read by the vision model, not as text.
+            raw = await file.read(images.MAX_IMAGE_BYTES + 1)
+            if len(raw) > images.MAX_IMAGE_BYTES:
+                raise HTTPException(413, detail="Pictures can be up to 10 MB.")
+            try:
+                image_url = await run_in_threadpool(images.to_data_url, raw)
+            except images.ImageError as exc:
+                raise HTTPException(422, detail=str(exc)) from None
+        else:
+            raw = await file.read(CHAT_MAX_FILE_BYTES + 1)
+            if len(raw) > CHAT_MAX_FILE_BYTES:
+                raise HTTPException(413, detail="Attachments can be up to 5 MB.")
+            file_text = await run_in_threadpool(_extract_file_text, file_name, raw)
+            if not file_text:
+                raise HTTPException(422, detail="That file has no readable text. For a scanned page or a photo, attach it as a picture (JPG, PNG or HEIC).")
+    if not message and not file_text and not image_url:
         raise HTTPException(400, detail="Please type a message.")
     if not message:
-        message = f"Please review the attached file ({file_name}) and summarise the key financial points."
+        message = (f"Please look at this picture ({file_name}) and tell me what it shows and anything I should check."
+                   if image_url else
+                   f"Please review the attached file ({file_name}) and summarise the key financial points.")
 
     system = SYSTEM_PROMPT
     language = await run_in_threadpool(tools.user_language, current_user and current_user["id"])
@@ -1551,12 +1563,19 @@ async def _prepare_chat(
             f"and prefer them over memory when they apply:\n{knowledge}"
         )
 
-    user_content = message
+    user_content: str | list = message
     if file_text:
         user_content += f"\n\n[Attached file: {file_name}]\n{file_text}"
     history = _parse_history(chat_history)
+    if image_url:
+        system += images.IMAGE_GUIDANCE
+        user_content = [{"type": "text", "text": f"{message}\n\n[Attached picture: {file_name}]"},
+                        {"type": "image_url", "image_url": {"url": image_url}}]
+        model = llm.MODEL_VISION
+    else:
+        model = llm.choose_model(message, has_file=bool(file_text), history_turns=len(history))
     conversation = [{"role": "system", "content": system}, *history, {"role": "user", "content": user_content}]
-    return ChatRequest(conversation, message, file_name, llm.choose_model(message, has_file=bool(file_text), history_turns=len(history)))
+    return ChatRequest(conversation, message, file_name, model)
 
 
 class ChatRequest(list):

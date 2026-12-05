@@ -89,3 +89,30 @@ def test_ai_chat_streams_a_reply(signed_in, web):
     reply = page.locator(".msg .md").last
     expect(reply).to_contain_text("Save 20% of your salary on payday.", timeout=10000)
     expect(reply.locator("strong")).to_have_text("20%")
+
+
+def test_ai_chat_reads_a_payment_screenshot(signed_in, web, tmp_path):
+    from PIL import Image
+    page = signed_in
+    shot = tmp_path / "gpay-payment.png"
+    Image.new("RGB", (360, 640), (240, 240, 240)).save(shot)
+    sent = {}
+
+    def fake_stream(route):
+        body = route.request.post_data_buffer or b""
+        sent["has_picture"] = b'filename="gpay-payment.png"' in body and b"image/png" in body
+        sent["has_question"] = b"Did this payment go through?" in body
+        route.fulfill(status=200, headers={"Content-Type": "text/event-stream", "Access-Control-Allow-Origin": web,
+                                           "Access-Control-Allow-Credentials": "true"},
+                      body='data: {"delta": "This UPI payment of ₹450 to Swiggy shows Successful."}\n\ndata: {"done": true}\n\n')
+
+    page.route("**/chat/stream", fake_stream)
+    page.goto(f"{web}/index.html")
+    page.set_input_files("#file-input", str(shot))
+    expect(page.locator("#attachment")).to_be_visible()
+    expect(page.locator("#attachment .chat-attachment-icon img")).to_have_count(1)  # thumbnail
+    page.fill("#chat-input", "Did this payment go through?")
+    page.keyboard.press("Enter")
+    expect(page.locator(".msg--user .msg-image")).to_have_count(1)
+    expect(page.locator(".msg .md").last).to_contain_text("shows Successful", timeout=10000)
+    assert sent == {"has_picture": True, "has_question": True}

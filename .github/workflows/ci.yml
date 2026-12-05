@@ -56,7 +56,7 @@ jobs:
       - name: Create the database schema
         run: python -c "from backend import migrations; print('schema', migrations.run())"
       - name: Backend unit tests
-        run: python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools
+        run: python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools backend.test_images
       - name: Start Finace
         run: |
           python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 > backend.log 2>&1 &
