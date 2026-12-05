@@ -3,12 +3,12 @@
  * flaky connection.
  *
  *  - Pages, scripts and styles from this site: network first, cached copy
- *    when offline (so a deploy is picked up on the next visit).
+ *    when offline. Always revalidated, so a deploy is picked up on the next visit.
  *  - Images and fonts: cache first.
  *  - Anything else (the API, other sites, non-GET requests) is never touched,
  *    so financial data is never stored by the service worker.
  */
-const VERSION = 'finace-v4';
+const VERSION = 'finace-v5';
 const SHELL = [
   'Home.html', 'dashboard.html', 'transactions.html', 'index.html', 'auth.html',
   'app-shell.css', 'theme-common.css', 'auth-session.js', 'layout.js', 'theme-controller.js',
@@ -48,8 +48,10 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // cache: 'no-cache' makes the browser ask the server whether the page or
+  // script changed, so an update shows up on the next load instead of hours later.
   event.respondWith(
-    fetch(request).then(response => {
+    fetch(request, { cache: 'no-cache' }).then(response => {
       if (response.ok && response.type === 'basic') {
         const copy = response.clone();
         caches.open(VERSION).then(cache => cache.put(request, copy));

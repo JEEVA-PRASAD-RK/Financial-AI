@@ -51,7 +51,7 @@ Run both from the project root:
 
 ```text
 .venv\Scripts\python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
-.venv\Scripts\python -m http.server 5517 --directory frontend
+.venv\Scripts\python scripts\serve_frontend.py 5517
 ```
 
 Open http://127.0.0.1:5517/auth.html. The frontend calls the API at `http://127.0.0.1:8000` on local hosts and at `<same origin>/api` elsewhere; override it with `window.FINACE_API_BASE` or `localStorage.finace_api_base`.
