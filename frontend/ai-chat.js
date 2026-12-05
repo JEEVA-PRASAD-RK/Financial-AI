@@ -15,7 +15,13 @@
 
   var API = window.FINACE_API_BASE || 'http://127.0.0.1:8000';
   var MAX_FILE_BYTES = 5 * 1024 * 1024;
-  var FILE_TYPES = ['.pdf', '.txt', '.csv', '.md', '.docx'];
+  var MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+  var IMAGE_TYPES = ['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'];
+  var FILE_TYPES = ['.pdf', '.txt', '.csv', '.md', '.docx'].concat(IMAGE_TYPES);
+  function extOf(name) { var i = String(name || '').lastIndexOf('.'); return i === -1 ? '' : String(name).slice(i).toLowerCase(); }
+  function isImageName(name) { return IMAGE_TYPES.indexOf(extOf(name)) !== -1; }
+  // Browsers other than Safari can't draw HEIC, so no thumbnail for those.
+  function canPreview(name) { var e = extOf(name); return isImageName(name) && e !== '.heic' && e !== '.heif'; }
   var MAX_STORED_MESSAGES = 60;
   var MAX_CHARS = 4000;
   var SUGGESTIONS_PAGE = 'suggestions.html';
@@ -277,7 +283,7 @@
     try {
       var keep = state.messages.filter(function (m) { return !m.pending && !m.error && (m.content.trim() || m.file); })
         .slice(-MAX_STORED_MESSAGES)
-        .map(function (m) { return { role: m.role, content: m.content, ts: m.ts, file: m.file || undefined, saved: m.saved || undefined }; });
+        .map(function (m) { return { role: m.role, content: m.content, ts: m.ts, file: m.file ? { name: m.file.name, size: m.file.size } : undefined, saved: m.saved || undefined }; });
       historyStore().setItem(historyKey(), JSON.stringify(keep));
     } catch (_) { /* storage full or blocked: keep chatting without persistence */ }
   }
@@ -310,10 +316,17 @@
     row.dataset.id = msg.id;
     var stack = document.createElement('div');
     stack.className = 'msg-user-stack';
-    if (msg.file) {
+    if (msg.file && msg.file.preview) {
+      var pic = document.createElement('img');
+      pic.className = 'msg-image';
+      pic.alt = 'Attached picture: ' + msg.file.name;
+      pic.src = msg.file.preview;
+      pic.onerror = function () { pic.remove(); };
+      stack.appendChild(pic);
+    } else if (msg.file) {
       var file = document.createElement('div');
       file.className = 'msg-file';
-      file.innerHTML = icon('i-file') + '<span></span>';
+      file.innerHTML = icon(isImageName(msg.file.name) ? 'i-image' : 'i-file') + '<span></span>';
       file.querySelector('span').textContent = msg.file.name + (msg.file.size ? ' · ' + formatBytes(msg.file.size) : '');
       stack.appendChild(file);
     }
@@ -481,26 +494,33 @@
   function setFile(file) {
     if (!file) {
       state.file = null;
+      if (state.previewUrl) { URL.revokeObjectURL(state.previewUrl); state.previewUrl = null; }
       els.attachment.hidden = true;
       els.file.value = '';
       updateComposer();
       return;
     }
     var name = file.name || 'file';
-    var ext = name.slice(name.lastIndexOf('.')).toLowerCase();
+    var ext = extOf(name);
     if (FILE_TYPES.indexOf(ext) === -1) {
-      showToast('Attach a PDF, DOCX, CSV or TXT file.', { icon: '!' });
+      showToast('Attach a picture (JPG, PNG, HEIC) or a PDF, DOCX, CSV or TXT file.', { icon: '!' });
       els.file.value = '';
       return;
     }
-    if (file.size > MAX_FILE_BYTES) {
-      showToast('That file is larger than 5 MB.', { icon: '!' });
+    var image = isImageName(name);
+    if (file.size > (image ? MAX_IMAGE_BYTES : MAX_FILE_BYTES)) {
+      showToast(image ? 'That picture is larger than 10 MB.' : 'That file is larger than 5 MB.', { icon: '!' });
       els.file.value = '';
       return;
     }
     state.file = file;
+    if (state.previewUrl) { URL.revokeObjectURL(state.previewUrl); state.previewUrl = null; }
+    if (canPreview(name)) state.previewUrl = URL.createObjectURL(file);
+    var iconBox = els.attachment.querySelector('.chat-attachment-icon');
+    iconBox.classList.toggle('is-thumb', !!state.previewUrl);
+    iconBox.innerHTML = state.previewUrl ? '<img alt="" src="' + state.previewUrl + '">' : '<svg><use href="#' + (image ? 'i-image' : 'i-file') + '"/></svg>';
     els.attachmentName.textContent = name;
-    els.attachmentSize.textContent = formatBytes(file.size);
+    els.attachmentSize.textContent = formatBytes(file.size) + (image ? ' · picture' : '');
     els.attachment.hidden = false;
     updateComposer();
     els.input.focus();
@@ -593,7 +613,8 @@
 
     var userMsg = opts.userMsg;
     if (!userMsg) {
-      userMsg = { id: uid(), role: 'user', content: content, ts: Date.now(), file: file ? { name: file.name, size: file.size } : null };
+      userMsg = { id: uid(), role: 'user', content: content, ts: Date.now(), file: file ? { name: file.name, size: file.size, preview: state.previewUrl || null } : null };
+      state.previewUrl = null;  // now owned by the message
       state.messages.push(userMsg);
       els.thread.appendChild(userNode(userMsg));
     }
@@ -1041,6 +1062,16 @@
     }
   });
   els.input.addEventListener('input', function () { autosize(); updateComposer(); });
+  // Paste a screenshot straight into the message box (Ctrl+V / long-press Paste).
+  els.input.addEventListener('paste', function (event) {
+    var items = (event.clipboardData && event.clipboardData.files) || [];
+    var picture = Array.prototype.find.call(items, function (f) { return /^image\//.test(f.type); });
+    if (!picture || state.streaming) return;
+    event.preventDefault();
+    var ext = (picture.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+    setFile(picture.name && picture.name !== 'image.png' ? picture : new File([picture], 'screenshot-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.' + ext, { type: picture.type }));
+    showToast('Screenshot attached. Add a question, or just press Enter.', { icon: '📎' });
+  });
   els.attach.addEventListener('click', function () { els.file.click(); });
   els.file.addEventListener('change', function () { setFile(els.file.files[0] || null); });
   els.attachmentRemove.addEventListener('click', function () { setFile(null); els.input.focus(); });

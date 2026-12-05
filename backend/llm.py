@@ -29,6 +29,8 @@ MODEL = os.getenv("FIN_AI_LLM_MODEL", "openai/gpt-4o-mini").strip() or "openai/g
 # planning, comparisons and attachments. Both default to FIN_AI_LLM_MODEL.
 MODEL_FAST = os.getenv("FIN_AI_LLM_MODEL_FAST", "").strip() or MODEL
 MODEL_DEEP = os.getenv("FIN_AI_LLM_MODEL_DEEP", "").strip() or MODEL
+# Pictures (payment screenshots, bills, receipts) need a model that can see.
+MODEL_VISION = os.getenv("FIN_AI_LLM_MODEL_VISION", "").strip() or "openai/gpt-4o-mini"
 DEEP_HINTS = (
     "plan", "compare", "comparison", "strategy", "retire", "portfolio", "calculate", "projection",
     "should i", "which is better", "vs", "versus", "tax", "loan", "emi", "afford", "budget", "review",

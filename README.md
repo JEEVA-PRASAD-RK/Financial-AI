@@ -4,7 +4,7 @@ Fin AI is a financial assistant with a FastAPI backend and a static HTML/CSS/Jav
 
 ## Features
 
-- AI Advisor chat with streaming replies, Markdown answers, attachments (PDF, DOCX, CSV, TXT), saved "Past chats", and answers that use the signed-in user's own statement, budgets, goals and net worth
+- AI Advisor chat with streaming replies, Markdown answers, attachments (PDF, DOCX, CSV, TXT, and pictures: payment screenshots, bills and receipts as JPG, PNG, WebP or HEIC, also by pasting), saved "Past chats", and answers that use the signed-in user's own statement, budgets, goals and net worth
 - Financial question answering backed by financial documents and retrieval
 - Dashboard with monthly spending history, a Transactions page (search, month/category filters, fix a category once and Finace remembers it, CSV download), net worth trend, payment reminders and budget alerts at 90% of a limit
 - Goals, reminders and chats are stored on the account, so they follow the user across devices
@@ -75,7 +75,7 @@ This starts MySQL, Redis, the API and the website; open http://localhost:5517/au
 
 ### Tests
 
-- Backend: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools`
+- Backend: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools backend.test_images`
 - Frontend syntax: `node scripts/check-frontend.mjs`
 - Browser (needs Finace running): `.venv\Scripts\python -m playwright install chromium` once, then `.venv\Scripts\python -m pytest e2e`. A throwaway account is created and removed; the AI chat is faked so no credits are spent.
 
