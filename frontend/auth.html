@@ -380,6 +380,10 @@ html.lunar[data-theme="light"] body.auth-page .otp-box:focus { background-color:
 .google-signin { display:flex; justify-content:center; min-height:46px; margin:0 0 14px; }
 .google-signin [hidden] { display:none!important; }
 .google-gis { display:flex; justify-content:center; width:100%; }
+.consent-row { display:flex; gap:10px; align-items:flex-start; margin:4px 0 16px; font-size:.78rem; line-height:1.45; color:var(--mu); cursor:pointer; }
+.consent-row input { margin-top:2px; width:16px; height:16px; flex:none; accent-color:var(--rd-underline, #c9d1dc); }
+.consent-row a, .consent-note a { color:inherit; text-decoration:underline; }
+.consent-note { text-align:center; font-size:.72rem; color:var(--mu); margin:0 0 10px; }
 .google-btn {
   display:flex; width:100%; min-height:46px; align-items:center; justify-content:center; gap:10px; padding:10px 16px;
   border:1px solid var(--border-soft); border-radius:999px; background:var(--surface-raised); color:var(--text);
@@ -725,11 +729,16 @@ html.fc-open .feature-item { padding:12px 14px; }
                                 autocomplete="new-password" />
                         </div>
                     </div>
+                    <label class="consent-row" for="reg-consent">
+                        <input type="checkbox" id="reg-consent" />
+                        <span>I agree to the <a href="privacy.html" target="_blank" rel="noopener">privacy notice</a> and let Finace use the data I add to give me money insights.</span>
+                    </label>
 
                     <button class="submit-btn" id="reg-btn" onclick="doRegister()">Create Account &amp; Verify
                         Email</button>
 
                     <div class="divider">or</div>
+                    <p class="consent-note">Continuing with Google means you agree to the <a href="privacy.html" target="_blank" rel="noopener">privacy notice</a>.</p>
                     <div class="google-signin" data-google-slot="register"><button class="google-btn" type="button" data-google-fallback><svg class="google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.6 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.6 15.1 18.9 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span>Continue with Google</span></button><div class="google-gis" hidden></div></div>
                     <p style="text-align:center;font-size:0.78rem;color:var(--mu)">
                         Already have an account?&nbsp;<button class="text-action sign-in-link" type="button"
@@ -1326,6 +1335,7 @@ html.fc-open .feature-item { padding:12px 14px; }
             if (!name || !email || !dob || !pass) { showMsg('reg-err', 'Please fill in all fields.'); return; }
             if (!parseISODateValue(dob)) { showMsg('reg-err', 'Please choose a valid date of birth.'); return; }
             if (pass.length < 8) { showMsg('reg-err', 'Password must be at least 8 characters.'); return; }
+            if (!document.getElementById('reg-consent').checked) { showMsg('reg-err', 'Please agree to the privacy notice to create your account.'); return; }
             setBtnLoading('reg-btn', true, 'Create Account & Verify Email');
 
             const fd = new FormData();
@@ -1333,10 +1343,13 @@ html.fc-open .feature-item { padding:12px 14px; }
             fd.append('email', email);
             fd.append('dob', dob);
             fd.append('password', pass);
+            fd.append('consent', 'on');
             const ref = inviteCode();
             if (ref) fd.append('ref', ref);
 
-            apiPost('/register', fd)
+            window.finaceSecurity.humanToken()
+                .then(token => { if (token) fd.append('cf_turnstile_response', token); return apiPost('/register', fd); },
+                      () => { throw new Error('Please complete the quick check to create your account.'); })
                 .then(() => {
                     regPendingEmail = email;
                     regPendingName = name;
@@ -1394,7 +1407,9 @@ html.fc-open .feature-item { padding:12px 14px; }
             const fd = new FormData();
             fd.append('email', email);
 
-            apiPost('/forgot-password', fd)
+            window.finaceSecurity.humanToken()
+                .then(token => { if (token) fd.append('cf_turnstile_response', token); return apiPost('/forgot-password', fd); },
+                      () => { throw new Error('Please complete the quick check to get a code.'); })
                 .then(() => {
                     fpEmail = email;
                     if (!resend) {

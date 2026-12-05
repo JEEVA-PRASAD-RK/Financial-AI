@@ -39,3 +39,7 @@ backend/bank_parser_corrupted_backup.py
 
 # Accidental nested clone
 Financial-AI/
+
+# Encrypted database backups (scripts/backup_db.py) and decrypted restores
+backups/
+restore.sql

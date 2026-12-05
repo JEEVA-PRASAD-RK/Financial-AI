@@ -9,7 +9,26 @@ import http.server
 import pathlib
 import sys
 
-FRONTEND = pathlib.Path(__file__).resolve().parent.parent / "frontend"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+FRONTEND = ROOT / "frontend"
+
+
+def _headers_from_nginx() -> list[tuple[str, str]]:
+    """Read the add_header lines of deploy/security-headers.conf (one source of truth)."""
+    headers = []
+    conf = ROOT / "deploy" / "security-headers.conf"
+    for line in conf.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line.startswith("add_header "):
+            continue
+        _, name, rest = line.split(" ", 2)
+        value = rest.rsplit('"', 1)[0].lstrip('"')
+        if name != "Strict-Transport-Security":  # HTTPS-only; pointless on http://localhost
+            headers.append((name, value))
+    return headers
+
+
+SECURITY_HEADERS = _headers_from_nginx()
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -19,6 +38,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-cache")
+        # The same security headers production sends (deploy/security-headers.conf),
+        # so anything they would break shows up while developing.
+        for name, value in SECURITY_HEADERS:
+            self.send_header(name, value)
         super().end_headers()
 
 

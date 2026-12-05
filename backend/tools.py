@@ -11,7 +11,7 @@ import calendar
 import re
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from . import db, insights
@@ -247,9 +247,19 @@ def read_prefs(current_user: dict = Depends(get_current_user)):
 
 
 @router.put("/prefs")
-def save_prefs(body: PrefsIn, current_user: dict = Depends(get_current_user)):
+def save_prefs(body: PrefsIn, request: Request, current_user: dict = Depends(get_current_user)):
     if body.upi_id is not None:
-        db.execute("UPDATE users SET upi_id=%s WHERE id=%s", (body.upi_id or None, current_user["id"]))
+        current = (get_prefs(current_user["id"]).get("upi_id") or "")
+        if body.upi_id and body.upi_id != current:
+            # Friends pay this UPI ID from Split: a hijacker would redirect their money.
+            from .security import log_event, notify, require_recent_auth  # local import: avoids a cycle
+            require_recent_auth(request, current_user["id"])
+            db.execute("UPDATE users SET upi_id=%s WHERE id=%s", (body.upi_id, current_user["id"]))
+            log_event(current_user["id"], "upi_changed", request)
+            if current:
+                notify(current_user["id"], "upi_changed", request, detail=body.upi_id)
+        elif not body.upi_id:
+            db.execute("UPDATE users SET upi_id=NULL WHERE id=%s", (current_user["id"],))
     if body.language:
         db.execute("UPDATE users SET language=%s WHERE id=%s", (body.language, current_user["id"]))
     return get_prefs(current_user["id"])

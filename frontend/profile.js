@@ -297,6 +297,15 @@
   <div class="logout-section"><div class="logout-info"><h4>Sign out of your account</h4><p>You'll need to log in again to access your data</p></div><button class="logout-btn-red" onclick="doLogout()"><span>→</span> Sign Out</button></div>
   <div class="logout-section data-section"><div class="logout-info"><h4>Your data</h4><p>Download a copy of everything Finace stores for you, or delete your account for good.</p></div>
     <div class="data-actions"><button class="data-btn" id="export-btn" type="button" onclick="downloadMyData()"><span>⬇</span> Download my data</button><button class="logout-btn-red" type="button" onclick="openDeleteModal()"><span>🗑</span> Delete account</button></div></div>
+  <section class="pf-card pf-checkup" aria-labelledby="pf-check-title">
+    <div class="pf-check-head">
+      <div><h4 id="pf-check-title"><span class="pf-ic" aria-hidden="true">🔐</span>Security checkup</h4>
+        <p>How well your account is protected. Aim for all green.</p></div>
+      <div class="pf-check-score" id="pf-check-score" aria-live="polite">…</div>
+    </div>
+    <ul class="pf-check-list" id="pf-check-list"></ul>
+    <div class="pf-row"><button class="data-btn" id="pw-btn" type="button" onclick="changePassword()">Change password</button></div>
+  </section>
   <div class="pf-extras">
     <section class="pf-card" aria-labelledby="pf-sec-title">
       <h4 id="pf-sec-title"><span class="pf-ic" aria-hidden="true">🛡️</span>Two-factor sign-in</h4>
@@ -364,7 +373,8 @@
       const field = document.getElementById('edit-field')?.value;
       if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) { showToast('❌', 'Please enter a valid email'); return; }
       const emailChanged = email.toLowerCase() !== String(currentUser.email || '').toLowerCase();
-      if (emailChanged && !password) { showToast('🔒', 'Enter your current password to change your email.'); document.getElementById('edit-email-password')?.focus(); return; }
+      const googleUser = currentUser.auth_provider === 'google';
+      if (emailChanged && !password && !googleUser) { showToast('🔒', 'Enter your current password to change your email.'); document.getElementById('edit-email-password')?.focus(); return; }
       const btn = document.querySelector('#contact-actions .save-btn');
       if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span> Saving...'; }
       try {
@@ -374,7 +384,26 @@
           const res1 = await fetch(API + '/update-email', { method: 'POST', body: fd1 });
           const data1 = await res1.json().catch(() => ({}));
           if (!res1.ok) throw new Error(data1.detail || 'Email update failed');
-          savedEmail = data1.email || email;
+          if (data1.verification_sent) {
+            // Step 2: the new inbox proves it's yours.
+            const done = await window.finaceSecurity.dialog({
+              title: 'Check your new inbox',
+              text: `We sent a 6-digit code to ${email}. Enter it to finish changing your email.`,
+              fields: [{ name: 'otp', label: 'Code', autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 6 }],
+              submitLabel: 'Change email',
+              onSubmit: async (v) => {
+                const fd2 = new FormData(); fd2.append('user_id', currentUser.id); fd2.append('otp', (v.otp || '').trim());
+                const r2 = await fetch(API + '/update-email/confirm', { method: 'POST', body: fd2 });
+                const d2 = await r2.json().catch(() => ({}));
+                if (!r2.ok) throw new Error(d2.detail || 'That code didn\'t work.');
+                return d2;
+              }
+            }).catch(() => null);
+            if (!done) throw new Error('Email not changed.');
+            savedEmail = done.email || email;
+          } else {
+            savedEmail = data1.email || email;
+          }
         }
         await saveToBackend({ work_field: field });
         currentUser.email = savedEmail;
@@ -515,7 +544,50 @@
       catch (e) { showToast('⚠️', e.message); }
     }
     const EVENT_NAMES = { login: 'Signed in', login_google: 'Signed in with Google', login_2fa: 'Signed in with a 2FA code', signup: 'Account created',
-      password_reset: 'Password changed', '2fa_on': 'Two-factor turned on', '2fa_off': 'Two-factor turned off', signed_out_others: 'Signed out other devices', session_revoked: 'Signed out a device' };
+      password_reset: 'Password reset', password_changed: 'Password changed', email_changed: 'Email changed', '2fa_on': 'Two-factor turned on',
+      '2fa_off': 'Two-factor turned off', signed_out_others: 'Signed out other devices', session_revoked: 'Signed out a device',
+      session_reuse: 'Blocked a copied sign-in', login_failed: 'Wrong password tried', new_device: 'New device signed in',
+      upi_changed: 'UPI ID changed', data_export: 'Data downloaded' };
+    async function loadCheckup() {
+      const list = document.getElementById('pf-check-list'); if (!list) return;
+      try {
+        const c = await jsonCall('/auth/security-checkup');
+        const score = document.getElementById('pf-check-score');
+        score.textContent = `${c.score}/${c.total}`;
+        score.className = 'pf-check-score ' + (c.score === c.total ? 'good' : c.score >= c.total - 1 ? 'ok' : 'low');
+        const action = { '2fa': ['Turn on', 'openTwoFactor()'], recovery: ['Set up', 'openTwoFactor()'], devices: ['Review', "document.getElementById('pf-dev-title').scrollIntoView({behavior:'smooth'})"] };
+        list.innerHTML = c.items.map(i => `<li class="${i.ok ? 'ok' : 'todo'}"><span class="pf-check-ic" aria-hidden="true">${i.ok ? '✓' : '!'}</span>
+          <div><b>${esc(i.title)}</b><small>${esc(i.text)}</small></div>
+          ${!i.ok && action[i.id] ? `<button class="data-btn" type="button" data-act="${esc(i.id)}">${esc(action[i.id][0])}</button>` : ''}</li>`).join('');
+        list.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
+          if (b.dataset.act === 'devices') document.getElementById('pf-dev-title').scrollIntoView({ behavior: 'smooth' }); else openTwoFactor();
+        }));
+        const pw = document.getElementById('pw-btn');
+        if (pw) pw.hidden = !!(currentUser && currentUser.auth_provider === 'google');
+      } catch (_) { list.innerHTML = '<li class="todo"><div><small>Can\'t load the checkup right now.</small></div></li>'; }
+    }
+    async function changePassword() {
+      try {
+        await window.finaceSecurity.dialog({
+          title: 'Change password',
+          text: 'Use at least 8 characters that you don\'t use anywhere else. Other devices will be signed out.',
+          fields: [
+            { name: 'current', label: 'Current password', type: 'password', autocomplete: 'current-password' },
+            { name: 'next', label: 'New password', type: 'password', autocomplete: 'new-password' },
+            { name: 'again', label: 'New password again', type: 'password', autocomplete: 'new-password' }
+          ],
+          submitLabel: 'Change password',
+          onSubmit: (v) => {
+            if (!v.current || !v.next) return Promise.reject(new Error('Fill in both passwords.'));
+            if (v.next.length < 8) return Promise.reject(new Error('The new password needs at least 8 characters.'));
+            if (v.next !== v.again) return Promise.reject(new Error("The new passwords don't match."));
+            return jsonCall('/auth/change-password', { current_password: v.current, new_password: v.next });
+          }
+        });
+        showToast('🔑', 'Password changed. Other devices were signed out.');
+        loadDevices(); loadCheckup();
+      } catch (_) { }
+    }
     async function loadDevices() {
       const list = document.getElementById('pf-dev-list'); if (!list) return;
       try {
@@ -671,5 +743,5 @@
 
     // The settings cards are part of the rendered profile; fill them after each render.
     const renderProfileBase = renderProfile;
-    renderProfile = function () { renderProfileBase.apply(this, arguments); loadExtras(); loadPush(); loadPrefs(); loadDevices(); };
+    renderProfile = function () { renderProfileBase.apply(this, arguments); loadExtras(); loadPush(); loadPrefs(); loadDevices(); loadCheckup(); };
     document.addEventListener('DOMContentLoaded', loadUser);

@@ -30,13 +30,16 @@ services:
       FIN_AI_DB_PASSWORD: ${FINACE_DB_ROOT_PASSWORD:-finace-local-root}
       FIN_AI_DB_NAME: finance_ai
       FIN_AI_REDIS_URL: redis://redis:6379/0
+      # Only the website container may tell the API a visitor's real address.
+      FORWARDED_ALLOW_IPS: 172.30.0.10
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_started
     ports:
-      - "8000:8000"
+      # Local machine only; in production expose just the website (80/443).
+      - "127.0.0.1:8000:8000"
 
   redis:
     image: redis:7-alpine
@@ -46,10 +49,20 @@ services:
     volumes:
       - ./frontend:/usr/share/nginx/html:ro
       - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro
     ports:
       - "5517:80"
     depends_on:
       - backend
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 volumes:
   mysql-data:

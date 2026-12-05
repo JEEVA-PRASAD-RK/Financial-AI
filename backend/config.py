@@ -37,13 +37,21 @@ def _integer_setting(name: str, default: int) -> int:
 
 
 def get_database_config(*, autocommit: bool = True) -> dict[str, Any]:
-    return {
+    config: dict[str, Any] = {
         "host": _required_setting("FIN_AI_DB_HOST"),
         "user": _required_setting("FIN_AI_DB_USER"),
         "password": _required_setting("FIN_AI_DB_PASSWORD"),
         "database": _required_setting("FIN_AI_DB_NAME"),
         "autocommit": autocommit,
     }
+    # Encrypted connection to a database on another machine: point
+    # FIN_AI_DB_SSL_CA at the server's CA certificate. The certificate and
+    # host name are then verified, so traffic can't be read or redirected.
+    ssl_ca = os.getenv("FIN_AI_DB_SSL_CA", "").strip()
+    if ssl_ca:
+        config.update(ssl_ca=ssl_ca, ssl_verify_cert=True,
+                      ssl_verify_identity=_boolean_setting("FIN_AI_DB_SSL_VERIFY_HOST", True))
+    return config
 
 
 def get_jwt_secret_key() -> str:

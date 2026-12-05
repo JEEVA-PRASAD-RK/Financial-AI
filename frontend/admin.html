@@ -48,6 +48,8 @@
     .ad-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }
     .ad-kpi b { display: block; color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: 1.7rem; }
     .ad-kpi small { color: var(--tx-sec); font-size: .78rem; }
+    .ad-kpi.ad-alert { border-color: #ef4444; box-shadow: inset 0 0 0 1px #ef444466; }
+    .ad-kpi.ad-alert b { color: #ef4444; }
     .ad-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
     .ad-table th { color: var(--tx-muted); font-weight: 600; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
     .ad-table td { color: var(--tx-pri); padding: 7px 8px; border-bottom: 1px solid var(--border); }
@@ -122,6 +124,22 @@
     }
     function guestView() { guest('chart', 'Team dashboard', 'Sign in with a team account.'); }
     function heat(pct) { return pct === null || pct === undefined ? '<span class="ad-cell pg-note">—</span>' : `<span class="ad-cell" style="background:color-mix(in srgb, var(--accent) ${Math.round(pct * .7)}%, transparent)">${pct}%</span>`; }
+    const SEC_LABELS = { login_failed: 'Wrong-password sign-ins', session_reuse: 'Stolen sign-ins blocked', password_reset: 'Password resets',
+      password_changed: 'Passwords changed', email_changed: 'Emails changed', '2fa_off': 'Two-step turned off', new_device: 'New-device sign-ins',
+      upi_changed: 'UPI IDs changed', data_export: 'Data exports', reauth_failed: 'Failed "confirm it\'s you"', admin_view: 'Team dashboard opened' };
+    function securityPanel(s) {
+      if (!s) return '';
+      const kpis = Object.entries(s.counts).map(([k, v]) => `<div class="card ad-kpi${(k === 'session_reuse' && v) || (k === 'login_failed' && v >= 50) ? ' ad-alert' : ''}"><b>${esc(String(v))}</b><small>${esc(SEC_LABELS[k] || k)}</small></div>`).join('');
+      return `<div class="pg-section">Security (last ${s.days} days)</div>
+        <div class="ad-kpis">${kpis}</div>
+        <div class="ad-two">
+          <div><div class="pg-section">Wrong passwords by network address</div><div class="card"><table class="ad-table"><thead><tr><th>Address</th><th>Tries</th></tr></thead>
+            <tbody>${s.failed_by_ip.map(r => `<tr><td>${esc(r.ip)}</td><td>${r.count}</td></tr>`).join('') || '<tr><td colspan="2" class="pg-note">None. Good.</td></tr>'}</tbody></table>
+            <p class="pg-note">Many tries from one address can be password guessing. Block it at your firewall or Cloudflare.</p></div></div>
+          <div><div class="pg-section">Recent sensitive changes and team access</div><div class="card"><table class="ad-table"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
+            <tbody>${s.recent.map(r => `<tr><td>${esc(new Date(r.at + 'Z').toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(r.user)}</td><td>${esc(SEC_LABELS[r.event] || r.event)}<br><small class="pg-note">${esc(r.detail)}</small></td></tr>`).join('') || '<tr><td colspan="3" class="pg-note">Nothing yet.</td></tr>'}</tbody></table></div></div>
+        </div>`;
+    }
     async function start() {
       let m;
       try { m = await api('/admin/metrics?days=30'); }
@@ -144,7 +162,8 @@
           <div><div class="pg-section">Heaviest AI users (30 days)</div><div class="card"><table class="ad-table"><thead><tr><th>User</th><th>Calls</th><th>Tokens</th><th>Cost</th></tr></thead>
             <tbody>${m.ai.top_users.map(u => `<tr><td>${esc(u.user)}</td><td>${u.calls}</td><td>${u.tokens.toLocaleString('en-IN')}</td><td>${inr(u.cost_inr)}</td></tr>`).join('') || '<tr><td colspan="4" class="pg-note">No AI use yet.</td></tr>'}</tbody></table>
             <p class="pg-note">Users are shown by number only.</p></div></div>
-        </div>`;
+        </div>
+        ${securityPanel(m.security)}`;
       const pts = key => m.series.map(d => ({ label: new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), short: new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), t: Date.parse(d.date), value: d[key], tipText: String(d[key]), tip: `<b>${d.date}</b>${d[key]}` }));
       window.finaceCharts.line($('ad-active'), pts('active'), { label: 'Active people per day', height: 200, count: true });
       window.finaceCharts.bars($('ad-signups'), pts('signups').slice(-14), { label: 'Sign-ups per day', height: 200, count: true });
