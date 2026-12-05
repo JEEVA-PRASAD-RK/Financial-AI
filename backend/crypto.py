@@ -68,6 +68,37 @@ def open_json(stored: str | None, default=None):
         return default if default is not None else []
 
 
+def seal_text(text: str | None) -> str:
+    """Encrypt any text for storage; empty stays empty (idempotent)."""
+    if not text:
+        return text or ""
+    return seal(text)
+
+
+def open_plain(stored: str | None) -> str:
+    """Read text stored by seal_text (plain older values pass through)."""
+    return open_text(stored, "") if stored else (stored or "")
+
+
+def encrypt_existing_chats(batch: int = 500) -> int:
+    """Encrypt chat messages and titles saved before chat encryption existed. Safe to rerun."""
+    done = 0
+    for table, column in (("chat_messages", "content"), ("chat_conversations", "title")):
+        while True:
+            rows = db.execute(
+                f"SELECT id, {column} AS value FROM {table} WHERE {column} <> '' AND {column} NOT LIKE 'enc:v1:%%' LIMIT %s",
+                (batch,), fetch=True,
+            ) or []
+            if not rows:
+                break
+            for row in rows:
+                db.execute(f"UPDATE {table} SET {column}=%s WHERE id=%s", (seal(row["value"]), row["id"]))
+            done += len(rows)
+    if done:
+        logger.info("Encrypted %s existing chat row(s).", done)
+    return done
+
+
 def encrypt_existing(batch: int = 200) -> int:
     """Encrypt statement rows saved before encryption existed. Safe to rerun."""
     done = 0

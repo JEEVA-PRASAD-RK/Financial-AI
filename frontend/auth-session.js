@@ -14,6 +14,9 @@
  *    localStorage; it keeps working until it expires.
  *  - finaceAuth.userKey(): per-user localStorage keys, so one person's data
  *    never shows up for the next person on a shared device.
+ *  - finaceSecurity: "confirm it's you" and bot-check prompts. The API asks
+ *    for them with a 403 + X-Reauth-Required / X-Human-Check-Required header;
+ *    the fetch wrapper shows the prompt and retries the request once.
  *  - finaceUI.escapeHtml / finaceUI.showGuestBanner.
  */
 (function () {
@@ -24,7 +27,12 @@
   /* ── API base ─────────────────────────────────────────── */
   function resolveApiBase() {
     var configured = '';
-    try { configured = window.FINACE_API_BASE || localStorage.getItem('finace_api_base') || ''; } catch (_) {}
+    try {
+      configured = window.FINACE_API_BASE || '';
+      // A stored override is only honoured on a developer's own machine, so a
+      // one-off script injection can't quietly point the live site at another server.
+      if (!configured && LOCAL_HOSTS.indexOf(location.hostname) !== -1) configured = localStorage.getItem('finace_api_base') || '';
+    } catch (_) {}
     configured = String(configured).trim();
     if (configured) return configured.replace(/\/+$/, '');
     if (LOCAL_HOSTS.indexOf(location.hostname) === -1) return location.origin + '/api';
@@ -230,6 +238,7 @@
     var user = getUser();
     var replayable = !(input instanceof Request);
     return nativeFetch(input, buildInit(input, init, user)).then(function (response) {
+      if (response.status === 403) return handleSecurityPrompt(response, input, init, replayable);
       if (response.status !== 401 || !user || NO_REFRESH.test(requestUrl.pathname)) return response;
       if (user.token) dropLegacyToken();
       return refreshSession().then(function (ok) {
@@ -241,6 +250,268 @@
         });
       });
     });
+  };
+
+  /* ── Security prompts ────────────────────────────────────
+   * The API answers 403 with:
+   *  - X-Reauth-Required: a sensitive action (export, email/UPI change,
+   *    2FA changes, deleting the account) needs "confirm it's you". We ask
+   *    for the password, or email a code (Google accounts), then retry.
+   *  - X-Human-Check-Required: guest chat needs the quick bot check.
+   */
+  var securityConfig = null;
+  function loadSecurityConfig() {
+    if (!securityConfig) {
+      securityConfig = nativeFetch(API_BASE + '/auth/config', { credentials: 'include' })
+        .then(function (r) { return r.ok ? r.json() : {}; })
+        .catch(function () { return {}; });
+    }
+    return securityConfig;
+  }
+
+  function injectSecurityStyles() {
+    if (document.getElementById('fs-styles')) return;
+    var style = document.createElement('style');
+    style.id = 'fs-styles';
+    style.textContent =
+      '.fs-overlay{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(5,7,10,.62);backdrop-filter:blur(6px)}' +
+      '.fs-card{width:min(420px,100%);background:var(--theme-surface,#11151C);color:var(--theme-text,#F2F4F7);border:1px solid var(--theme-border,#2A313D);border-radius:18px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.5);font-family:inherit}' +
+      '.fs-card h3{margin:0 0 6px;font-size:1.08rem}.fs-card p{margin:0 0 14px;color:var(--theme-secondary,#C2C9D4);font-size:.86rem;line-height:1.5}' +
+      '.fs-field{display:block;margin:0 0 12px;font-size:.8rem;color:var(--theme-secondary,#C2C9D4)}' +
+      '.fs-field input{display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:11px 12px;border-radius:10px;border:1px solid var(--theme-border,#2A313D);background:var(--theme-field,#0D1015);color:inherit;font:inherit;font-size:.95rem}' +
+      '.fs-field input:focus{outline:2px solid var(--theme-focus,#C9D1DC);outline-offset:1px}' +
+      '.fs-err{display:none;margin:0 0 12px;padding:9px 11px;border-radius:10px;background:rgba(239,68,68,.12);color:#fca5a5;font-size:.82rem}' +
+      '.fs-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}' +
+      '.fs-btn{border:1px solid var(--theme-border,#2A313D);background:transparent;color:inherit;border-radius:10px;padding:9px 16px;font:inherit;font-size:.86rem;cursor:pointer}' +
+      '.fs-btn.primary{background:var(--theme-accent,#D3D9E2);color:var(--theme-on-accent,#0B0E13);border-color:transparent;font-weight:600}' +
+      '.fs-btn:disabled{opacity:.6;cursor:default}.fs-link{background:none;border:0;padding:0;color:var(--theme-accent,#D3D9E2);text-decoration:underline;font:inherit;font-size:.8rem;cursor:pointer}' +
+      '.fs-widget{display:flex;justify-content:center;min-height:70px;margin:0 0 12px}';
+    document.head.appendChild(style);
+  }
+
+  /**
+   * A small modal. options: { title, text, fields:[{name,label,type,autocomplete,inputmode}],
+   * submitLabel, extra:{label,onClick}, onSubmit(values) -> Promise, mount(el) }.
+   * Resolves with onSubmit's result, rejects when cancelled.
+   */
+  function securityDialog(options) {
+    injectSecurityStyles();
+    return new Promise(function (resolve, reject) {
+      var overlay = document.createElement('div');
+      overlay.className = 'fs-overlay';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      var card = document.createElement('form');
+      card.className = 'fs-card';
+      card.noValidate = true;
+      var title = document.createElement('h3');
+      title.textContent = options.title || 'Confirm it’s you';
+      overlay.setAttribute('aria-label', title.textContent);
+      var text = document.createElement('p');
+      text.textContent = options.text || '';
+      var err = document.createElement('div');
+      err.className = 'fs-err';
+      err.setAttribute('role', 'alert');
+      card.appendChild(title);
+      if (options.text) card.appendChild(text);
+      card.appendChild(err);
+      var inputs = {};
+      (options.fields || []).forEach(function (f) {
+        var label = document.createElement('label');
+        label.className = 'fs-field';
+        label.textContent = f.label;
+        var input = document.createElement('input');
+        input.type = f.type || 'text';
+        input.name = f.name;
+        if (f.autocomplete) input.autocomplete = f.autocomplete;
+        if (f.inputmode) input.inputMode = f.inputmode;
+        if (f.maxlength) input.maxLength = f.maxlength;
+        label.appendChild(input);
+        card.appendChild(label);
+        inputs[f.name] = input;
+      });
+      var slot = document.createElement('div');
+      card.appendChild(slot);
+      var actions = document.createElement('div');
+      actions.className = 'fs-actions';
+      if (options.extra) {
+        var extra = document.createElement('button');
+        extra.type = 'button';
+        extra.className = 'fs-link';
+        extra.style.marginRight = 'auto';
+        extra.textContent = options.extra.label;
+        extra.addEventListener('click', function () { options.extra.onClick(api); });
+        actions.appendChild(extra);
+      }
+      var cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'fs-btn';
+      cancel.textContent = 'Cancel';
+      var submit = document.createElement('button');
+      submit.type = 'submit';
+      submit.className = 'fs-btn primary';
+      submit.textContent = options.submitLabel || 'Continue';
+      if (options.hideSubmit) submit.hidden = true;
+      actions.appendChild(cancel);
+      actions.appendChild(submit);
+      card.appendChild(actions);
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+
+      var done = false;
+      function close() { done = true; overlay.remove(); document.removeEventListener('keydown', onKey); }
+      function onKey(e) { if (e.key === 'Escape') { close(); reject(new Error('cancelled')); } }
+      var api = {
+        error: function (message) { err.textContent = message || ''; err.style.display = message ? 'block' : 'none'; },
+        text: function (message) { text.textContent = message; if (!text.parentNode) card.insertBefore(text, err); },
+        finish: function (value) { if (!done) { close(); resolve(value); } },
+        slot: slot,
+        inputs: inputs
+      };
+      document.addEventListener('keydown', onKey);
+      cancel.addEventListener('click', function () { close(); reject(new Error('cancelled')); });
+      card.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var values = {};
+        Object.keys(inputs).forEach(function (k) { values[k] = inputs[k].value; });
+        api.error('');
+        submit.disabled = true;
+        Promise.resolve(options.onSubmit ? options.onSubmit(values, api) : values).then(function (result) {
+          api.finish(result);
+        }, function (e2) {
+          submit.disabled = false;
+          api.error(e2 && e2.message ? e2.message : 'Something went wrong.');
+        });
+      });
+      if (options.mount) options.mount(api);
+      var first = card.querySelector('input');
+      setTimeout(function () { if (first) first.focus(); else submit.focus(); }, 30);
+    });
+  }
+
+  function postJson(path, body) {
+    return nativeFetch(API_BASE + path, {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
+      body: JSON.stringify(body || {})
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong.');
+        return data;
+      });
+    });
+  }
+
+  var confirming = null;
+  /** Ask for the password (or an emailed code) and open a 10-minute "confirmed" window. */
+  function confirmIdentity(reason) {
+    if (confirming) return confirming;
+    confirming = nativeFetch(API_BASE + '/auth/reauth', { credentials: 'include', headers: { 'X-Requested-With': 'fetch' } })
+      .then(function (r) { return r.ok ? r.json() : { method: 'password' }; }, function () { return { method: 'password' }; })
+      .then(function (status) {
+        var useCode = status.method === 'code';
+        function sendCode(api) {
+          return postJson('/auth/reauth/code').then(function () {
+            api.text('We emailed you a 6-digit code. Enter it to continue.');
+          }, function (e) { api.error(e.message); });
+        }
+        return securityDialog({
+          title: 'Confirm it’s you',
+          text: (reason || 'This is a sensitive change, so please confirm it’s you.') +
+            (useCode ? ' We’ll email you a code.' : ''),
+          fields: useCode
+            ? [{ name: 'code', label: 'Code from your email', autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 6 }]
+            : [{ name: 'password', label: 'Your password', type: 'password', autocomplete: 'current-password' }],
+          submitLabel: 'Confirm',
+          extra: useCode ? { label: 'Send a new code', onClick: sendCode } : {
+            label: 'Email me a code instead',
+            onClick: function (api) {
+              var field = api.inputs.password.parentNode;
+              field.firstChild.textContent = 'Code from your email';
+              api.inputs.password.type = 'text';
+              api.inputs.password.value = '';
+              api.inputs.password.autocomplete = 'one-time-code';
+              api.inputs.password.inputMode = 'numeric';
+              api.inputs.password.dataset.code = '1';
+              sendCode(api);
+            }
+          },
+          mount: function (api) { if (useCode) sendCode(api); },
+          onSubmit: function (values, api) {
+            var asCode = useCode || (api.inputs.password && api.inputs.password.dataset.code);
+            var value = (values.code || values.password || '').trim();
+            if (!value) return Promise.reject(new Error(asCode ? 'Enter the code from your email.' : 'Enter your password.'));
+            return postJson('/auth/reauth', asCode ? { code: value } : { password: values.password });
+          }
+        });
+      })
+      .then(function (r) { confirming = null; return r; }, function (e) { confirming = null; throw e; });
+    return confirming;
+  }
+
+  var turnstileScript = null;
+  function loadTurnstile() {
+    if (!turnstileScript) {
+      turnstileScript = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        s.async = true;
+        s.onload = function () { resolve(window.turnstile); };
+        s.onerror = function () { turnstileScript = null; reject(new Error('The check could not load. Check your connection.')); };
+        document.head.appendChild(s);
+      });
+    }
+    return turnstileScript;
+  }
+
+  /** Resolve with a Cloudflare Turnstile token, or '' when the bot check is off. */
+  function humanToken(reason) {
+    return loadSecurityConfig().then(function (cfg) {
+      if (!cfg || !cfg.turnstile_site_key) return '';
+      return loadTurnstile().then(function (turnstile) {
+        return securityDialog({
+          title: 'Quick check',
+          text: reason || 'Please confirm you’re a person. This keeps bots out of Finace.',
+          hideSubmit: true,
+          mount: function (api) {
+            api.slot.className = 'fs-widget';
+            turnstile.render(api.slot, {
+              sitekey: cfg.turnstile_site_key,
+              theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
+              callback: function (token) { api.finish(token); },
+              'error-callback': function () { api.error('The check failed. Please try again.'); }
+            });
+          }
+        });
+      });
+    });
+  }
+
+  function proveHuman() {
+    return humanToken('Please confirm you’re a person to chat as a guest.').then(function (token) {
+      if (!token) return null;
+      return postJson('/auth/human', { token: token });
+    });
+  }
+
+  /** Look at a 403 and, if it's a security prompt, ask the user and retry once. */
+  function handleSecurityPrompt(response, input, init, replayable) {
+    if (response.status !== 403 || !replayable) return response;
+    var retry = function () { return nativeFetch(input, buildInit(input, init, getUser())); };
+    if (response.headers.get('X-Reauth-Required')) {
+      return confirmIdentity().then(retry, function () { return response; });
+    }
+    if (response.headers.get('X-Human-Check-Required')) {
+      return proveHuman().then(retry, function () { return response; });
+    }
+    return response;
+  }
+
+  window.finaceSecurity = {
+    confirmIdentity: confirmIdentity,
+    humanToken: humanToken,
+    dialog: securityDialog,
+    config: loadSecurityConfig
   };
 
   /** Confirm the cookie session is still valid (used by the sign-in page). */

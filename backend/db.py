@@ -118,8 +118,12 @@ def transaction() -> Iterator[Any]:
             conn.start_transaction()
             yield cursor
             conn.commit()
-        except BaseException:
-            conn.rollback()
+        except BaseException as exc:
+            # Some errors must keep what was written (e.g. a wrong-code counter).
+            if getattr(exc, "commit_transaction", False):
+                conn.commit()
+            else:
+                conn.rollback()
             raise
         finally:
             cursor.close()
@@ -139,8 +143,12 @@ async def async_transaction():
             conn.start_transaction()
             yield cursor
             conn.commit()
-        except BaseException:
-            conn.rollback()
+        except BaseException as exc:
+            # Some errors must keep what was written (e.g. a wrong-code counter).
+            if getattr(exc, "commit_transaction", False):
+                conn.commit()
+            else:
+                conn.rollback()
             raise
         finally:
             cursor.close()

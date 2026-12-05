@@ -26,8 +26,11 @@ from .auth import get_current_user
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-SECURITY_EVENTS = ("login", "login_google", "login_2fa", "signup", "password_reset", "2fa_on", "2fa_off",
-                   "signed_out_others", "session_revoked")
+SECURITY_EVENTS = ("login", "login_google", "login_2fa", "signup", "password_reset", "password_changed",
+                   "email_changed", "2fa_on", "2fa_off", "signed_out_others", "session_revoked", "session_reuse",
+                   "login_failed", "new_device", "upi_changed", "data_export")
+# Not product usage: kept out of the "features used" table.
+NOT_FEATURES = SECURITY_EVENTS + ("reauth", "reauth_failed", "admin_view")
 _active_seen: set[tuple[int, str]] = set()
 
 
@@ -62,9 +65,21 @@ def is_admin(user: dict) -> bool:
     return bool(rows and rows[0]["is_admin"])
 
 
-def require_admin(current_user: dict = Depends(get_current_user)) -> dict:
+def admin_needs_two_factor() -> bool:
+    """Admins see data about every user, so a password alone is not enough (on by default)."""
+    return os.getenv("FIN_AI_ADMIN_REQUIRE_2FA", "true").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def require_admin(request: Request, current_user: dict = Depends(get_current_user)) -> dict:
     if not is_admin(current_user):
         raise HTTPException(403, detail="This page is for the Finace team.")
+    if admin_needs_two_factor():
+        rows = db.execute("SELECT totp_enabled FROM users WHERE id=%s", (current_user["id"],), fetch=True)
+        if not (rows and rows[0]["totp_enabled"]):
+            raise HTTPException(403, detail="Turn on two-step sign-in (Profile > Security) to open the team dashboard.")
+    # Audit trail: who looked at the team data, when, from where.
+    ip = request.client.host if request.client else ""
+    record_event(current_user["id"], "admin_view", f"{request.url.path} · {device_label(request.headers.get('user-agent'))} · {ip}")
     return current_user
 
 
@@ -113,8 +128,8 @@ def metrics(days: int = 30, today: date | None = None) -> dict:
 
     features = db.execute(
         "SELECT event, COUNT(*) AS uses, COUNT(DISTINCT user_id) AS people FROM user_events "
-        "WHERE created_at >= %s AND event NOT IN ('login','login_google','login_2fa','signed_out_others','session_revoked') "
-        "GROUP BY event ORDER BY uses DESC LIMIT 30", (since,), fetch=True) or []
+        "WHERE created_at >= %s AND event NOT IN (" + ",".join(["%s"] * len(NOT_FEATURES)) + ") "
+        "GROUP BY event ORDER BY uses DESC LIMIT 30", (since, *NOT_FEATURES), fetch=True) or []
     cost_per_million = float(os.getenv("FIN_AI_COST_PER_MILLION_TOKENS_INR", "40"))
     ai_total = _count("SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS n FROM ai_usage WHERE created_at >= %s", (since,))
     ai_users = db.execute(
@@ -145,9 +160,37 @@ def metrics(days: int = 30, today: date | None = None) -> dict:
     }
 
 
+def security_overview(days: int = 7) -> dict:
+    """Counts of security events and the latest notable ones, for the team dashboard."""
+    since = datetime.utcnow() - timedelta(days=days)
+    watched = ("login_failed", "session_reuse", "password_reset", "password_changed", "email_changed", "2fa_off",
+               "new_device", "upi_changed", "data_export", "reauth_failed")
+    counts = {r["event"]: int(r["n"]) for r in (db.execute(
+        "SELECT event, COUNT(*) AS n FROM user_events WHERE created_at >= %s AND event IN ("
+        + ",".join(["%s"] * len(watched)) + ") GROUP BY event", (since, *watched), fetch=True) or [])}
+    recent = db.execute(
+        "SELECT user_id, event, meta, created_at FROM user_events WHERE event IN ('session_reuse','2fa_off','email_changed','admin_view','upi_changed','data_export') "
+        "ORDER BY id DESC LIMIT 25", fetch=True) or []
+    top_failed = db.execute(
+        "SELECT SUBSTRING_INDEX(meta, ' · ', -1) AS ip, COUNT(*) AS n FROM user_events WHERE event='login_failed' "
+        "AND created_at >= %s GROUP BY ip ORDER BY n DESC LIMIT 5", (since,), fetch=True) or []
+    return {
+        "days": days,
+        "counts": {k: counts.get(k, 0) for k in watched},
+        "recent": [{"user": f"user #{r['user_id']}" if r["user_id"] else "unknown", "event": r["event"],
+                    "detail": r["meta"] or "", "at": r["created_at"].isoformat()} for r in recent],
+        "failed_by_ip": [{"ip": r["ip"] or "unknown", "count": int(r["n"])} for r in top_failed],
+    }
+
+
 @router.get("/admin/metrics")
 def admin_metrics(days: int = Query(30, ge=7, le=90), _: dict = Depends(require_admin)):
-    return metrics(days)
+    data = metrics(days)
+    try:
+        data["security"] = security_overview()
+    except Exception:
+        logger.warning("Security overview unavailable.", exc_info=True)
+    return data
 
 
 @router.get("/admin/me")

@@ -42,6 +42,7 @@ jobs:
       FIN_AI_OPENROUTER_API_KEY: ci-placeholder
       FIN_AI_RATES_AUTO_FETCH: "false"
       FIN_AI_WEEKLY_EMAILS: "false"
+      FIN_AI_PWNED_CHECK: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -56,17 +57,28 @@ jobs:
       - name: Create the database schema
         run: python -c "from backend import migrations; print('schema', migrations.run())"
       - name: Backend unit tests
-        run: python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools backend.test_images
+        run: python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools backend.test_images backend.test_security
       - name: Start Finace
         run: |
           python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 > backend.log 2>&1 &
-          python -m http.server 5517 --bind 127.0.0.1 --directory frontend > frontend.log 2>&1 &
+          python scripts/serve_frontend.py 5517 > frontend.log 2>&1 &
           for i in $(seq 1 120); do curl -sf http://127.0.0.1:8000/health && break; sleep 2; done
           curl -sf http://127.0.0.1:5517/auth.html > /dev/null
       - name: Browser tests
         run: |
           python -m playwright install --with-deps chromium
           python -m pytest e2e -q
+      - name: Website security scan (OWASP ZAP baseline)
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable             zap-baseline.py -t http://127.0.0.1:5517/auth.html -r zap-report.html -I
+      - name: Keep the ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: zap/zap-report.html
+          if-no-files-found: ignore
       - name: Server logs
         if: failure()
         run: tail -n 120 backend.log frontend.log

@@ -20,7 +20,10 @@ rag_stub.build_index = lambda: None
 rag_stub.search = lambda *_args, **_kwargs: (None, 0)
 rag_stub.search_many = lambda *_args, **_kwargs: []
 sys.modules.setdefault("backend.rag", rag_stub)
-from backend import auth, db, limits, main, networth
+import os
+os.environ.setdefault("FIN_AI_PWNED_CHECK", "false")  # no network calls from unit tests
+
+from backend import auth, db, limits, main, networth, security
 
 
 def utcnow():
@@ -60,6 +63,11 @@ class FakeCursor:
             email = params[0]
             if self.user and self.user["email"] == email:
                 self.result = self.user
+        elif sql.startswith("update otp_tokens set attempts"):
+            attempts, used, otp_id = params
+            if self.otp and self.otp["id"] == otp_id:
+                self.otp["attempts"] = attempts
+                self.otp["used"] = bool(used)
         elif sql.startswith("update otp_tokens"):
             otp_id = params[0]
             if self.otp and self.otp["id"] == otp_id and not self.otp["used"]:
@@ -132,7 +140,7 @@ class FakeTransactionCursor:
             self.connection.users.append(user)
             self.lastrowid = user["id"]
         elif sql.startswith("update users set full_name"):
-            full_name, dob, password_hash, _referrer, user_id = params
+            full_name, dob, password_hash, _referrer, _consent_at, _version, user_id = params
             for user in self.connection.users:
                 if user["id"] == user_id and not user["is_verified"]:
                     user.update(full_name=full_name, dob=dob, password_hash=password_hash)
@@ -258,12 +266,12 @@ class AuthFlowTests(unittest.TestCase):
             patch.object(main, "_enforce_auth_rate_limit"),
         ):
             result = asyncio.run(main.register(
-                test_request(), "A User", "Test.User@gmail.com ", "1990-01-01", "password123"
+                test_request(), "A User", "Test.User@gmail.com ", "1990-01-01", "Teal-Harbor-2931", ref="", consent="on", cf_turnstile_response=""
             ))
         self.assertEqual(result["email"], "test.user@gmail.com")
         self.assertTrue(conn.committed)
         self.assertEqual(len(conn.users), 1)
-        self.assertRegex(conn.otps[0]["otp"], r"^\d{6}$")
+        self.assertRegex(conn.otps[0]["otp"], r"^[0-9a-f]{64}$")  # stored hashed, never the digits
         self.assertEqual(mailer.send_message.await_count, 1)
 
     def test_registration_delivery_failure_rolls_back_account_and_otp(self):
@@ -275,7 +283,7 @@ class AuthFlowTests(unittest.TestCase):
         ):
             with self.assertRaises(HTTPException) as raised:
                 asyncio.run(main.register(
-                    test_request(), "A User", "test.user@gmail.com", "1990-01-01", "password123"
+                    test_request(), "A User", "test.user@gmail.com", "1990-01-01", "Teal-Harbor-2931", ref="", consent="on", cf_turnstile_response=""
                 ))
         self.assertEqual(raised.exception.status_code, 503)
         self.assertEqual(conn.users, [])
@@ -296,11 +304,11 @@ class AuthFlowTests(unittest.TestCase):
             patch.object(main, "_enforce_auth_rate_limit"),
         ):
             asyncio.run(main.register(
-                test_request(), "Real Owner", "victim@gmail.com", "1992-05-04", "owner-password"
+                test_request(), "Real Owner", "victim@gmail.com", "1992-05-04", "Owner-Lantern-8841", ref="", consent="on", cf_turnstile_response=""
             ))
         stored = conn.users[0]
         self.assertEqual(stored["full_name"], "Real Owner")
-        self.assertTrue(main.verify_password("owner-password", stored["password_hash"]))
+        self.assertTrue(main.verify_password("Owner-Lantern-8841", stored["password_hash"]))
         self.assertFalse(main.verify_password("attacker-pass", stored["password_hash"]))
 
     def test_registration_rejects_invalid_input(self):
@@ -311,7 +319,7 @@ class AuthFlowTests(unittest.TestCase):
             ("Name", "a@b.co", "1990-01-01", "short"),
         ):
             with self.assertRaises(HTTPException) as raised:
-                asyncio.run(main.register(test_request(), *args))
+                asyncio.run(main.register(test_request(), *args, ref="", consent="on", cf_turnstile_response=""))
             self.assertEqual(raised.exception.status_code, 400, args)
 
     def test_otp_email_escapes_user_supplied_name(self):
@@ -365,7 +373,7 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(len(conn.otps), 1)
 
     def test_correct_registration_otp_verifies_user_and_is_consumed(self):
-        otp = {"id": 3, "email": self.user["email"], "otp": "012345",
+        otp = {"id": 3, "email": self.user["email"], "otp": security.otp_digest(self.user["email"], "012345"),
                "expires_at": utcnow() + timedelta(minutes=10), "used": False}
         user = dict(self.user)
         cursor = FakeCursor(user=user, otp=otp)
@@ -377,7 +385,7 @@ class AuthFlowTests(unittest.TestCase):
     def test_incorrect_registration_otp_is_rejected(self):
         cursor = FakeCursor(
             user=dict(self.user),
-            otp={"id": 3, "email": self.user["email"], "otp": "012345",
+            otp={"id": 3, "email": self.user["email"], "otp": security.otp_digest(self.user["email"], "012345"),
                  "expires_at": utcnow() + timedelta(minutes=10), "used": False},
         )
         with self.assertRaises(HTTPException) as raised:
@@ -387,7 +395,7 @@ class AuthFlowTests(unittest.TestCase):
     def test_expired_registration_otp_is_rejected(self):
         cursor = FakeCursor(
             user=dict(self.user),
-            otp={"id": 3, "email": self.user["email"], "otp": "012345",
+            otp={"id": 3, "email": self.user["email"], "otp": security.otp_digest(self.user["email"], "012345"),
                  "expires_at": utcnow() - timedelta(seconds=1), "used": False},
         )
         with self.assertRaises(HTTPException) as raised:
@@ -395,7 +403,7 @@ class AuthFlowTests(unittest.TestCase):
         self.assertIn("expired", raised.exception.detail.lower())
 
     def test_registration_otp_cannot_be_reused(self):
-        otp = {"id": 3, "email": self.user["email"], "otp": "012345",
+        otp = {"id": 3, "email": self.user["email"], "otp": security.otp_digest(self.user["email"], "012345"),
                "expires_at": utcnow() + timedelta(minutes=10), "used": False}
         cursor = FakeCursor(user=dict(self.user), otp=otp)
         main._consume_otp(cursor, self.user["email"], "012345", purpose="registration")
@@ -524,23 +532,34 @@ class AuthFlowTests(unittest.TestCase):
         self.assertEqual(resolved["id"], 7)
         self.assertNotIn("password_changed_at", resolved)
 
-    def test_email_change_requires_current_password(self):
-        row = {"email": "old@gmail.com", "password_hash": main.hash_password("password123")}
+    def test_email_change_requires_confirmation_and_a_code_from_the_new_inbox(self):
+        row = {"email": "old@gmail.com", "full_name": "Test User"}
         with (
             patch.object(main, "db_exec", return_value=[row]),
             patch.object(main, "_enforce_auth_rate_limit"),
         ):
             with self.assertRaises(HTTPException) as raised:
-                main.update_email(test_request(), 7, "new@gmail.com", "", current_user={"id": 7})
+                asyncio.run(main.update_email(test_request(), 7, "new@gmail.com", "", current_user={"id": 7}))
         self.assertEqual(raised.exception.status_code, 403)
+        self.assertEqual(raised.exception.headers.get("X-Reauth-Required"), "1")
+
+        sent = []
+
+        async def fake_email(email, otp, name):
+            sent.append((email, otp))
 
         with (
             patch.object(main, "db_exec", side_effect=[[row], [], None]) as db_exec,
             patch.object(main, "_enforce_auth_rate_limit"),
+            patch.object(security, "_password_matches", return_value=True),
+            patch.object(main, "email_otp", side_effect=fake_email),
         ):
-            result = main.update_email(test_request(), 7, "New@Gmail.com", "password123", current_user={"id": 7})
-        self.assertEqual(result["email"], "new@gmail.com")
-        self.assertEqual(db_exec.call_args_list[-1].args[1], ("new@gmail.com", 7))
+            result = asyncio.run(main.update_email(test_request(), 7, "New@Gmail.com", "Right-Password-1", current_user={"id": 7}))
+        self.assertTrue(result["verification_sent"])
+        self.assertEqual(sent[0][0], "new@gmail.com")  # the code goes to the NEW inbox
+        stored = db_exec.call_args_list[-1].args[1]
+        self.assertEqual(stored[:2], (7, "new@gmail.com"))
+        self.assertEqual(stored[2], security.otp_digest("new@gmail.com", sent[0][1]))  # hashed, not the digits
 
     def test_protected_data_route_rejects_another_users_id(self):
         with self.assertRaises(HTTPException) as raised:

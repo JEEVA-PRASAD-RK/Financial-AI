@@ -226,7 +226,8 @@ def create_conversation(user_id: int, title: str) -> int:
         db.execute(
             "DELETE FROM chat_conversations WHERE user_id=%s ORDER BY updated_at ASC LIMIT 1", (user_id,)
         )
-    return db.execute("INSERT INTO chat_conversations (user_id, title) VALUES (%s,%s)", (user_id, title_from(title)))
+    return db.execute("INSERT INTO chat_conversations (user_id, title) VALUES (%s,%s)",
+                      (user_id, crypto.seal_text(title_from(title))))
 
 
 def owned_conversation(conversation_id: int, user_id: int) -> dict:
@@ -236,13 +237,15 @@ def owned_conversation(conversation_id: int, user_id: int) -> dict:
     )
     if not rows:
         raise HTTPException(404, detail="Conversation not found.")
-    return rows[0]
+    row = dict(rows[0])
+    row["title"] = crypto.open_plain(row["title"])
+    return row
 
 
 def add_message(conversation_id: int, role: str, content: str, file_name: str | None = None) -> None:
     db.execute(
         "INSERT INTO chat_messages (conversation_id, role, content, file_name) VALUES (%s,%s,%s,%s)",
-        (conversation_id, role, content[:20000], (file_name or None) and file_name[:120]),
+        (conversation_id, role, crypto.seal_text(content[:20000]), (file_name or None) and file_name[:120]),
     )
     db.execute("UPDATE chat_conversations SET updated_at=CURRENT_TIMESTAMP WHERE id=%s", (conversation_id,))
     db.execute(
@@ -272,7 +275,7 @@ def list_conversations(current_user: dict = Depends(get_current_user)):
         "SELECT id, title, updated_at FROM chat_conversations WHERE user_id=%s ORDER BY updated_at DESC, id DESC LIMIT 100",
         (current_user["id"],), fetch=True,
     ) or []
-    return {"conversations": [_conversation_payload(r) for r in rows]}
+    return {"conversations": [_conversation_payload({**r, "title": crypto.open_plain(r["title"])}) for r in rows]}
 
 
 @router.post("/chat/conversations")
@@ -294,14 +297,14 @@ def get_conversation(conversation_id: int, current_user: dict = Depends(get_curr
         (conversation_id,), fetch=True,
     ) or []
     return {**_conversation_payload(row), "messages": [
-        {"role": m["role"], "content": m["content"], "file": {"name": m["file_name"]} if m["file_name"] else None,
+        {"role": m["role"], "content": crypto.open_plain(m["content"]), "file": {"name": m["file_name"]} if m["file_name"] else None,
          "ts": m["created_at"].isoformat() if m.get("created_at") else None} for m in messages]}
 
 
 @router.patch("/chat/conversations/{conversation_id}")
 def rename_conversation(conversation_id: int, body: ConversationPatch, current_user: dict = Depends(get_current_user)):
     owned_conversation(conversation_id, current_user["id"])
-    db.execute("UPDATE chat_conversations SET title=%s WHERE id=%s", (body.title.strip(), conversation_id))
+    db.execute("UPDATE chat_conversations SET title=%s WHERE id=%s", (crypto.seal_text(body.title.strip()), conversation_id))
     return _conversation_payload(owned_conversation(conversation_id, current_user["id"]))
 
 
@@ -421,8 +424,12 @@ def _json_or_raw(value):
 
 
 @router.get("/account/export")
-def export_account(current_user: dict = Depends(get_current_user)):
+def export_account(request: Request, current_user: dict = Depends(get_current_user)):
+    from .security import log_event, require_recent_auth  # local import: security imports auth
     user_id = current_user["id"]
+    # Everything Finace knows in one file: only after "confirm it's you".
+    require_recent_auth(request, user_id)
+    log_event(user_id, "data_export", request)
 
     def rows(sql: str) -> list[dict]:
         return db.execute(sql, (user_id,), fetch=True) or []
@@ -443,6 +450,9 @@ def export_account(current_user: dict = Depends(get_current_user)):
         "category_rules": rows("SELECT pattern, category FROM category_rules WHERE user_id=%s"),
     }
     data["reminders"] = [_json_or_raw(r["payload"]) for r in data["reminders"]]
+    for message in data["chat"]:
+        message["title"] = crypto.open_plain(message["title"])
+        message["content"] = crypto.open_plain(message["content"])
     for statement in data["statements"]:
         try:
             statement["transactions"] = crypto.open_json(statement.pop("transactions_json"), [])
@@ -473,8 +483,12 @@ def delete_account(body: DeleteAccount, response: Response, request: Request,
     rows = db.execute("SELECT email, password_hash, auth_provider FROM users WHERE id=%s", (user_id,), fetch=True)
     if not rows:
         raise HTTPException(404, detail="Account not found.")
-    if rows[0].get("auth_provider", "password") != "google" and not verify_password(body.password, rows[0]["password_hash"]):
-        raise HTTPException(403, detail="That password is not correct.")
+    from .security import has_recent_auth, reauth_required  # local import: security imports auth
+    if not has_recent_auth(request, user_id):
+        if (rows[0].get("auth_provider") or "password") == "google":
+            raise reauth_required()  # Google accounts confirm with an emailed code
+        if not verify_password(body.password, rows[0]["password_hash"]):
+            raise HTTPException(403, detail="That password is not correct.")
     email = rows[0]["email"]
     try:
         from .extras import leave_household

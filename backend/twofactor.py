@@ -25,7 +25,7 @@ import time
 from urllib.parse import quote
 
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 
@@ -58,12 +58,38 @@ def totp(secret: str, at: float | None = None, step_offset: int = 0) -> str:
     return f"{code:0{DIGITS}d}"
 
 
-def verify_code(secret: str, code: str, at: float | None = None) -> bool:
+def matching_step(secret: str, code: str, at: float | None = None) -> int | None:
+    """The 30-second time step the code belongs to, or None if it doesn't match."""
     code = "".join(ch for ch in str(code or "") if ch.isdigit())
     if len(code) != DIGITS:
-        return False
+        return None
+    now_step = int((at if at is not None else time.time()) // PERIOD)
     # Accept the previous and next 30-second window for clock drift.
-    return any(hmac.compare_digest(totp(secret, at, offset), code) for offset in (-1, 0, 1))
+    for offset in (-1, 0, 1):
+        if hmac.compare_digest(totp(secret, at, offset), code):
+            return now_step + offset
+    return None
+
+
+def verify_code(secret: str, code: str, at: float | None = None) -> bool:
+    return matching_step(secret, code, at) is not None
+
+
+def _use_step(user_id: int, step: int) -> bool:
+    """Mark a time step as used. False if this (or a later) code was already used: no replays."""
+    try:
+        with db.transaction() as cursor:
+            cursor.execute("SELECT totp_last_step FROM users WHERE id=%s FOR UPDATE", (user_id,))
+            row = cursor.fetchone() or {}
+            last = row.get("totp_last_step")
+            if last is not None and int(last) >= step:
+                return False
+            cursor.execute("UPDATE users SET totp_last_step=%s WHERE id=%s", (step, user_id))
+        return True
+    except Exception as exc:  # column missing on an un-migrated database: don't lock people out
+        if getattr(exc, "errno", None) == 1054:
+            return True
+        raise
 
 
 def otpauth_uri(secret: str, email: str) -> str:
@@ -138,8 +164,9 @@ def check_second_factor(user_id: int, code: str) -> bool:
     if not rows:
         return False
     secret = decrypt(rows[0]["totp_secret"])
-    if secret and verify_code(secret, code):
-        return True
+    step = matching_step(secret, code) if secret else None
+    if step is not None:
+        return _use_step(user_id, step)
     cleaned = str(code or "").strip()
     if len(cleaned.replace("-", "")) == 8:
         try:
@@ -176,7 +203,11 @@ def status(current_user: dict = Depends(get_current_user)):
 
 
 @router.post("/auth/2fa/setup")
-def setup(current_user: dict = Depends(get_current_user)):
+def setup(request: Request, current_user: dict = Depends(get_current_user)):
+    from .security import require_recent_auth  # local import: security imports this module's deps
+    if is_enabled(current_user["id"]):
+        raise HTTPException(409, detail="Two-factor sign-in is already on.")
+    require_recent_auth(request, current_user["id"])
     if is_enabled(current_user["id"]):
         raise HTTPException(409, detail="Two-factor sign-in is already on.")
     secret = new_secret()
@@ -191,34 +222,37 @@ def setup(current_user: dict = Depends(get_current_user)):
 
 
 @router.post("/auth/2fa/enable")
-def enable(body: CodeIn, current_user: dict = Depends(get_current_user)):
+def enable(body: CodeIn, request: Request, current_user: dict = Depends(get_current_user)):
     VERIFY_LIMIT.hit(f"user:{current_user['id']}")
     rows = db.execute("SELECT totp_secret, totp_enabled FROM users WHERE id=%s", (current_user["id"],), fetch=True)
     secret = decrypt(rows[0]["totp_secret"]) if rows else None
     if not secret:
         raise HTTPException(400, detail="Start the setup again.")
-    if not verify_code(secret, body.code):
+    step = matching_step(secret, body.code)
+    if step is None:
         raise HTTPException(400, detail="That code didn't match. Check the time on your phone and try the newest code.")
     codes = new_recovery_codes()
-    db.execute("UPDATE users SET totp_enabled=1, totp_recovery=%s WHERE id=%s",
-               (json.dumps([_hash_recovery(c) for c in codes]), current_user["id"]))
-    from .admin import record_event
-    record_event(current_user["id"], "2fa_on")
+    db.execute("UPDATE users SET totp_enabled=1, totp_recovery=%s, totp_last_step=%s WHERE id=%s",
+               (json.dumps([_hash_recovery(c) for c in codes]), step, current_user["id"]))
+    from .security import log_event, notify
+    log_event(current_user["id"], "2fa_on", request)
+    notify(current_user["id"], "2fa_on", request)
     return {"enabled": True, "recovery_codes": codes}
 
 
 @router.post("/auth/2fa/disable")
-def disable(body: DisableIn, current_user: dict = Depends(get_current_user)):
-    from .main import verify_password  # local import avoids a cycle at module load
+def disable(body: DisableIn, request: Request, current_user: dict = Depends(get_current_user)):
+    from .security import log_event, notify, require_recent_auth  # local import: avoids a cycle
 
     rows = db.execute("SELECT password_hash, auth_provider FROM users WHERE id=%s", (current_user["id"],), fetch=True)
     if not rows:
         raise HTTPException(404, detail="Account not found.")
-    if rows[0].get("auth_provider", "password") != "google" and not verify_password(body.password, rows[0]["password_hash"]):
-        raise HTTPException(403, detail="That password is not correct.")
+    # Password (or a recent "confirm it's you"; Google accounts use an emailed code), plus an app code.
+    require_recent_auth(request, current_user["id"], body.password or None)
     if not check_second_factor(current_user["id"], body.code):
         raise HTTPException(400, detail="That code didn't match.")
-    db.execute("UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_recovery=NULL WHERE id=%s", (current_user["id"],))
-    from .admin import record_event
-    record_event(current_user["id"], "2fa_off")
+    db.execute("UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_recovery=NULL, totp_last_step=NULL WHERE id=%s",
+               (current_user["id"],))
+    log_event(current_user["id"], "2fa_off", request)
+    notify(current_user["id"], "2fa_off", request)
     return {"enabled": False}

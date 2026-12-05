@@ -91,10 +91,31 @@ def start(response: Response, user_id: int, access_token: str, user_agent: str |
     set_cookies(response, access_token, refresh)
 
 
+class _ReuseDetected(Exception):
+    """Raised inside the transaction so the family revocation is committed, not rolled back."""
+    commit_transaction = True
+
+    def __init__(self, user_id: int):
+        super().__init__(user_id)
+        self.user_id = user_id
+
+
 def rotate(raw_refresh: str | None, user_agent: str | None) -> tuple[dict, str]:
     """Validate and rotate a refresh token. Returns (user row, new refresh token)."""
     if not raw_refresh:
         raise HTTPException(status_code=401, detail="Your session has ended. Please sign in again.")
+    try:
+        return _rotate(raw_refresh, user_agent)
+    except _ReuseDetected as reuse:
+        try:
+            from .security import on_session_reuse  # local import: security imports this module
+            on_session_reuse(reuse.user_id)
+        except Exception:
+            logger.warning("Could not send the stolen-session alert.", exc_info=True)
+        raise HTTPException(status_code=401, detail="Your session has ended. Please sign in again.") from None
+
+
+def _rotate(raw_refresh: str, user_agent: str | None) -> tuple[dict, str]:
     now = utcnow()
     with db.transaction() as cursor:
         cursor.execute(
@@ -112,7 +133,7 @@ def rotate(raw_refresh: str | None, user_agent: str | None) -> tuple[dict, str]:
                 (now, row["family_id"]),
             )
             logger.warning("Refresh token reuse detected for user %s; session family revoked.", row["user_id"])
-            raise HTTPException(status_code=401, detail="Your session has ended. Please sign in again.")
+            raise _ReuseDetected(row["user_id"])
         cursor.execute(
             "SELECT id, full_name, email, dob, created_at FROM users WHERE id=%s AND is_verified=1",
             (row["user_id"],),

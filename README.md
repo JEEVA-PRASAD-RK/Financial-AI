@@ -75,7 +75,7 @@ This starts MySQL, Redis, the API and the website; open http://localhost:5517/au
 
 ### Tests
 
-- Backend: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools backend.test_images`
+- Backend: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools backend.test_images backend.test_security`
 - Frontend syntax: `node scripts/check-frontend.mjs`
 - Browser (needs Finace running): `.venv\Scripts\python -m playwright install chromium` once, then `.venv\Scripts\python -m pytest e2e`. A throwaway account is created and removed; the AI chat is faked so no credits are spent.
 
@@ -113,7 +113,9 @@ The build writes the browser-ready toggle assets to `frontend/theme-toggle-bundl
 
 ## Authentication
 
-Registration and password-reset codes expire after ten minutes and are consumed once. The email is sent first and the code is stored afterwards, so no database connection is held while mail is delivered. Logins are rate limited per email and per IP. Resetting a password or deleting the account signs out every session, and changing the account email requires the current password.
+Registration and password-reset codes expire after ten minutes, are consumed once, are stored only as keyed hashes and stop working after five wrong tries. The email is sent first and the code is stored afterwards, so no database connection is held while mail is delivered. Logins are rate limited per email and per IP. New passwords are checked against common and breached passwords. Resetting or changing a password signs out other sessions. Exporting data, changing the email (which must then be verified with a code sent to the new address), changing the UPI ID, changing two-step sign-in and deleting the account need "confirm it's you" (password or emailed code). Users get emails about new-device sign-ins and important changes.
+
+See [SECURITY.md](SECURITY.md) for everything that protects users, the go-live checklist and what to do in an incident.
 
 Sessions use httpOnly cookies: a 30-minute access cookie and a 30-day refresh cookie (rotated on every use; reuse of an old one revokes the whole session). JavaScript never sees either token. Cookie-authenticated writes must send `X-Requested-With` (CSRF check); `auth-session.js` adds it and refreshes the session once on a 401 before sending the user to sign in. "Continue with Google" appears on the sign-in page when `FIN_AI_GOOGLE_CLIENT_ID` is set.
 

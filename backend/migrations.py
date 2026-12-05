@@ -412,6 +412,30 @@ FEATURES_2027_02 = [
 ]
 
 
+SECURITY_2027_03 = [
+    # Sign-in codes are stored as keyed hashes; old plain codes are retired.
+    "ALTER TABLE otp_tokens MODIFY otp VARCHAR(64) NOT NULL",
+    "ALTER TABLE otp_tokens ADD COLUMN attempts INT NOT NULL DEFAULT 0",
+    "UPDATE otp_tokens SET used=1 WHERE used=0",
+    # An authenticator code can be used only once.
+    "ALTER TABLE users ADD COLUMN totp_last_step BIGINT NULL DEFAULT NULL",
+    # Privacy-notice consent (DPDP Act): when, and which version.
+    "ALTER TABLE users ADD COLUMN consent_at DATETIME NULL DEFAULT NULL",
+    "ALTER TABLE users ADD COLUMN privacy_version VARCHAR(20) NULL DEFAULT NULL",
+    """CREATE TABLE IF NOT EXISTS email_change_requests (
+        user_id INT PRIMARY KEY,
+        new_email VARCHAR(180) NOT NULL,
+        code_hash CHAR(64) NOT NULL,
+        expires_at DATETIME NOT NULL,
+        attempts INT NOT NULL DEFAULT 0,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    # Chat titles are encrypted too, which makes them longer.
+    "ALTER TABLE chat_conversations MODIFY title VARCHAR(600) NOT NULL",
+    "CREATE INDEX idx_events_created ON user_events (created_at)",
+]
+
+
 def _networth_tables() -> list[str]:
     from .networth import _TABLES  # local import: networth imports db too
     return list(_TABLES) + [
@@ -427,6 +451,7 @@ def migrations() -> list[tuple[int, str, list[str]]]:
         (3, "goal dates, households, two-factor sign-in, user settings", FEATURES_2026_12),
         (4, "invites, streak freezes, challenges", FEATURES_2027_01),
         (5, "push, imports, score, tax, cards, splits, admin, activity", FEATURES_2027_02),
+        (6, "security: hashed codes, 2FA replay guard, email change, consent, encrypted chats", SECURITY_2027_03),
     ]
 
 

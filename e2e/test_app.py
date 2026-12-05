@@ -116,3 +116,75 @@ def test_ai_chat_reads_a_payment_screenshot(signed_in, web, tmp_path):
     expect(page.locator(".msg--user .msg-image")).to_have_count(1)
     expect(page.locator(".msg .md").last).to_contain_text("shows Successful", timeout=10000)
     assert sent == {"has_picture": True, "has_question": True}
+
+
+def test_no_page_breaks_the_content_security_policy(signed_in, web):
+    """Every page, signed in, loads without the browser blocking anything under the CSP."""
+    page = signed_in
+    blocked: list[str] = []
+    page.on("console", lambda msg: blocked.append(f"{page.url}: {msg.text}") if "Content Security Policy" in msg.text else None)
+    for name in [*GUEST_PAGES, "profile.html", "privacy.html"]:
+        page.goto(f"{web}/{name}")
+        page.wait_for_load_state("networkidle")
+    assert not blocked, blocked
+    headers = page.request.get(f"{web}/Home.html").headers
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]
+    assert headers["x-frame-options"] == "DENY"
+
+
+def test_sign_up_needs_privacy_consent(page, web):
+    page.goto(f"{web}/auth.html")
+    if page.locator("#reveal-toggle").is_visible():
+        page.click("#reveal-toggle")
+    page.click("#tab-register")
+    page.fill("#reg-name", "Consent Tester")
+    page.fill("#reg-email", "consent.tester@example.test")
+    page.evaluate("document.getElementById('reg-dob').value = '1995-01-01'")
+    page.fill("#reg-pass", "Teal-Harbor-2931")
+    page.click("#reg-btn")
+    expect(page.locator("#reg-err")).to_contain_text("privacy notice")
+    expect(page.locator("#reg-consent")).to_be_visible()
+
+
+def test_security_checkup_and_confirm_its_you(signed_in, web, account):
+    page = signed_in
+    page.goto(f"{web}/profile.html")
+    expect(page.locator("#pf-check-score")).to_have_text(re.compile(r"^\d/5$"), timeout=15000)
+    expect(page.locator("#pf-check-list li")).to_have_count(5)
+
+    # Downloading all your data asks "confirm it's you" first.
+    page.click("#export-btn")
+    dialog = page.locator(".fs-overlay")
+    expect(dialog).to_contain_text("Confirm it")
+    dialog.locator("input[name=password]").fill("not-the-password")
+    dialog.locator("button[type=submit]").click()
+    expect(dialog.locator(".fs-err")).to_contain_text("not correct")
+    dialog.locator("input[name=password]").fill(account["password"])
+    with page.expect_download() as download:
+        dialog.locator("button[type=submit]").click()
+    assert download.value.suggested_filename.startswith("finace-my-data")
+    expect(dialog).to_have_count(0)
+
+    # Within the next few minutes it isn't asked again.
+    with page.expect_download():
+        page.click("#export-btn")
+    expect(page.locator(".fs-overlay")).to_have_count(0)
+
+
+def test_change_password_signs_in_with_the_new_one(signed_in, web, account):
+    page = signed_in
+    page.goto(f"{web}/profile.html")
+    page.click("#pw-btn")
+    dialog = page.locator(".fs-overlay")
+    new_password = "Kite-Meadow-" + account["password"][:6]
+    dialog.locator("input[name=current]").fill(account["password"])
+    dialog.locator("input[name=next]").fill(new_password)
+    dialog.locator("input[name=again]").fill(new_password)
+    dialog.locator("button[type=submit]").click()
+    expect(page.locator("#toast-text")).to_contain_text("Password changed", timeout=15000)
+    # Still signed in on this device; put the old password back for the other tests.
+    result = page.evaluate("""async ([oldPw, newPw]) => {
+        const r = await fetch(window.FINACE_API_BASE + '/auth/change-password', {method: 'POST',
+            headers: {'Content-Type': 'application/json'}, body: JSON.stringify({current_password: newPw, new_password: oldPw})});
+        return r.status; }""", [account["password"], new_password])
+    assert result == 200
