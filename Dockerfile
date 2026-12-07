@@ -1,5 +1,5 @@
 # Finace API (FastAPI). Used by docker-compose.yml; can also run on its own.
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
