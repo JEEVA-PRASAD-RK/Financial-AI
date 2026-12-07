@@ -100,8 +100,10 @@ def otpauth_uri(secret: str, email: str) -> str:
 def qr_svg(uri: str) -> str:
     import segno  # optional at import time so the API starts without it
 
-    out = segno.make(uri, error="m").svg_inline(scale=5, border=2, dark="#0b0f19", light="#ffffff")
-    return out
+    # viewBox without fixed width/height, so the page can resize it without cropping;
+    # border=4 is the quiet zone the QR standard asks for (phone cameras need it).
+    return segno.make(uri, error="m").svg_inline(scale=1, border=4, omitsize=True,
+                                                 dark="#000000", light="#ffffff")
 
 
 # ── Secret storage (encrypted with a key derived from the JWT secret) ──────

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script src="theme-controller.js"></script>
+  <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
+  <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Calculators — Finace</title>
+  <meta name="theme-color" content="#0d0f12" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet">
+  <script>try{var t=localStorage.getItem('ft_theme')||localStorage.getItem('finace_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
+  <link rel="stylesheet" href="app-shell.css" />
+  <link rel="stylesheet" href="theme-common.css" />
+  <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script src="cursor-light.js" defer></script>
+  <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <style>
+    .pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .pg-section { margin: 18px 0 10px; color: var(--tx-sec); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .pg-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+    .pg-big { color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: clamp(1.6rem, 3.4vw, 2.4rem); font-weight: 700; line-height: 1.1; }
+    .pg-sub { color: var(--tx-sec); font-size: .84rem; line-height: 1.5; }
+    .pg-note { color: var(--tx-muted); font-size: .74rem; line-height: 1.5; }
+    .pg-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+    .pg-form label { display: block; margin-bottom: 5px; color: var(--tx-sec); font-size: .72rem; font-weight: 600; }
+    .pg-input { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .86rem; }
+    .pg-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .pg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pg-chip { padding: 3px 10px; border-radius: 999px; background: var(--bg-hover); color: var(--tx-sec); font-size: .74rem; font-weight: 600; white-space: nowrap; }
+    .pg-chip.good { background: var(--green-dim); color: var(--green); }
+    .pg-chip.warn { background: var(--amber-dim); color: var(--amber); }
+    .pg-chip.bad { background: var(--red-dim); color: var(--red); }
+    .pg-chip.accent { background: var(--accent-soft); color: var(--tx-pri); }
+    .pg-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--bg-hover); }
+    .pg-fill { height: 100%; border-radius: 99px; background: var(--accent-grad); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+    .pg-fill.warn { background: var(--amber); } .pg-fill.bad { background: var(--red); }
+    .pg-list { display: flex; flex-direction: column; }
+    .pg-li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--border); color: var(--tx-pri); font-size: .84rem; }
+    .pg-li:last-child { border-bottom: 0; }
+    .pg-li small { color: var(--tx-muted); }
+    .card h3 { margin: 0; color: var(--tx-pri); font-size: 1rem; font-weight: 600; }
+    .tool-card { display: flex; flex-direction: column; gap: 10px; color: inherit; text-decoration: none; transition: transform .2s ease, border-color .2s ease; }
+    .tool-card:hover { transform: translateY(-2px); border-color: var(--accent-line); }
+    .tool-ic { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 14px; background: var(--accent-soft); font-size: 1.5rem; }
+    .tool-status { margin-top: auto; }
+    .calc-out { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+    .calc-out > div { padding: 10px 12px; border-radius: 12px; background: var(--bg-hover); }
+    .calc-out small { display: block; color: var(--tx-muted); font-size: .7rem; }
+    .calc-out b { color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: 1.15rem; }
+    .calc-tip { margin-top: 10px; }
+    .calc-seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--bg-hover); gap: 3px; }
+    .calc-seg label { margin: 0; }
+    .calc-seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .calc-seg span { display: inline-block; padding: 6px 12px; border-radius: 8px; color: var(--tx-sec); font-size: .78rem; font-weight: 600; cursor: pointer; }
+    .calc-seg input:checked + span { background: var(--bg-card2); color: var(--tx-pri); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+    .calc-seg input:focus-visible + span { outline: 2px solid var(--accent); }
+    .calc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 14px; }
+    .calc-grid .card { display: flex; flex-direction: column; gap: 12px; }
+  </style>
+  <link rel="stylesheet" href="finace-accent.css" />
+</head>
+<body class="capitalio-page capitalio-dashboard-page">
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sb-brand">
+        <div class="sb-icon">
+          <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
+            onerror="this.style.display='none';this.parentElement.innerHTML='💼'" />
+        </div>
+        <div><div class="sb-name">Finace</div><div class="sb-sub">Smart Finance Assistant</div></div>
+      </div>
+      <nav class="sb-nav" aria-label="Main"></nav>
+      <div class="sb-user">
+        <div class="sb-user-row">
+          <a class="sb-av" id="sb-av" href="profile.html" title="My Profile" aria-label="Open profile">G</a>
+          <div class="sb-profile-copy">
+            <a class="sb-uname" id="sb-uname" href="profile.html">Guest</a>
+            <div class="sb-uemail" id="sb-uemail">Not logged in</div>
+          </div>
+        </div>
+        <button class="sb-logout" id="sb-logout-btn" style="display:none">→ Logout</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="top-nav">
+        <div class="top-nav-title">
+          <h1>Calculators</h1>
+          <div class="tn-meta"><span>Loans, FDs and SIPs</span></div>
+        </div>
+        <div class="top-nav-right"><div id="finace-theme-toggle" aria-label="Theme"></div></div>
+      </div>
+      <div class="content" id="page-content">
+        <p class="pg-sub" style="margin:0 0 14px">Quick maths for loans, fixed deposits and SIPs. Everything is worked out on this page; nothing is saved or sent.</p>
+        <div class="calc-grid">
+          <section class="card" aria-labelledby="c-loan-t">
+            <h3 id="c-loan-t">🏦 Loan EMI: flat or reducing?</h3>
+            <p class="pg-sub">Shops and some lenders quote a <b>flat</b> rate, banks a <b>reducing</b> one. The same number costs very different amounts.</p>
+            <form class="pg-form" id="c-loan" novalidate>
+              <div><label for="cl-amt">Loan amount (₹)</label><input class="pg-input" id="cl-amt" type="number" inputmode="decimal" value="500000" min="1000" step="1000"/></div>
+              <div><label for="cl-rate">Interest rate (% a year)</label><input class="pg-input" id="cl-rate" type="number" inputmode="decimal" value="10" min="0" max="60" step="0.05"/></div>
+              <div><label for="cl-months">Months</label><input class="pg-input" id="cl-months" type="number" inputmode="decimal" value="36" min="1" max="480" step="1"/></div>
+              <div><label>Rate type</label><div class="calc-seg" role="radiogroup" aria-label="Rate type">
+                <label><input type="radio" name="cl-type" value="reducing" checked /><span>Reducing</span></label>
+                <label><input type="radio" name="cl-type" value="flat" /><span>Flat</span></label></div></div>
+            </form>
+            <div class="calc-out" id="cl-out" aria-live="polite"></div>
+            <div class="pg-note calc-tip" id="cl-tip"></div>
+          </section>
+
+          <section class="card" aria-labelledby="c-left-t">
+            <h3 id="c-left-t">📉 How much of my loan is left?</h3>
+            <p class="pg-sub">For a bank loan (reducing rate): what you still owe after the EMIs you've paid, and the interest still to come.</p>
+            <form class="pg-form" id="c-left" novalidate>
+              <div><label for="ll-amt">Original loan (₹)</label><input class="pg-input" id="ll-amt" type="number" inputmode="decimal" value="2500000" min="1000" step="1000"/></div>
+              <div><label for="ll-rate">Interest rate (% a year)</label><input class="pg-input" id="ll-rate" type="number" inputmode="decimal" value="8.5" min="0" max="60" step="0.05"/></div>
+              <div><label for="ll-months">Total months</label><input class="pg-input" id="ll-months" type="number" inputmode="decimal" value="240" min="1" max="480" step="1"/></div>
+              <div><label for="ll-paid">EMIs paid so far</label><input class="pg-input" id="ll-paid" type="number" inputmode="decimal" value="36" min="0" max="480" step="1"/></div>
+            </form>
+            <div class="calc-out" id="ll-out" aria-live="polite"></div>
+            <div class="pg-note calc-tip" id="ll-tip"></div>
+          </section>
+
+          <section class="card" aria-labelledby="c-fd-t">
+            <h3 id="c-fd-t">🏛️ Fixed deposit</h3>
+            <p class="pg-sub">What your FD pays at maturity. Most Indian banks add interest every quarter.</p>
+            <form class="pg-form" id="c-fd" novalidate>
+              <div><label for="fd-amt">Deposit (₹)</label><input class="pg-input" id="fd-amt" type="number" inputmode="decimal" value="100000" min="1000" step="1000"/></div>
+              <div><label for="fd-rate">Interest rate (% a year)</label><input class="pg-input" id="fd-rate" type="number" inputmode="decimal" value="7" min="0" max="20" step="0.05"/></div>
+              <div><label for="fd-years">Years</label><input class="pg-input" id="fd-years" type="number" inputmode="decimal" value="3" min="0.25" max="20" step="0.25"/></div>
+              <div><label for="fd-comp">Interest added</label><select class="pg-input" id="fd-comp">
+                <option value="4" selected>Every quarter</option><option value="12">Every month</option><option value="1">Every year</option><option value="0">Paid out (simple interest)</option></select></div>
+            </form>
+            <div class="calc-out" id="fd-out" aria-live="polite"></div>
+            <div class="pg-note calc-tip">Interest over ₹40,000 a year (₹50,000 for seniors) has 10% TDS unless you submit Form 15G/15H.</div>
+          </section>
+
+          <section class="card" aria-labelledby="c-sip-t">
+            <h3 id="c-sip-t">📈 SIP or lump sum</h3>
+            <p class="pg-sub">What regular investing could grow to. Market returns aren't guaranteed; 10–12% a year is a common long-term guess for equity funds.</p>
+            <form class="pg-form" id="c-sip" novalidate>
+              <div><label for="sp-amt">Amount (₹)</label><input class="pg-input" id="sp-amt" type="number" inputmode="decimal" value="5000" min="100" step="100"/></div>
+              <div><label for="sp-rate">Expected return (% a year)</label><input class="pg-input" id="sp-rate" type="number" inputmode="decimal" value="12" min="0" max="40" step="0.5"/></div>
+              <div><label for="sp-years">Years</label><input class="pg-input" id="sp-years" type="number" inputmode="decimal" value="10" min="1" max="50" step="1"/></div>
+              <div><label>How</label><div class="calc-seg" role="radiogroup" aria-label="How you invest">
+                <label><input type="radio" name="sp-type" value="sip" checked /><span>Every month</span></label>
+                <label><input type="radio" name="sp-type" value="lump" /><span>One time</span></label></div></div>
+            </form>
+            <div class="calc-out" id="sp-out" aria-live="polite"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"><span id="toast-icon">✅</span><span id="toast-text">Done!</span></div>
+  <div class="ai-advisor-wrap">
+    <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const num = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : 0; };
+    const radio = name => (document.querySelector('input[name="' + name + '"]:checked') || {}).value;
+    const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+    const box = (label, value) => '<div><small>' + label + '</small><b>' + value + '</b></div>';
+
+    // Reducing balance: EMI = P·r·(1+r)^n / ((1+r)^n − 1), r = monthly rate.
+    function emiReducing(p, yearly, n) {
+      const r = yearly / 1200;
+      return r ? p * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1) : p / n;
+    }
+    // The reducing rate whose EMI equals a flat-rate EMI (bisection).
+    function reducingRateFor(p, emi, n) {
+      let lo = 0, hi = 200;
+      for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (emiReducing(p, mid, n) > emi) hi = mid; else lo = mid; }
+      return (lo + hi) / 2;
+    }
+    function loan() {
+      const p = num('cl-amt'), rate = num('cl-rate'), n = Math.round(num('cl-months'));
+      if (!(p > 0 && n > 0 && rate >= 0)) { $('cl-out').innerHTML = ''; $('cl-tip').textContent = ''; return; }
+      const flat = radio('cl-type') === 'flat';
+      const interest = flat ? p * rate / 100 * n / 12 : emiReducing(p, rate, n) * n - p;
+      const emi = (p + interest) / n;
+      $('cl-out').innerHTML = box('Monthly EMI', inr(emi)) + box('Total interest', inr(interest)) + box('You pay in all', inr(p + interest));
+      if (flat && rate > 0) {
+        $('cl-tip').textContent = 'A ' + rate + '% flat rate costs the same as about ' + reducingRateFor(p, emi, n).toFixed(1) + '% on a reducing balance. Compare that number with bank offers.';
+      } else if (rate > 0) {
+        const flatInterest = p * rate / 100 * n / 12;
+        $('cl-tip').textContent = 'If this were ' + rate + '% flat, you would pay ' + inr(flatInterest - interest) + ' more interest.';
+      } else { $('cl-tip').textContent = ''; }
+    }
+    function left() {
+      const p = num('ll-amt'), rate = num('ll-rate'), n = Math.round(num('ll-months')), paid = Math.min(Math.max(0, Math.round(num('ll-paid'))), n);
+      if (!(p > 0 && n > 0 && rate >= 0)) { $('ll-out').innerHTML = ''; $('ll-tip').textContent = ''; return; }
+      const r = rate / 1200, emi = emiReducing(p, rate, n);
+      // Balance after k payments: P(1+r)^k − EMI·((1+r)^k − 1)/r
+      const owed = r ? p * Math.pow(1 + r, paid) - emi * (Math.pow(1 + r, paid) - 1) / r : p - emi * paid;
+      const paidInterest = emi * paid - (p - owed);
+      const futureInterest = emi * (n - paid) - owed;
+      $('ll-out').innerHTML = box('Still to pay (principal)', inr(Math.max(0, owed))) + box('EMIs left', String(n - paid)) +
+        box('Interest paid so far', inr(paidInterest)) + box('Interest still to come', inr(Math.max(0, futureInterest)));
+      $('ll-tip').textContent = paid < n
+        ? 'Your EMI is ' + inr(emi) + '. ' + Math.round(100 * (p - owed) / p) + '% of the loan is repaid. Paying extra early on cuts the interest still to come the most.'
+        : 'This loan is fully repaid.';
+    }
+    function fd() {
+      const p = num('fd-amt'), rate = num('fd-rate'), years = num('fd-years'), m = parseInt($('fd-comp').value, 10);
+      if (!(p > 0 && years > 0 && rate >= 0)) { $('fd-out').innerHTML = ''; return; }
+      const value = m ? p * Math.pow(1 + rate / 100 / m, m * years) : p * (1 + rate / 100 * years);
+      const yearlyYield = m ? (Math.pow(1 + rate / 100 / m, m) - 1) * 100 : rate;
+      $('fd-out').innerHTML = box('At maturity', inr(value)) + box('Interest earned', inr(value - p)) + box('Effective yearly return', yearlyYield.toFixed(2) + '%');
+    }
+    function sip() {
+      const a = num('sp-amt'), rate = num('sp-rate'), years = num('sp-years'), monthly = radio('sp-type') === 'sip';
+      if (!(a > 0 && years > 0 && rate >= 0)) { $('sp-out').innerHTML = ''; return; }
+      let invested, value;
+      if (monthly) {
+        const r = rate / 1200, n = Math.round(years * 12);
+        invested = a * n;
+        value = r ? a * ((Math.pow(1 + r, n) - 1) / r) * (1 + r) : invested;
+      } else {
+        invested = a; value = a * Math.pow(1 + rate / 100, years);
+      }
+      $('sp-out').innerHTML = box('You put in', inr(invested)) + box('Could grow to', inr(value)) + box('Gain', inr(value - invested));
+    }
+    const all = { 'c-loan': loan, 'c-left': left, 'c-fd': fd, 'c-sip': sip };
+    document.addEventListener('DOMContentLoaded', () => {
+      Object.keys(all).forEach(id => { $(id).addEventListener('input', all[id]); $(id).addEventListener('change', all[id]); $(id).addEventListener('submit', e => e.preventDefault()); all[id](); });
+    });
+  })();
+  </script>
+</body>
+</html>

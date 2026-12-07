@@ -345,6 +345,13 @@
       <div class="pf-row"><button class="logout-btn-red" type="button" onclick="signOutOthers()">Sign out all other devices</button></div>
       <div class="pf-events" id="pf-events"></div>
     </section>
+    <section class="pf-card pf-devices" aria-labelledby="pf-phone-title">
+      <h4 id="pf-phone-title"><span class="pf-ic" aria-hidden="true">🤖</span>Phone app (Android)</h4>
+      <p>The Finace phone app adds payments by itself from new bank SMS and from payment apps like Google Pay and PhonePe. It sends only the amount, who, when and the reference, never your messages, and it can't read your Finace data.</p>
+      <div id="pf-phone-list"><p>Loading…</p></div>
+      <div class="pf-phone-code" id="pf-phone-code" hidden></div>
+      <div class="pf-row"><button class="data-btn" id="pf-phone-btn" type="button" onclick="makePhoneCode()">Link a phone</button></div>
+    </section>
   </div>
 `;
     }
@@ -546,7 +553,7 @@
     const EVENT_NAMES = { login: 'Signed in', login_google: 'Signed in with Google', login_2fa: 'Signed in with a 2FA code', signup: 'Account created',
       password_reset: 'Password reset', password_changed: 'Password changed', email_changed: 'Email changed', '2fa_on': 'Two-factor turned on',
       '2fa_off': 'Two-factor turned off', signed_out_others: 'Signed out other devices', session_revoked: 'Signed out a device',
-      session_reuse: 'Blocked a copied sign-in', login_failed: 'Wrong password tried', new_device: 'New device signed in',
+      session_reuse: 'Blocked a copied sign-in', login_failed: 'Wrong password tried', failed_login_alert: 'Emailed you about wrong passwords', '2fa_failed': 'Wrong two-step code', failed_2fa_alert: 'Emailed you about wrong two-step codes', new_device: 'New device signed in',
       upi_changed: 'UPI ID changed', data_export: 'Data downloaded' };
     async function loadCheckup() {
       const list = document.getElementById('pf-check-list'); if (!list) return;
@@ -599,6 +606,42 @@
         document.getElementById('pf-events').innerHTML = d.events.length ? '<b>Recent security activity</b><br>' + d.events.map(e => `${esc(EVENT_NAMES[e.event] || e.event)} · ${when(e.at)}`).join('<br>') : '';
       } catch (_) { list.innerHTML = "<p>Can't load devices right now.</p>"; }
     }
+    async function loadPhones() {
+      const list = document.getElementById('pf-phone-list'); if (!list) return;
+      try {
+        const d = await jsonCall('/phone/devices');
+        const when = iso => iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'not yet';
+        list.innerHTML = d.devices.map(x => `<div class="pf-dev"><div>${esc(x.name)}<small>Last sent ${when(x.last_seen_at)} · linked ${when(x.linked_at)}</small></div>
+          <button class="data-btn" type="button" data-unlink="${x.id}">Remove</button></div>`).join('') || '<p>No phone linked yet.</p>';
+        list.querySelectorAll('[data-unlink]').forEach(b => b.onclick = async () => {
+          if (!confirm('Remove this phone? It stops adding payments until you link it again.')) return;
+          await jsonCall('/phone/devices/' + encodeURIComponent(b.dataset.unlink), undefined, 'DELETE');
+          showToast('📱', 'Phone removed.'); loadPhones();
+        });
+      } catch (_) { list.innerHTML = "<p>Can't load linked phones right now.</p>"; }
+    }
+    let phoneCodeTimer = null;
+    async function makePhoneCode() {
+      const btn = document.getElementById('pf-phone-btn'), box = document.getElementById('pf-phone-code');
+      btn.disabled = true;
+      try {
+        const d = await jsonCall('/phone/link-code', {});
+        let left = d.expires_in;
+        box.hidden = false;
+        box.innerHTML = `<p>In the Finace phone app, tap <b>Link this phone</b> and type this code:</p>
+          <div class="pf-code" aria-label="Link code">${esc(d.code)}</div><small id="pf-phone-left"></small>`;
+        clearInterval(phoneCodeTimer);
+        const tick = () => {
+          const el = document.getElementById('pf-phone-left');
+          if (left <= 0) { clearInterval(phoneCodeTimer); box.hidden = true; loadPhones(); return; }
+          if (el) el.textContent = `Works once, for the next ${Math.ceil(left / 60)} minute${left > 60 ? 's' : ''}.`;
+          left -= 1;
+          if (left % 15 === 0) loadPhones();
+        };
+        tick(); phoneCodeTimer = setInterval(tick, 1000);
+      } catch (e) { showToast('⚠️', e.message); }
+      finally { btn.disabled = false; }
+    }
     async function signOutOthers() {
       if (!confirm('Sign out every other device? You stay signed in here.')) return;
       try { const r = await jsonCall('/auth/sessions/revoke-others', {}); showToast('📱', r.note || 'Done.'); loadDevices(); } catch (e) { showToast('⚠️', e.message); }
@@ -622,6 +665,12 @@
         const d = await jsonCall('/auth/2fa/setup', {});
         document.getElementById('tfa-qr').innerHTML = d.qr_svg || '';
         document.getElementById('tfa-secret').textContent = d.secret;
+        document.getElementById('tfa-open').href = d.otpauth_uri || '#';
+        document.getElementById('tfa-copy').onclick = () => {
+          const key = d.secret.replace(/\s+/g, '');
+          navigator.clipboard.writeText(key).then(() => showToast('📋', 'Setup key copied. Paste it in your authenticator app.'),
+            () => prompt('Copy this setup key:', key));
+        };
         setTimeout(() => document.getElementById('tfa-code').focus(), 60);
       } catch (e) { tfaError(e.message); }
     }
@@ -743,5 +792,5 @@
 
     // The settings cards are part of the rendered profile; fill them after each render.
     const renderProfileBase = renderProfile;
-    renderProfile = function () { renderProfileBase.apply(this, arguments); loadExtras(); loadPush(); loadPrefs(); loadDevices(); loadCheckup(); };
+    renderProfile = function () { renderProfileBase.apply(this, arguments); loadExtras(); loadPush(); loadPrefs(); loadDevices(); loadPhones(); loadCheckup(); };
     document.addEventListener('DOMContentLoaded', loadUser);

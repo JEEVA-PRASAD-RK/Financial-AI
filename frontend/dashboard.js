@@ -36,6 +36,7 @@ setTimeout(() => {
 
 const API = window.FINACE_API_BASE || "http://127.0.0.1:8000";
 let parsedStatement = null;
+let statementSource = null; // {file} or {text}: what the AI check reads again
 let currentUser     = null;
 let currentCatTotals = {};
 let budgetEditSnapshot = {};
@@ -635,20 +636,24 @@ function closeSpendingEdit() { document.getElementById('spending-edit-modal').cl
 function openUploadModal()  { document.getElementById("upload-modal").classList.add("open"); resetModal(); }
 function closeUploadModal() { document.getElementById("upload-modal").classList.remove("open"); }
 function resetModal() {
+  delete document.getElementById("ai-check-btn").dataset.done;
   document.getElementById("stmt-text").value="";
   document.getElementById("parse-status").style.display="none";
   document.getElementById("parsed-preview").style.display="none";
   document.getElementById("apply-btn").style.display="none";
   document.getElementById("stmt-file").value="";
+  document.getElementById("pp-ai").hidden=true;
+  statementSource=null;
 }
 function handleDragOver(e)  { e.preventDefault(); document.getElementById("drop-zone").classList.add("drag-over"); }
 function handleDragLeave()  { document.getElementById("drop-zone").classList.remove("drag-over"); }
 function handleDrop(e) { e.preventDefault(); document.getElementById("drop-zone").classList.remove("drag-over"); const f=e.dataTransfer.files[0]; if(f) processFile(f); }
 function handleFileSelect(i) { const f=i.files[0]; if(f) processFile(f); }
 
+const PHOTO_TYPES=["png","jpg","jpeg","webp","heic","heif"];
 async function processFile(file) {
   const ext=file.name.split(".").pop().toLowerCase();
-  if(!["pdf","csv","txt"].includes(ext)){showParseStatus("err","❌ Upload a PDF statement, or a CSV/TXT export.");return;}
+  if(![...PHOTO_TYPES,"pdf","csv","txt"].includes(ext)){showParseStatus("err","❌ Upload a PDF statement, a CSV/TXT export, or a photo of the statement.");return;}
   if(file.size>10*1024*1024){showParseStatus("err","❌ Statements can be up to 10 MB.");return;}
   showParseStatus("loading",`Analysing ${esc(file.name)}…`);
   if(ext!=="pdf"){
@@ -658,10 +663,14 @@ async function processFile(file) {
     await parseAndPreview(text,file.name);
     return;
   }
+  const photo=PHOTO_TYPES.includes(ext);
+  if(photo&&!currentUser?.id){showParseStatus("err","❌ Sign in to read statement photos. PDFs and CSVs work without signing in.");return;}
+  if(photo) showParseStatus("loading",`Reading the photo ${esc(file.name)}… this can take a few seconds`);
   const fd=new FormData(); fd.append("file",file);
   try {
-    const res=await fetch(`${API}/statement/parse-ocr`,{method:"POST",body:fd});
+    const res=await fetch(`${API}/statement/${photo?"parse-photo":"parse-ocr"}`,{method:"POST",body:fd});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.detail||`Server error ${res.status}`);}
+    statementSource={file};
     handleParsedData(await res.json(),file.name);
   } catch(err) {
     showParseStatus("err",`❌ ${esc(err.message==="Failed to fetch"?"Can't reach the server. Is the backend running?":err.message)}`);
@@ -717,6 +726,7 @@ async function parseAndPreview(text,sourceName="Pasted Text") {
     const fd=new FormData(); fd.append("text",text);
     const res=await fetch(`${API}/statement/parse-text`,{method:"POST",body:fd});
     if(!res.ok) throw new Error();
+    statementSource={text};
     handleParsedData(await res.json(),sourceName);
   } catch { parseTextFallback(text,sourceName); }
 }
@@ -739,6 +749,38 @@ function showParsedPreview({txns,totalIn,totalOut,debits}) {
   document.getElementById("apply-btn").style.display="block";
   showParseStatus("ok",`✓ Found ${txns.length} transactions (${credits.length} credits, ${dList.length} debits)`);
   document.getElementById("apply-btn").textContent = currentUser ? "✓ Save to Dashboard" : "✓ Preview on Dashboard";
+  const ai=document.getElementById("pp-ai");
+  ai.hidden=!(currentUser?.id&&statementSource);
+  const btn=document.getElementById("ai-check-btn");
+  if(!btn.dataset.done){btn.disabled=false;btn.textContent="✨ Ask AI to look for missed rows";}
+}
+
+// Optional second look: the AI only adds rows it can quote from the statement.
+async function aiCheckStatement() {
+  if(!parsedStatement||!statementSource) return;
+  const btn=document.getElementById("ai-check-btn");
+  btn.disabled=true; btn.textContent="Checking with AI…";
+  const fd=new FormData();
+  if(statementSource.file) fd.append("file",statementSource.file); else fd.append("text",statementSource.text);
+  fd.append("rows_json",JSON.stringify(parsedStatement.txns.map(t=>({date:t.date,desc:t.desc,amount:t.amount,raw_amount:t.raw_amount,type:t.type}))));
+  try{
+    const res=await fetch(`${API}/statement/ai-check`,{method:"POST",body:fd});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error(data.detail||`Server error ${res.status}`);
+    const added=(data.added||[]).map(normaliseTransaction);
+    btn.dataset.done="1";
+    if(!added.length){btn.textContent="✓ AI found nothing missing";return;}
+    const txns=[...parsedStatement.txns,...added].sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+    const credits=txns.filter(t=>t.amount>0),debits=txns.filter(t=>t.amount<0);
+    parsedStatement={...parsedStatement,txns,credits,debits,
+      totalIn:credits.reduce((s,t)=>s+t.raw_amount,0),totalOut:debits.reduce((s,t)=>s+t.raw_amount,0)};
+    showParsedPreview(parsedStatement);
+    btn.textContent=`✓ AI added ${added.length} missed row${added.length===1?"":"s"}`;
+    showParseStatus("ok",`✓ ${txns.length} transactions, including ${added.length} the AI found`);
+  }catch(err){
+    btn.disabled=false; btn.textContent="✨ Try the AI check again";
+    showParseStatus("err",`❌ ${esc(err.message==="Failed to fetch"?"Can't reach the server.":err.message)} Your ${parsedStatement.txns.length} rows are still here.`);
+  }
 }
 
 async function applyStatement() {

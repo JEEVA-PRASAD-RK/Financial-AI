@@ -55,7 +55,7 @@ from starlette.concurrency import run_in_threadpool
 
 from pydantic import BaseModel, Field
 
-from . import admin, cache, crypto, db, images, engage, extras, features, ibja, imports, insights, limits, llm, migrations, push, score, security, sessions, tax, tools, twofactor
+from . import admin, cache, crypto, db, images, engage, extras, features, ibja, imports, insights, limits, llm, migrations, phone, push, score, security, sessions, statements, tax, tools, twofactor
 from .auth import get_current_user, get_optional_current_user, require_user_id
 from .bank_parser import get_fastapi_router
 from .config import get_jwt_secret_key, get_mail_config
@@ -293,7 +293,7 @@ app.include_router(features.router)
 app.include_router(extras.router)
 app.include_router(twofactor.router)
 app.include_router(engage.router)
-for _router in (imports.router, admin.router, score.router, tax.router, tools.router, push.router, security.router):
+for _router in (imports.router, phone.router, statements.router, admin.router, score.router, tax.router, tools.router, push.router, security.router):
     app.include_router(_router)
 
 
@@ -967,6 +967,7 @@ class TwoFactorIn(BaseModel):
 def two_factor_verify(body: TwoFactorIn, request: Request, response: Response):
     user_id = twofactor.read_challenge(body.challenge)
     if not twofactor.check_second_factor(user_id, body.code):
+        security.record_failed_2fa(user_id, request)
         raise HTTPException(400, detail="That code didn't match. Try the newest code from your app.")
     payload = _session_user(user_id)
     token = make_token(user_id, payload["user"]["email"])

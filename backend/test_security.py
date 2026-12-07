@@ -289,6 +289,43 @@ class AlertTests(unittest.TestCase):
         alert.assert_called_once()
         security._spike.update(checked=0.0, alerted=0.0)
 
+    def test_owner_is_emailed_after_three_wrong_passwords_once_an_hour(self):
+        with mock.patch.object(security.db, "execute", return_value=[{"failed": 2, "alerted": 0}]),              mock.patch.object(security, "log_event") as log, mock.patch.object(security, "notify") as notify:
+            self.assertFalse(security.check_failed_logins_for_user(1, None))
+        notify.assert_not_called()
+        log.assert_not_called()
+        with mock.patch.object(security.db, "execute", return_value=[{"failed": 3, "alerted": 0}]) as execute,              mock.patch.object(security, "log_event") as log, mock.patch.object(security, "notify") as notify:
+            self.assertTrue(security.check_failed_logins_for_user(1, None))
+        notify.assert_called_once_with(1, "failed_logins", None, detail="3")
+        self.assertEqual(log.call_args.args[:2], (1, "failed_login_alert"))
+        sql = execute.call_args.args[0]
+        self.assertIn("NOW()", sql)  # same clock as user_events.created_at
+        self.assertNotIn("UTC_TIMESTAMP", sql)
+        with mock.patch.object(security.db, "execute", return_value=[{"failed": 9, "alerted": 1}]),              mock.patch.object(security, "notify") as notify:
+            self.assertFalse(security.check_failed_logins_for_user(1, None))
+        notify.assert_not_called()
+
+    def test_wrong_two_step_codes_send_their_own_warning(self):
+        with mock.patch.object(security.db, "execute", return_value=[{"failed": 3, "alerted": 0}]) as execute,              mock.patch.object(security, "log_event") as log, mock.patch.object(security, "notify") as notify:
+            security.record_failed_2fa(5, None)
+        self.assertEqual(log.call_args_list[0].args[:2], (5, "2fa_failed"))
+        self.assertEqual(log.call_args_list[1].args[:2], (5, "failed_2fa_alert"))
+        notify.assert_called_once_with(5, "failed_2fa", None, detail="3")
+        self.assertEqual(execute.call_args.args[1][:2], ("2fa_failed", "failed_2fa_alert"))
+        subject, heading, lines, footer = security.NOTICES["failed_2fa"]
+        self.assertIn("correct password", lines[0])
+
+    def test_unknown_email_failures_do_not_email_anyone(self):
+        with mock.patch.object(security, "log_event"), mock.patch.object(security, "check_failed_login_spike"),              mock.patch.object(security, "check_failed_logins_for_user") as per_user:
+            security.record_failed_login(None, None)
+        per_user.assert_not_called()
+
+    def test_wrong_two_step_code_at_sign_in_is_recorded(self):
+        request = mock.Mock(headers={})
+        with mock.patch.object(main.twofactor, "read_challenge", return_value=4),              mock.patch.object(main.twofactor, "check_second_factor", return_value=False),              mock.patch.object(main.security, "record_failed_2fa") as recorded, self.assertRaises(HTTPException):
+            main.two_factor_verify(main.TwoFactorIn(challenge="x" * 30, code="123456"), request, mock.Mock())
+        recorded.assert_called_once_with(4, request)
+
     def test_admin_dashboard_requires_two_step_sign_in(self):
         with mock.patch.object(admin, "is_admin", return_value=True), \
              mock.patch.object(admin.db, "execute", return_value=[{"totp_enabled": 0}]), \

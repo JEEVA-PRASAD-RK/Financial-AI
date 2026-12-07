@@ -1494,3 +1494,91 @@ html[data-theme] body.capitalio-page .nav-item[onclick*="index.html"]:not(.activ
 @media (max-width: 860px) {
   html[data-theme] body.capitalio-page .sb-user-row { flex: 0 0 auto !important; }
 }
+
+/* ── Slide-in menu (every sidebar page) ──────────────────────────────────
+   The sidebar waits off-screen. A floating ☰ button under the Finace logo
+   slides it in over the page (layout.js adds the logo, the button, the
+   backdrop and the close button), so every page gets the full width.
+   On phones the button floats at the bottom left, within thumb reach. */
+:root { --nav-gutter: 78px; --nav-ease: cubic-bezier(.2,.7,.2,1); }
+html:root body aside.sidebar.sidebar {
+  position: fixed !important; top: 0 !important; left: 0 !important; bottom: 0 !important; right: auto !important;
+  z-index: 9600 !important;
+  width: min(292px, 86vw) !important; min-width: 0 !important; max-width: none !important;
+  height: auto !important; max-height: none !important; margin: 0 !important;
+  flex: none !important; display: flex !important; flex-direction: column !important; gap: 4px !important;
+  padding: 14px 12px 16px !important; overflow-x: hidden !important; overflow-y: auto !important;
+  border: 0 !important; border-right: 1px solid var(--theme-border) !important; border-radius: 0 !important;
+  background: var(--theme-surface) !important; box-shadow: 0 24px 60px rgba(0,0,0,.45) !important;
+  transform: translateX(-105%) !important; visibility: hidden !important;
+  transition: transform .28s var(--nav-ease), visibility 0s linear .28s !important;
+}
+html.nav-open:root body aside.sidebar.sidebar {
+  transform: none !important; visibility: visible !important;
+  transition: transform .28s var(--nav-ease) !important;
+}
+/* Phone styles used to turn the sidebar into a top bar; inside the slide-in it is a column again. */
+html:root body aside.sidebar.sidebar .sb-brand {
+  display: flex !important; align-items: center !important; gap: 10px !important;
+  padding: 2px 4px 12px !important; margin: 0 !important; grid-column: auto !important; grid-row: auto !important;
+}
+html:root body aside.sidebar.sidebar .sb-nav {
+  display: flex !important; flex-direction: column !important; flex: 0 0 auto !important; gap: 2px !important;
+  overflow: visible !important; padding: 0 !important; grid-column: auto !important; grid-row: auto !important;
+}
+html:root body aside.sidebar.sidebar .nav-item { flex: none !important; width: 100% !important; min-height: 42px; white-space: nowrap; }
+html:root body aside.sidebar.sidebar .sb-section { display: block !important; }
+html:root body aside.sidebar.sidebar .sb-user {
+  margin-top: auto !important; grid-column: auto !important; grid-row: auto !important;
+  display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 10px !important;
+}
+html:root body aside.sidebar.sidebar :is(.sb-sub, .sb-profile-copy, .sb-uemail) { display: block !important; }
+html:root body aside.sidebar.sidebar :is(.sb-user, .sb-user-row) { width: 100% !important; align-self: stretch !important; justify-content: flex-start !important; }
+html:root body aside.sidebar.sidebar .sb-profile-copy { flex: 1 1 auto !important; min-width: 0 !important; }
+.sb-close {
+  flex: 0 0 auto; width: 40px; height: 40px; margin-left: auto; padding: 0; border-radius: 10px;
+  border: 1px solid var(--theme-border); background: transparent; color: var(--theme-text);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.sb-close:hover { background: var(--theme-hover); }
+.sb-close svg, .nav-fab svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sb-close svg { width: 18px; height: 18px; }
+
+/* The page itself: no space kept for the sidebar, only a slim gutter for the button. */
+html:root body :is(.layout, .app):has(> aside.sidebar) { padding-left: var(--nav-gutter) !important; }
+html:root body :is(.layout, .app) > :is(.main, main, .main-content) { margin-left: 0 !important; }
+
+.nav-brand {
+  position: fixed; top: 14px; left: 17px; z-index: 8000; width: 44px; height: 44px; padding: 4px;
+  border-radius: 12px; border: 1px solid var(--theme-border); background: var(--theme-surface);
+  display: flex; align-items: center; justify-content: center; overflow: hidden; box-sizing: border-box;
+}
+.nav-brand img { width: 100%; height: 100%; object-fit: contain; }
+.nav-fab {
+  position: fixed; top: 70px; left: 15px; z-index: 8000; width: 48px; height: 48px; padding: 0;
+  border-radius: 14px; border: 1px solid var(--theme-field-border, var(--theme-border));
+  background: var(--theme-raised, var(--theme-surface)); color: var(--theme-text);
+  box-shadow: 0 10px 24px rgba(0,0,0,.32); display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: background .15s ease, transform .15s ease;
+}
+.nav-fab:hover { background: var(--theme-hover); transform: translateY(-1px); }
+.nav-fab svg { width: 22px; height: 22px; }
+:is(.nav-fab, .sb-close, .nav-brand):focus-visible { outline: 2px solid var(--theme-focus, currentColor); outline-offset: 3px; }
+.nav-scrim {
+  position: fixed; inset: 0; z-index: 9500; background: rgba(3,5,8,.55);
+  opacity: 0; pointer-events: none; transition: opacity .28s ease;
+}
+html.nav-open .nav-scrim { opacity: 1; pointer-events: auto; }
+html.nav-open body { overflow: hidden !important; }
+html.nav-open .ai-advisor-wrap { visibility: hidden; }
+
+@media (max-width: 760px) {
+  :root { --nav-gutter: 0px; }
+  .nav-brand { display: none; }
+  .nav-fab { top: auto; bottom: 18px; left: 16px; width: 52px; height: 52px; border-radius: 16px; box-shadow: 0 12px 28px rgba(0,0,0,.45); }
+  /* AI chat: float above the message box, not over its attach button. */
+  body:has(.chat-composer) .nav-fab { bottom: 178px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root body aside.sidebar.sidebar, html.nav-open:root body aside.sidebar.sidebar, .nav-scrim, .nav-fab { transition: none !important; }
+}

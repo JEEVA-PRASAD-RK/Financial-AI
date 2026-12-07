@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 
 GUEST_PAGES = ["Home.html", "dashboard.html", "transactions.html", "investment.html", "suggestions.html",
                "networth.html", "challenges.html", "household.html", "tools.html", "tax.html", "cards.html",
-               "split.html", "Notifications.html", "index.html", "profile.html", "wrapped.html"]
+               "split.html", "Notifications.html", "index.html", "profile.html", "wrapped.html", "calculators.html"]
 
 STATEMENT_CSV = """Date,Narration,Chq/Ref No,Withdrawal Amt,Deposit Amt,Closing Balance
 01/11/2026,SALARY ACME TECH,N123456789,,85000.00,97350.00
@@ -36,8 +36,40 @@ def test_sign_in_page_and_dob_year_picker(page, web, console_errors):
 def test_every_page_loads_for_guests_without_script_errors(page, web, console_errors, name):
     page.goto(f"{web}/{name}")
     page.wait_for_load_state("networkidle")
+    expect(page.locator(".sb-nav .nav-item").first).to_be_hidden()  # the menu waits off-screen
+    page.click(".nav-fab")
     expect(page.locator(".sb-nav .nav-item").first).to_be_visible()
     assert not [e for e in console_errors if e.startswith("page error")], console_errors
+
+
+@pytest.mark.parametrize("size", [(1366, 768), (375, 812)])
+def test_floating_menu_button_opens_and_closes_the_sidebar(page, web, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    page.goto(f"{web}/dashboard.html")
+    fab = page.locator(".nav-fab")
+    sidebar = page.locator("aside.sidebar")
+    expect(fab).to_have_attribute("aria-expanded", "false")
+    assert sidebar.bounding_box()["x"] + sidebar.bounding_box()["width"] <= 0  # off-screen
+    if size[0] > 760:  # the page keeps only a slim gutter for the button
+        assert page.locator(".layout > .main").bounding_box()["x"] < 100
+
+    fab.click()
+    expect(fab).to_have_attribute("aria-expanded", "true")
+    expect(page.locator(".sb-nav .nav-item.active")).to_be_focused()
+    expect(page.locator(".sb-nav .nav-item")).to_have_count(11)
+    page.keyboard.press("Escape")
+    expect(fab).to_have_attribute("aria-expanded", "false")
+    expect(fab).to_be_focused()
+
+    fab.click()
+    page.click(".nav-scrim", position={"x": size[0] - 20, "y": size[1] // 2})  # click the dimmed page
+    expect(fab).to_have_attribute("aria-expanded", "false")
+    fab.click()
+    page.click(".sb-close")
+    expect(fab).to_have_attribute("aria-expanded", "false")
+    fab.click()
+    page.locator(".sb-nav .nav-item", has_text="Transactions").click()
+    page.wait_for_url("**/transactions.html")
 
 
 def test_signed_in_journey(signed_in, web, tmp_path, console_errors):
@@ -188,3 +220,69 @@ def test_change_password_signs_in_with_the_new_one(signed_in, web, account):
             headers: {'Content-Type': 'application/json'}, body: JSON.stringify({current_password: newPw, new_password: oldPw})});
         return r.status; }""", [account["password"], new_password])
     assert result == 200
+
+
+def test_calculators_work_without_signing_in(page, web):
+    page.goto(f"{web}/calculators.html")
+    page.check("input[name=cl-type][value=flat]", force=True)
+    expect(page.locator("#cl-out")).to_contain_text("₹18,056")  # ₹5 lakh at 10% flat for 36 months
+    expect(page.locator("#cl-tip")).to_contain_text("reducing balance")
+    page.fill("#ll-paid", "240")
+    expect(page.locator("#ll-tip")).to_contain_text("fully repaid")
+    page.select_option("#fd-comp", "0")
+    expect(page.locator("#fd-out")).to_contain_text("₹1,21,000")  # ₹1 lakh at 7% simple for 3 years
+
+
+def test_quick_add_in_plain_words(signed_in, web):
+    page = signed_in
+    page.goto(f"{web}/transactions.html")
+    page.wait_for_load_state("networkidle")
+    before = page.locator(".tx-table-row").count()
+    page.fill("#txp-quick-text", "spent 640 on movies yesterday")
+    page.keyboard.press("Enter")
+    expect(page.locator("#txp-cash-modal")).to_have_class(re.compile("open"))
+    expect(page.locator("#txp-cash-amt")).to_have_value("640")
+    expect(page.locator("#txp-cash-desc")).to_have_value("Movies")
+    page.click("#txp-cash-save")
+    expect(page.locator(".tx-table-row")).to_have_count(before + 1, timeout=15000)
+
+
+def test_link_a_phone_and_sync_a_payment(signed_in, web, account):
+    import urllib.request, json as _json
+    page = signed_in
+    page.goto(f"{web}/profile.html")
+    page.click("#pf-phone-btn")
+    dialog = page.locator(".fs-overlay")
+    expect(dialog).to_contain_text("Confirm it")
+    dialog.locator("input[name=password]").fill(account["password"])
+    dialog.locator("button[type=submit]").click()
+    code = page.locator(".pf-code")
+    expect(code).to_have_text(re.compile(r"^[A-Z0-9]{4}-[A-Z0-9]{4}$"), timeout=15000)
+
+    api = page.evaluate("window.FINACE_API_BASE")
+    def post(path, body, token=None):
+        req = urllib.request.Request(api + path, data=_json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return _json.loads(r.read())
+    linked = post("/phone/link", {"code": code.inner_text(), "device_name": "Test Pixel"})
+    payment = {"amount": 450, "txn_type": "DEBIT", "merchant": "SWIGGY", "txn_date": "2026-11-28T13:05:00+05:30",
+               "source": "ANDROID_SMS", "sender": "VK-HDFCBK", "reference": "634599990001", "account_mask": "XX4321"}
+    first = post("/phone/sync", {"transactions": [payment]}, linked["token"])
+    again = post("/phone/sync", {"transactions": [dict(payment, source="ANDROID_NOTIFICATION", sender="com.phonepe.app")]}, linked["token"])
+    assert (first["added"], again["added"], again["duplicates"]) == (1, 0, 1)
+
+    page.goto(f"{web}/transactions.html")
+    expect(page.locator(".txp-src", has_text="phone")).to_have_count(1, timeout=15000)
+    expect(page.locator("#txp-accounts")).to_contain_text("HDFC Bank XX4321")
+
+    page.goto(f"{web}/profile.html")
+    expect(page.locator("#pf-phone-list")).to_contain_text("Test Pixel")
+    page.once("dialog", lambda d: d.accept())
+    page.locator("#pf-phone-list [data-unlink]").click()
+    expect(page.locator("#pf-phone-list")).to_contain_text("No phone linked yet", timeout=10000)
+    try:
+        post("/phone/sync", {"transactions": [payment]}, linked["token"])
+        raise AssertionError("a removed phone could still sync")
+    except urllib.error.HTTPError as exc:
+        assert exc.code == 401

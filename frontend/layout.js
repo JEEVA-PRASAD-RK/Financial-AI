@@ -37,7 +37,7 @@
     { href: 'networth.html', label: 'Net Worth', icon: 'networth' },
     { href: 'challenges.html', label: 'Challenges', icon: 'challenges', also: ['wrapped.html'] },
     { href: 'household.html', label: 'Household', icon: 'household' },
-    { href: 'tools.html', label: 'Tools', icon: 'tools', also: ['tax.html', 'cards.html', 'split.html'] },
+    { href: 'tools.html', label: 'Tools', icon: 'tools', also: ['tax.html', 'cards.html', 'split.html', 'calculators.html'] },
     { href: 'Notifications.html', label: 'Notifications', icon: 'notifications' },
     { href: 'index.html', label: 'AI Chatbot', icon: 'chat' }
   ];
@@ -121,9 +121,104 @@
     }).catch(function () {});
   }
 
+  // Slide-in menu: the sidebar waits off-screen (theme-common.css) and a
+  // floating ☰ button under the logo opens it. Escape, the ✕ button or a click
+  // on the dimmed page closes it; keyboard focus stays inside while it's open.
+  var BARS = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg>';
+  var CROSS = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg>';
+
+  function initDrawer() {
+    var sidebar = document.querySelector('aside.sidebar');
+    if (!sidebar || sidebar.hasAttribute('data-drawer')) return;
+    sidebar.setAttribute('data-drawer', '');
+    if (!sidebar.id) sidebar.id = 'finace-menu';
+    sidebar.setAttribute('aria-label', 'Menu');
+    sidebar.setAttribute('inert', '');
+    var root = document.documentElement;
+    var host = sidebar.parentNode;
+
+    var brand = document.createElement('a');
+    brand.className = 'nav-brand';
+    brand.href = 'Home.html';
+    brand.setAttribute('aria-label', 'Finace home');
+    var logo = sidebar.querySelector('img[data-theme-logo]') || sidebar.querySelector('.sb-icon img');
+    if (logo) {
+      var copy = logo.cloneNode(false);
+      copy.alt = '';
+      brand.appendChild(copy);
+    } else {
+      brand.textContent = 'F';
+    }
+
+    var fab = document.createElement('button');
+    fab.type = 'button';
+    fab.className = 'nav-fab';
+    fab.setAttribute('aria-label', 'Open menu');
+    fab.setAttribute('aria-controls', sidebar.id);
+    fab.setAttribute('aria-expanded', 'false');
+    fab.innerHTML = BARS;
+
+    var scrim = document.createElement('div');
+    scrim.className = 'nav-scrim';
+    scrim.setAttribute('aria-hidden', 'true');
+
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'sb-close';
+    close.setAttribute('aria-label', 'Close menu');
+    close.innerHTML = CROSS;
+    var head = sidebar.querySelector('.sb-brand');
+    if (head) head.appendChild(close);
+    else sidebar.insertBefore(close, sidebar.firstChild);
+
+    // Same parent as the sidebar, so they share its stacking order.
+    host.insertBefore(scrim, sidebar);
+    host.insertBefore(fab, scrim);
+    host.insertBefore(brand, fab);
+
+    function isOpen() { return root.classList.contains('nav-open'); }
+    function focusables() {
+      return Array.prototype.filter.call(
+        sidebar.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+        function (el) { return el.offsetParent !== null || el === close; });
+    }
+    function open() {
+      root.classList.add('nav-open');
+      sidebar.removeAttribute('inert');
+      fab.setAttribute('aria-expanded', 'true');
+      var target = sidebar.querySelector('.nav-item.active') || focusables()[0];
+      if (target) setTimeout(function () { target.focus({ preventScroll: true }); }, 30);
+    }
+    function shut(returnFocus) {
+      if (!isOpen()) return;
+      root.classList.remove('nav-open');
+      sidebar.setAttribute('inert', '');
+      fab.setAttribute('aria-expanded', 'false');
+      if (returnFocus) fab.focus({ preventScroll: true });
+    }
+
+    fab.addEventListener('click', function () { if (isOpen()) shut(true); else open(); });
+    close.addEventListener('click', function () { shut(true); });
+    scrim.addEventListener('click', function () { shut(true); });
+    document.addEventListener('keydown', function (event) {
+      if (!isOpen()) return;
+      if (event.key === 'Escape') { event.preventDefault(); shut(true); return; }
+      if (event.key !== 'Tab') return;
+      var items = focusables();
+      if (!items.length) return;
+      var first = items[0], last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      else if (!sidebar.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+    });
+    // Coming back with the browser's Back button can restore the open state from cache.
+    window.addEventListener('pageshow', function () { shut(false); });
+  }
+
   function init() {
     renderNav();
     renderUser();
+    initDrawer();
     addTeamLink();
   }
 

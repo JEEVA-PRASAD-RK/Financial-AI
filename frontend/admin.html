@@ -124,7 +124,7 @@
     }
     function guestView() { guest('chart', 'Team dashboard', 'Sign in with a team account.'); }
     function heat(pct) { return pct === null || pct === undefined ? '<span class="ad-cell pg-note">—</span>' : `<span class="ad-cell" style="background:color-mix(in srgb, var(--accent) ${Math.round(pct * .7)}%, transparent)">${pct}%</span>`; }
-    const SEC_LABELS = { login_failed: 'Wrong-password sign-ins', session_reuse: 'Stolen sign-ins blocked', password_reset: 'Password resets',
+    const SEC_LABELS = { login_failed: 'Wrong-password sign-ins', '2fa_failed': 'Wrong two-step codes', session_reuse: 'Stolen sign-ins blocked', password_reset: 'Password resets',
       password_changed: 'Passwords changed', email_changed: 'Emails changed', '2fa_off': 'Two-step turned off', new_device: 'New-device sign-ins',
       upi_changed: 'UPI IDs changed', data_export: 'Data exports', reauth_failed: 'Failed "confirm it\'s you"', admin_view: 'Team dashboard opened' };
     function securityPanel(s) {
