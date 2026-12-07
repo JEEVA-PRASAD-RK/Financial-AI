@@ -436,6 +436,36 @@ SECURITY_2027_03 = [
 ]
 
 
+PHONE_2027_04 = [
+    # Bank SMS and the phone app: which bank and account, the balance after,
+    # the bank's reference and the exact time (to spot the same payment twice).
+    "ALTER TABLE manual_transactions ADD COLUMN bank VARCHAR(60) NULL DEFAULT NULL",
+    "ALTER TABLE manual_transactions ADD COLUMN account_mask VARCHAR(12) NULL DEFAULT NULL",
+    "ALTER TABLE manual_transactions ADD COLUMN balance DECIMAL(14,2) NULL DEFAULT NULL",
+    "ALTER TABLE manual_transactions ADD COLUMN ref VARCHAR(80) NULL DEFAULT NULL",
+    "ALTER TABLE manual_transactions ADD COLUMN txn_at DATETIME NULL DEFAULT NULL",
+    "CREATE INDEX idx_manual_amount_time ON manual_transactions (user_id, amount, txn_at)",
+    """CREATE TABLE IF NOT EXISTS phone_devices (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        name VARCHAR(60) NOT NULL,
+        token_hash CHAR(64) NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        last_seen_at DATETIME NULL DEFAULT NULL,
+        UNIQUE KEY uq_phone_token (token_hash),
+        INDEX idx_phone_user (user_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS phone_link_codes (
+        code_hash CHAR(64) PRIMARY KEY,
+        user_id INT NOT NULL,
+        expires_at DATETIME NOT NULL,
+        INDEX idx_phone_code_user (user_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+]
+
+
 def _networth_tables() -> list[str]:
     from .networth import _TABLES  # local import: networth imports db too
     return list(_TABLES) + [
@@ -452,6 +482,7 @@ def migrations() -> list[tuple[int, str, list[str]]]:
         (4, "invites, streak freezes, challenges", FEATURES_2027_01),
         (5, "push, imports, score, tax, cards, splits, admin, activity", FEATURES_2027_02),
         (6, "security: hashed codes, 2FA replay guard, email change, consent, encrypted chats", SECURITY_2027_03),
+        (7, "phone app: bank, account and balance on SMS rows, linked phones", PHONE_2027_04),
     ]
 
 

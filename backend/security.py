@@ -461,7 +461,7 @@ def check_ai_budget() -> None:
 SECURITY_EVENTS = (
     "login", "login_google", "login_2fa", "signup", "password_reset", "password_changed", "email_changed",
     "2fa_on", "2fa_off", "signed_out_others", "session_revoked", "session_reuse", "login_failed",
-    "new_device", "reauth", "upi_changed", "data_export",
+    "new_device", "reauth", "upi_changed", "data_export", "phone_linked", "phone_removed",
 )
 
 
@@ -484,7 +484,7 @@ def purge_old_events() -> int:
     """Delete security/usage log rows older than the retention period (min. 180 days)."""
     days = max(180, _int("FIN_AI_LOG_RETENTION_DAYS", 365))
     try:
-        return db.execute("DELETE FROM user_events WHERE created_at < UTC_TIMESTAMP() - INTERVAL %s DAY", (days,)) or 0
+        return db.execute("DELETE FROM user_events WHERE created_at < NOW() - INTERVAL %s DAY", (days,)) or 0
     except Exception:
         logger.debug("event purge skipped", exc_info=True)
         return 0
@@ -534,6 +534,21 @@ def _email_html(name: str, heading: str, lines: list[str], footer: str) -> str:
 
 
 NOTICES = {
+    "failed_2fa": ("Your Finace password was used with a wrong code", "Password right, code wrong",
+                   ["Someone entered your correct password but a wrong two-step code {detail} times in the last 15 minutes.",
+                    "Latest try: {time} on {device} (network address {ip})."],
+                   "If this wasn't you, your password is known to someone else: change it now from the sign-in page "
+                   "(Forgot password) and check Profile > Security for devices you don't recognise."),
+    "failed_logins": ("Someone tried to sign in to your Finace account", "Wrong password tried",
+                      ["A wrong password was entered for your account {detail} times in the last 15 minutes.",
+                       "Latest try: {time} on {device} (network address {ip})."],
+                      "If this was you, there's nothing to do. If not, your account is still safe as long as the "
+                      "password wasn't guessed: change it to one you don't use anywhere else and turn on two-step "
+                      "sign-in in Profile > Security."),
+    "phone_linked": ("A phone was linked to your Finace account", "Phone linked",
+                     ["The Finace phone app on \"{detail}\" was linked to your account at {time}.",
+                      "It can add the payments it reads from bank SMS and payment notifications. It can't read your data."],
+                     "If this wasn't you, remove it in Profile > Phone app and change your password."),
     "new_device": ("New sign-in to your Finace account", "New sign-in",
                    ["Your account was just used to sign in on {device}.", "Time: {time}. Network address: {ip}."],
                    "If this wasn't you, change your password now and use Profile > Security > Sign out other devices."),
@@ -614,7 +629,7 @@ def check_failed_login_spike() -> None:
     threshold = max(5, _int("FIN_AI_ALERT_FAILED_LOGINS", 50))
     try:
         rows = db.execute("SELECT COUNT(*) AS n FROM user_events WHERE event='login_failed' "
-                          "AND created_at >= UTC_TIMESTAMP() - INTERVAL 15 MINUTE", fetch=True)
+                          "AND created_at >= NOW() - INTERVAL 15 MINUTE", fetch=True)
         count = int(rows[0]["n"]) if rows else 0
     except Exception:
         return
@@ -625,8 +640,48 @@ def check_failed_login_spike() -> None:
                       "This can be password guessing. Check the admin dashboard's Security panel and the server logs."])
 
 
+FAILED_LOGIN_ALERT_AT = 3          # wrong passwords within 15 minutes before the owner is emailed
+FAILED_LOGIN_ALERT_EVERY = 60      # minutes between two such emails for one account
+
+
+# failed event -> (event logged when the owner is emailed, email template)
+_FAILED_ALERTS = {"login_failed": ("failed_login_alert", "failed_logins"),
+                  "2fa_failed": ("failed_2fa_alert", "failed_2fa")}
+
+
+def check_failed_logins_for_user(user_id: int, request: Request | None, event: str = "login_failed") -> bool:
+    """Email the account owner when sign-in failed several times (wrong password, or right
+    password with a wrong two-step code). At most one email per kind per hour. True if emailed."""
+    alert_event, template = _FAILED_ALERTS[event]
+    threshold = max(1, _int("FIN_AI_ALERT_USER_FAILED_LOGINS", FAILED_LOGIN_ALERT_AT))
+    try:
+        rows = db.execute(
+            "SELECT SUM(event=%s AND created_at >= NOW() - INTERVAL 15 MINUTE) AS failed, "
+            "SUM(event=%s) AS alerted "
+            "FROM user_events WHERE user_id=%s AND event IN (%s,%s) "
+            "AND created_at >= NOW() - INTERVAL %s MINUTE",
+            (event, alert_event, user_id, event, alert_event, max(15, FAILED_LOGIN_ALERT_EVERY)), fetch=True)
+    except Exception:
+        logger.debug("failed-login check skipped", exc_info=True)
+        return False
+    row = rows[0] if rows else {}
+    failed, alerted = int(row.get("failed") or 0), int(row.get("alerted") or 0)
+    if failed < threshold or alerted:
+        return False
+    log_event(user_id, alert_event, request, detail=f"{failed} tries")
+    notify(user_id, template, request, detail=str(failed))
+    return True
+
+
+def record_failed_2fa(user_id: int, request: Request) -> None:
+    log_event(user_id, "2fa_failed", request)
+    check_failed_logins_for_user(user_id, request, "2fa_failed")
+
+
 def record_failed_login(user_id: int | None, request: Request) -> None:
     log_event(user_id, "login_failed", request)
+    if user_id is not None:
+        check_failed_logins_for_user(user_id, request)
     check_failed_login_spike()
 
 
@@ -676,8 +731,8 @@ def security_checkup(current_user: dict = Depends(get_current_user)):
         "SELECT COUNT(DISTINCT family_id) AS n FROM refresh_tokens WHERE user_id=%s AND revoked_at IS NULL "
         "AND expires_at > UTC_TIMESTAMP()", (user_id,), fetch=True) or [{"n": 0}]
     recent = db.execute(
-        "SELECT event, COUNT(*) AS n FROM user_events WHERE user_id=%s AND event IN ('login_failed','session_reuse') "
-        "AND created_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY GROUP BY event", (user_id,), fetch=True) or []
+        "SELECT event, COUNT(*) AS n FROM user_events WHERE user_id=%s AND event IN ('login_failed','2fa_failed','session_reuse') "
+        "AND created_at >= NOW() - INTERVAL 30 DAY GROUP BY event", (user_id,), fetch=True) or []
     counts = {r["event"]: int(r["n"]) for r in recent}
     two_factor = bool(row.get("totp_enabled"))
     device_count = int(devices[0]["n"] or 0)
@@ -692,10 +747,12 @@ def security_checkup(current_user: dict = Depends(get_current_user)):
         {"id": "devices", "ok": device_count <= 3, "title": "Signed-in devices",
          "text": f"{device_count} device{'s' if device_count != 1 else ''} signed in."
          + ("" if device_count <= 3 else " Sign out the ones you don't use.")},
-        {"id": "activity", "ok": not counts.get("session_reuse") and counts.get("login_failed", 0) < 5,
+        {"id": "activity", "ok": not counts.get("session_reuse") and counts.get("login_failed", 0) < 5
+         and counts.get("2fa_failed", 0) < 3,
          "title": "Recent activity",
          "text": "Nothing unusual in the last 30 days." if not counts else
          f"{counts.get('login_failed', 0)} wrong-password tries"
+         + (f", {counts['2fa_failed']} wrong two-step codes" if counts.get("2fa_failed") else "")
          + (" and a blocked stolen sign-in" if counts.get("session_reuse") else "") + " in the last 30 days."},
     ]
     return {"score": sum(1 for i in items if i["ok"]), "total": len(items), "items": items}

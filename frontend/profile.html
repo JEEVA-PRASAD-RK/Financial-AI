@@ -176,8 +176,13 @@ html[data-theme] body.capitalio-page {
 .pf-switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pf-select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .84rem; }
 .tfa-qr { display: grid; place-items: center; margin: 4px auto 10px; padding: 10px; border-radius: 12px; background: #fff; width: fit-content; }
-.tfa-qr svg { display: block; width: 180px; height: 180px; }
-.tfa-secret { margin-bottom: 12px; padding: 8px 10px; border: 1px dashed var(--border2); border-radius: 8px; color: var(--tx-pri); font-family: 'Space Grotesk', monospace; font-size: .82rem; letter-spacing: .08em; text-align: center; word-break: break-all; }
+.tfa-qr svg { display: block; width: 220px; height: 220px; shape-rendering: crispEdges; }
+.tfa-key { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.tfa-secret { flex: 1; padding: 8px 10px; border: 1px dashed var(--border2); border-radius: 8px; color: var(--tx-pri); font-family: Consolas, 'Cascadia Mono', 'Courier New', monospace; font-size: .9rem; letter-spacing: .06em; text-align: center; word-break: break-all; }
+.tfa-copy { flex: none; padding: 8px 12px; border: 1px solid var(--border2); border-radius: 8px; background: var(--bg-hover); color: var(--tx-pri); font: inherit; font-size: .82rem; cursor: pointer; }
+.tfa-hint { margin: 0 0 12px; color: var(--tx-sec); font-size: .78rem; line-height: 1.5; }
+.tfa-open { display: none; margin: 0 auto 10px; text-align: center; font-size: .86rem; }
+@media (pointer: coarse) { .tfa-open { display: block; } }
 .tfa-codes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 8px 0 12px; }
 .tfa-codes code { padding: 7px; border-radius: 8px; background: var(--bg-hover); color: var(--tx-pri); font-family: 'Space Grotesk', monospace; font-size: .86rem; text-align: center; }
 .tfa-step[hidden] { display: none; }
@@ -198,6 +203,9 @@ html[data-theme] body.capitalio-page {
 .pf-check-list li.todo .pf-check-ic { background: rgba(234,179,8,.16); color: #facc15; }
 .pf-dev { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 2px; border-bottom: 1px solid var(--border); color: var(--tx-pri); font-size: .84rem; }
 .pf-dev:last-child { border-bottom: 0; }
+.pf-phone-code { margin-top: 10px; padding: 12px 14px; border: 1px dashed var(--border2); border-radius: 12px; color: var(--tx-sec); font-size: .82rem; }
+.pf-phone-code p { margin: 0 0 8px; }
+.pf-code { font-family: 'Space Grotesk', monospace; font-size: 1.7rem; font-weight: 700; letter-spacing: .14em; color: var(--tx-pri); }
 .pf-dev small { display: block; color: var(--tx-muted); font-size: .72rem; }
 .pf-events { margin-top: 8px; color: var(--tx-muted); font-size: .74rem; line-height: 1.6; }
 .pf-lang { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -328,10 +336,12 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
         <div class="auth-title" id="tfa-title">Two-factor sign-in</div>
         <div class="auth-err" id="tfa-err"></div>
         <div class="tfa-step" id="tfa-setup" hidden>
-          <p class="delete-note">1. Scan this with your authenticator app (or type the key). 2. Enter the 6-digit code it shows.</p>
+          <p class="delete-note">1. In Google Authenticator (or another authenticator app) tap <b>+</b> &gt; <b>Scan a QR code</b>. 2. Enter the 6-digit code it shows.</p>
           <div class="tfa-qr" id="tfa-qr"></div>
-          <div class="tfa-secret" id="tfa-secret"></div>
-          <div class="auth-field"><label for="tfa-code">6-digit code</label><input type="text" id="tfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" /></div>
+          <a class="tfa-open" id="tfa-open" href="#">On this phone? Open in your authenticator app</a>
+          <div class="tfa-key"><div class="tfa-secret" id="tfa-secret"></div><button class="tfa-copy" id="tfa-copy" type="button">Copy key</button></div>
+          <p class="tfa-hint">Can't scan? Choose <b>Enter a setup key</b>, paste this key and keep <b>Time based</b>. Spaces don't matter; the key only uses letters A–Z and digits 2–7 (no 0, 1, 8 or 9).</p>
+          <div class="auth-field"><label for="tfa-code">6-digit code</label><input type="text" id="tfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" /></div>
           <button class="auth-submit" id="tfa-enable" type="button" onclick="enableTwoFactor()">Turn on</button>
         </div>
         <div class="tfa-step" id="tfa-done" hidden>

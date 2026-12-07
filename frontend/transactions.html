@@ -57,7 +57,17 @@
     .txp-addr { padding: 10px 12px; border: 1px dashed var(--accent-line); border-radius: 10px; background: var(--accent-soft); color: var(--tx-pri); font-family: 'Space Grotesk', monospace; font-size: .86rem; word-break: break-all; }
     .txp-steps { margin: 8px 0 0; padding-left: 18px; color: var(--tx-sec); font-size: .8rem; line-height: 1.6; }
     .txp-log { margin-top: 10px; font-size: .74rem; color: var(--tx-muted); }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .txp-quick { display: flex; gap: 8px; margin: 0 0 14px; }
+    .txp-quick input { flex: 1; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .86rem; }
+    .txp-quick input:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+    .txp-accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin: 0 0 14px; }
+    .txp-acct { padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card2); }
+    .txp-acct b { display: block; color: var(--tx-pri); font-size: .84rem; }
+    .txp-acct small { color: var(--tx-muted); font-size: .7rem; }
+    .txp-acct .txp-bal { margin-top: 6px; color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: 1.05rem; font-weight: 700; }
     .txp-photo { max-width: 100%; max-height: 200px; border-radius: 10px; display: block; margin: 8px 0; }
+    .txp-photo[hidden] { display: none; }
     @media (max-width: 640px) {
       .txp-table .tx-table-header, .txp-table .tx-table-row { grid-template-columns: 62px minmax(0,1fr) 92px; }
       .txp-table .tx-table-header .tx-th:nth-child(3), .txp-table .tx-table-row > :nth-child(3) { display: none; }
@@ -118,6 +128,13 @@
             <button class="edit-btn" id="txp-export" type="button" disabled>⬇ CSV</button>
           </div>
         </div>
+
+        <form class="txp-quick" id="txp-quick" autocomplete="off">
+          <label class="sr-only" for="txp-quick-text">Add a spend in your own words</label>
+          <input id="txp-quick-text" maxlength="300" placeholder='Type it in words: "spent 600 on movies today", "got 85k salary"' />
+          <button class="upload-btn" type="submit">Add</button>
+        </form>
+        <div class="txp-accounts" id="txp-accounts" hidden aria-label="Your bank accounts"></div>
 
         <div class="summary-strip">
           <div class="sum-card accent">
@@ -342,7 +359,7 @@
             const credit = t.amount > 0;
             return '<div class="tx-table-row"><div class="tx-td-date">' + esc(t.date) + '</div>' +
               '<div class="tx-td-desc">' + (window.finaceUI && window.finaceUI.categoryTile ? window.finaceUI.categoryTile(t.cat, 32) : '') + '<div class="txp-desc-text"><div class="tx-td-desc-main" title="' + esc(t.desc) + '">' + esc(t.desc || '—') +
-              (t.source !== 'statement' ? '<span class="txp-src">' + esc(t.source) + '</span>' : '') +
+              (t.source !== 'statement' ? '<span class="txp-src">' + esc(SOURCE_LABELS[t.source] || t.source) + '</span>' : '') +
               (t.id ? '<button class="txp-del" type="button" data-del="' + t.id + '" title="Delete this entry" aria-label="Delete this entry">✕</button>' : '') + '</div>' +
               '<button class="txp-cat-btn" type="button" data-edit="' + t.index + '" title="Change category" aria-label="Category ' + esc(t.cat) + ', change">' +
               esc(t.cat) +
@@ -379,6 +396,20 @@
       $('txp-export').disabled = true;
     }
 
+    const SOURCE_LABELS = { phone_sms: 'phone · sms', phone_alert: 'phone · app', receipt: 'receipt', manual: 'cash', email: 'e-mail' };
+
+    async function loadAccounts() {
+      const box = $('txp-accounts');
+      try {
+        const r = await fetch(API + '/import/accounts');
+        const list = r.ok ? ((await r.json()).accounts || []) : [];
+        box.hidden = !list.length;
+        box.innerHTML = list.map(a => `<div class="txp-acct"><b>${esc(a.bank)} ${esc(a.account || '')}</b>
+          <small>${a.transactions} from SMS and the phone app</small>
+          ${a.balance != null ? `<div class="txp-bal">${fmt(a.balance)}</div><small>Balance on ${esc(a.balance_date || '')}</small>` : '<small><br>No balance in the messages yet</small>'}</div>`).join('');
+      } catch (_) { box.hidden = true; }
+    }
+
     async function load() {
       const user = window.finaceAuth.getUser();
       if (!user || user.id == null) {
@@ -397,6 +428,7 @@
         }
         state.year = new Date().getFullYear();
         setTransactions(list);
+        loadAccounts();
       } catch (_) {
         emptyState("Can't load transactions right now. Check your connection and try again.");
       }
@@ -521,16 +553,30 @@
     });
 
     function openCash(prefill, fromReceipt) {
-      $('txp-cash-cat').innerHTML = CATS.map(c => `<option${c === (prefill.category || 'Food & Dining') ? ' selected' : ''}>${esc(c)}</option>`).join('');
+      const pick = prefill.category || 'Food & Dining';
+      $('txp-cash-cat').innerHTML = (CATS.includes(pick) ? CATS : [pick, ...CATS]).map(c => `<option${c === pick ? ' selected' : ''}>${esc(c)}</option>`).join('');
+      $('txp-cash-modal').dataset.kind = prefill.kind === 'credit' ? 'credit' : 'debit';
       $('txp-cash-desc').value = prefill.merchant || '';
       $('txp-cash-amt').value = prefill.amount || '';
       $('txp-cash-date').value = prefill.date || new Date().toISOString().slice(0, 10);
       $('txp-cash-date').max = new Date().toISOString().slice(0, 10);
-      $('txp-cash-title').textContent = fromReceipt ? '🧾 Check the receipt' : '💵 Add a cash expense';
-      $('txp-cash-sub').textContent = fromReceipt ? 'Finace read this from your photo. Fix anything that looks wrong, then save.' : 'For spending that never shows in your bank: chai, auto fares, the vegetable market.';
+      $('txp-cash-title').textContent = fromReceipt ? '🧾 Check the receipt' : prefill.kind === 'credit' ? '💚 Add money in' : prefill.quick ? '💵 Check and save' : '💵 Add a cash expense';
+      $('txp-cash-sub').textContent = fromReceipt ? 'Finace read this from your photo. Fix anything that looks wrong, then save.' : prefill.quick ? 'Finace read this from what you typed. Fix anything that looks wrong, then save.' : 'For spending that never shows in your bank: chai, auto fares, the vegetable market.';
       $('txp-cash-modal').dataset.source = fromReceipt ? 'receipt' : 'manual';
       openModal('txp-cash-modal');
     }
+    $('txp-quick').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!needUser()) return;
+      const text = $('txp-quick-text').value.trim();
+      if (text.length < 3) { $('txp-quick-text').focus(); return; }
+      try {
+        const d = await postJSON('/transactions/quick', { text });
+        $('txp-photo').hidden = true;
+        openCash({ merchant: d.description, amount: d.amount, date: d.date, category: d.category, kind: d.kind, quick: true }, false);
+        $('txp-quick-text').value = '';
+      } catch (err) { toast('⚠️', err.message); }
+    });
     $('txp-add-cash').addEventListener('click', () => { if (!needUser()) return; $('txp-photo').hidden = true; openCash({}, false); });
     $('txp-add-receipt').addEventListener('click', () => { if (!needUser()) return; $('txp-photo-input').click(); });
     $('txp-photo-input').addEventListener('change', async e => {
@@ -552,7 +598,7 @@
       const description = $('txp-cash-desc').value.trim();
       if (!description || !(amount > 0)) { toast('⚠️', 'Add what it was and the amount.'); return; }
       try {
-        await postJSON('/transactions/manual', { date: $('txp-cash-date').value, description, amount, kind: 'debit', category: $('txp-cash-cat').value, source: $('txp-cash-modal').dataset.source || 'manual' });
+        await postJSON('/transactions/manual', { date: $('txp-cash-date').value, description, amount, kind: $('txp-cash-modal').dataset.kind || 'debit', category: $('txp-cash-cat').value, source: $('txp-cash-modal').dataset.source || 'manual' });
         closeModals(); toast('✅', 'Saved.'); load();
       } catch (err) { toast('⚠️', err.message); }
     });

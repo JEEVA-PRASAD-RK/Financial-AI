@@ -262,11 +262,11 @@
         onclick="document.getElementById('stmt-file').click()"
         ondragover="handleDragOver(event)" ondragleave="handleDragLeave()" ondrop="handleDrop(event)">
         <input type="file" id="stmt-file" style="display:none"
-          accept=".pdf,.csv,.txt" onchange="handleFileSelect(this)" />
+          accept=".pdf,.csv,.txt,.png,.jpg,.jpeg,.webp,.heic,.heif" onchange="handleFileSelect(this)" />
         <div class="drop-icon">📂</div>
         <div class="drop-title">Drop your bank statement PDF here</div>
         <div class="drop-sub">or click to browse</div>
-        <div class="drop-formats">PDF (best) · CSV · TXT · up to 10 MB</div>
+        <div class="drop-formats">PDF (best) · CSV · TXT · photo or screenshot · up to 10 MB</div>
       </div>
       <div class="modal-divider">or paste text below</div>
       <textarea id="stmt-text" placeholder="Paste transactions here…"
@@ -279,6 +279,10 @@
         <div class="pp-row"><span class="pp-label">Total Debits (Expenses)</span><span class="pp-val" id="pp-expense">—</span></div>
         <div class="pp-row"><span class="pp-label">Transactions found</span><span class="pp-val" id="pp-count">—</span></div>
         <div class="pp-row"><span class="pp-label">Largest debit</span><span class="pp-val" id="pp-largest">—</span></div>
+        <div class="pp-ai" id="pp-ai" hidden>
+          <button type="button" class="pp-ai-btn" id="ai-check-btn" onclick="aiCheckStatement()">✨ Ask AI to look for missed rows</button>
+          <span class="pp-ai-note">Optional. Uses AI credits and sends this statement's text to our AI provider. It only adds rows it can quote from the statement.</span>
+        </div>
       </div>
       <div class="modal-actions">
         <button class="modal-btn-cancel" onclick="closeUploadModal()">Cancel</button>

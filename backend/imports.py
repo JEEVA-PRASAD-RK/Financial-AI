@@ -62,8 +62,76 @@ PAYEE_PATTERNS = [
     re.compile(r"\bfrom\s+(?:vpa\s+)?([A-Za-z0-9][A-Za-z0-9 &.*'_@\-]{1,40}?)(?=\s+(?:on|via|using|upi|ref|txn|avl|avbl|bal|imps|neft|\d)|[.,]|$)", re.I),
     re.compile(r"info[:\s]+([A-Za-z0-9/ .*@_\-]{3,50})", re.I),
 ]
-REF = re.compile(r"\b(?:upi\s*ref(?:erence)?(?:\s*no)?|ref(?:erence)?\s*(?:no|number)?|txn\s*(?:id|no)?|rrn)[:.\s#]*([A-Za-z0-9]{6,22})", re.I)
+REF = re.compile(r"\b(?:upi\s*ref(?:erence)?(?:\s*no)?|ref(?:erence)?\s*(?:no|number)?|txn\s*(?:id|no)?|rrn|utr(?:\s*no)?)"
+                 r"[:.\s#]*((?=[A-Za-z0-9]*\d)[A-Za-z0-9]{6,22})", re.I)
 NOT_PAYEE = re.compile(r"^(?:a/c\b|ac\b|acct\b|account\b|your\b|card\b|xx|x+\d|\d)", re.I)
+UPI_PATH_REF = re.compile(r"\bUPI/(?:CR|DR)/(\d{9,})", re.I)
+
+# Which bank and account a message is about. One phone can have accounts in
+# several banks, so each row keeps the bank and the last 4 digits.
+# (bank, words in the message text, letters in the SMS sender id such as VK-HDFCBK)
+BANKS = [
+    ("Indian Overseas Bank", r"indian\s+overseas(?:\s+bank)?|iob", r"IOB"),
+    ("Indian Bank", r"indian\s+bank", r"INDBNK|INDIANBK"),
+    ("SBI", r"sbi|state\s+bank(?:\s+of\s+india)?", r"SBI"),
+    ("HDFC Bank", r"hdfc(?:\s+bank)?", r"HDFC"),
+    ("ICICI Bank", r"icici(?:\s+bank)?", r"ICICI"),
+    ("Axis Bank", r"axis\s+bank", r"AXIS"),
+    ("Kotak Mahindra Bank", r"kotak(?:\s+mahindra)?(?:\s+bank)?", r"KOTAK|KKBK"),
+    ("IDFC First Bank", r"idfc(?:\s+first)?(?:\s+bank)?", r"IDFC"),
+    ("Canara Bank", r"canara(?:\s+bank)?", r"CANBNK|CANARA"),
+    ("Bank of Baroda", r"bank\s+of\s+baroda", r"BOBSMS|BOBTXN|BARODA"),
+    ("Punjab National Bank", r"punjab\s+national(?:\s+bank)?|pnb", r"PNB"),
+    ("Union Bank", r"union\s+bank(?:\s+of\s+india)?", r"UNIONB|UBOI"),
+    ("Yes Bank", r"yes\s+bank", r"YESBNK|YESBK"),
+    ("Federal Bank", r"federal\s+bank", r"FEDBNK|FEDBK"),
+    ("IndusInd Bank", r"indusind(?:\s+bank)?", r"INDUS"),
+    ("AU Small Finance Bank", r"au\s+small\s+finance(?:\s+bank)?|au\s+bank", r"AUBANK|AUBNK"),
+    ("Paytm Payments Bank", r"paytm\s+payments\s+bank", r"PAYTMB|PYTMBK"),
+    ("Bandhan Bank", r"bandhan(?:\s+bank)?", r"BANDHN|BANDHAN"),
+    ("slice", r"slice", r"SLICE"),
+]
+_BANK_TEXT = [(name, re.compile(rf"(?<![a-z@.])(?:{words})(?![a-z])", re.I)) for name, words, _ in BANKS]
+_BANK_SENDER = [(name, re.compile(codes)) for name, _, codes in BANKS]
+# "... call 1800 425 1400 -Indian Bank" / "... - slice"
+TRAILER = re.compile(r"(?<![A-Za-z])[-–—]\s*([A-Za-z][A-Za-z&.]*(?:\s+[A-Za-z&.]+){0,3})\s*\.?\s*$")
+ACCOUNT = re.compile(r"\b(?:a/c|acct?|account|card)\s*(?:no\.?|number)?\s*(?:ending(?:\s*with)?|[:\-])?\s*"
+                     r"(?:x+|\*+)?\s*(\d{3,16})\b", re.I)
+BALANCE = re.compile(r"\b(?:avl\.?|avbl\.?|avail(?:able)?|clear|closing)?\s*bal(?:ance)?\b\.?\s*(?:is|:|-)?\s*"
+                     r"(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)", re.I)
+
+
+def bank_of(text: str, sender: str | None = None) -> str | None:
+    """The bank a message is from: its sign-off, then its sender id, then the first bank named in it."""
+    trailer = TRAILER.search(text or "")
+    if trailer:
+        for name, pattern in _BANK_TEXT:
+            if pattern.match(trailer.group(1).strip()):
+                return name
+    code = re.sub(r"[^A-Z]", "", (sender or "").upper())
+    if code:
+        for name, pattern in _BANK_SENDER:
+            if pattern.search(code):
+                return name
+    found = [(m.start(), name) for name, pattern in _BANK_TEXT for m in [pattern.search(text or "")] if m]
+    return min(found)[1] if found else None
+
+
+def account_of(text: str) -> str | None:
+    """Masked account or card number, like XX1234."""
+    match = ACCOUNT.search(text or "")
+    return f"XX{match.group(1)[-4:]}" if match else None
+
+
+def balance_of(text: str) -> float | None:
+    match = BALANCE.search(text or "")
+    if not match:
+        return None
+    try:
+        value = float(match.group(1).replace(",", ""))
+    except ValueError:
+        return None
+    return value if 0 <= value < 1e11 else None
 
 
 def _parse_date(text: str, today: date) -> date:
@@ -100,13 +168,14 @@ def _payee(text: str) -> str:
     return ""
 
 
-def parse_sms(message: str, today: date | None = None) -> dict | None:
-    """One bank SMS or alert e-mail → {date, description, amount, category, ref} or None."""
+def parse_sms(message: str, today: date | None = None, sender: str | None = None) -> dict | None:
+    """One bank SMS or alert e-mail → {date, description, amount, category, ref, bank, account, balance} or None."""
     today = today or date.today()
     text = re.sub(r"\s+", " ", message or "").strip()
     if len(text) < 15 or SKIP.search(text):
         return None
-    amounts = list(re.finditer(AMOUNT, text, re.I))
+    # "Avl Bal Rs 12,000" is the balance, never the payment, wherever it sits.
+    amounts = list(re.finditer(AMOUNT, BALANCE.sub(lambda m: " " * len(m.group(0)), text), re.I))
     if not amounts:
         return None
     debit = DEBIT_WORDS.search(text)
@@ -120,21 +189,34 @@ def parse_sms(message: str, today: date | None = None) -> dict | None:
     if amount <= 0 or amount > 1e8:
         return None
     payee = _payee(text) or ("Bank credit" if is_credit else "Bank debit")
-    ref = REF.search(text)
-    description = payee if not ref else f"{payee} (ref {ref.group(1)[-6:]})"
+    ref_match = REF.search(text) or UPI_PATH_REF.search(text)
+    ref = ref_match.group(1) if ref_match else ""
+    description = payee if not ref else f"{payee} (ref {ref[-6:]})"
     return {
         "date": _parse_date(text, today),
         "description": description[:200],
         "amount": round(amount if is_credit else -amount, 2),
-        "category": categorise(payee + " " + text) if not is_credit else categorise(payee + " " + text),
-        "ref": ref.group(1) if ref else "",
+        "category": categorise(payee + " " + text),
+        "ref": ref,
+        "bank": bank_of(text, sender),
+        "account": account_of(text),
+        "balance": balance_of(text),
     }
+
+
+CHAT_HEADER = re.compile(r"\[\d{1,2}:\d{2}\s*[ap]m,\s*\d{1,2}/\d{1,2}/\d{2,4}\]\s*[^:\[\]\n]{1,40}:\s*", re.I)
+# "...-Indian Bank, Rs.200 debited..." (two messages pasted with no line break)
+GLUED = re.compile(r"([-–]\s*[A-Za-z][A-Za-z &.]{1,24}),\s*(?=(?:Rs\.?|INR|₹|Your\b|Sent\b|Dear\b))")
 
 
 def split_messages(text: str) -> list[str]:
     text = (text or "").replace("\r\n", "\n").strip()
     if not text:
         return []
+    # A WhatsApp export ("[5:56 pm, 05/11/2026] Name: ...") and messages
+    # glued after a bank's sign-off become one message per block.
+    text = CHAT_HEADER.sub("\n\n", text)
+    text = GLUED.sub(lambda m: m.group(1) + "\n\n", text).strip()
     blocks = [b for b in re.split(r"\n\s*\n", text) if b.strip()]
     if len(blocks) == 1:
         lines = [l for l in text.split("\n") if l.strip()]
@@ -152,15 +234,17 @@ def _fingerprint(user_id: int, d: date, amount: float, description: str, ref: st
 def save_manual(user_id: int, rows: list[dict], source: str) -> dict:
     added = skipped = 0
     for r in rows:
-        fp = _fingerprint(user_id, r["date"], r["amount"], r["description"], r.get("ref", ""))
+        fp = r.get("fingerprint") or _fingerprint(user_id, r["date"], r["amount"], r["description"], r.get("ref") or r.get("nonce", ""))
         exists = db.execute("SELECT id FROM manual_transactions WHERE user_id=%s AND fingerprint=%s", (user_id, fp), fetch=True)
         if exists:
             skipped += 1
             continue
         db.execute(
-            "INSERT INTO manual_transactions (user_id, txn_date, description, amount, category, source, fingerprint) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s)",
-            (user_id, r["date"], r["description"][:200], r["amount"], (r.get("category") or "Others")[:60], source, fp))
+            "INSERT INTO manual_transactions (user_id, txn_date, description, amount, category, source, fingerprint, "
+            "bank, account_mask, balance, ref, txn_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (user_id, r["date"], r["description"][:200], r["amount"], (r.get("category") or "Others")[:60], source, fp,
+             (r.get("bank") or None) and r["bank"][:60], r.get("account") or None, r.get("balance"),
+             (r.get("ref") or None) and r["ref"][:80], r.get("at")))
         added += 1
     return {"added": added, "skipped": skipped}
 
@@ -212,7 +296,7 @@ def add_manual(body: ManualIn, current_user: dict = Depends(get_current_user)):
     row = {"date": body.date, "description": body.description.strip(), "amount": round(amount, 2),
            "category": body.category.strip() or categorise(body.description)}
     # Manual rows can repeat (two chais on the same day), so make each unique.
-    row["ref"] = secrets.token_hex(6)
+    row["nonce"] = secrets.token_hex(6)
     save_manual(current_user["id"], [row], body.source)
     return {"saved": True, "category": row["category"]}
 
@@ -230,6 +314,29 @@ def all_transactions(current_user: dict = Depends(get_current_user)):
         "date": t["date"].isoformat(), "desc": t["desc"], "amount": t["amount"], "cat": t["cat"],
         "source": t.get("source", "statement"), "id": t.get("manual_id"),
     } for t in reversed(txns)]}
+
+
+@router.get("/import/accounts")
+def bank_accounts(current_user: dict = Depends(get_current_user)):
+    """Each bank account seen in SMS or the phone app: money in, money out and the last balance."""
+    rows = db.execute(
+        "SELECT bank, account_mask, COUNT(*) AS n, "
+        "SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END) AS money_in, "
+        "SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END) AS money_out, MAX(txn_date) AS last_date "
+        "FROM manual_transactions WHERE user_id=%s AND bank IS NOT NULL "
+        "GROUP BY bank, account_mask ORDER BY n DESC LIMIT 20", (current_user["id"],), fetch=True) or []
+    out = []
+    for r in rows:
+        last = db.execute(
+            "SELECT balance, txn_date FROM manual_transactions WHERE user_id=%s AND bank=%s AND account_mask<=>%s "
+            "AND balance IS NOT NULL ORDER BY txn_date DESC, COALESCE(txn_at, created_at) DESC, id DESC LIMIT 1",
+            (current_user["id"], r["bank"], r["account_mask"]), fetch=True)
+        out.append({"bank": r["bank"], "account": r["account_mask"], "transactions": int(r["n"]),
+                    "money_in": round(float(r["money_in"] or 0), 2), "money_out": round(float(r["money_out"] or 0), 2),
+                    "last_date": r["last_date"].isoformat() if r.get("last_date") else None,
+                    "balance": float(last[0]["balance"]) if last else None,
+                    "balance_date": last[0]["txn_date"].isoformat() if last else None})
+    return {"accounts": out}
 
 
 RECEIPT_PROMPT = (

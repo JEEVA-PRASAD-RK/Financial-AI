@@ -28,7 +28,8 @@ router = APIRouter()
 
 SECURITY_EVENTS = ("login", "login_google", "login_2fa", "signup", "password_reset", "password_changed",
                    "email_changed", "2fa_on", "2fa_off", "signed_out_others", "session_revoked", "session_reuse",
-                   "login_failed", "new_device", "upi_changed", "data_export")
+                   "login_failed", "2fa_failed", "failed_login_alert", "failed_2fa_alert", "new_device", "upi_changed",
+                   "data_export", "phone_linked", "phone_removed")
 # Not product usage: kept out of the "features used" table.
 NOT_FEATURES = SECURITY_EVENTS + ("reauth", "reauth_failed", "admin_view")
 _active_seen: set[tuple[int, str]] = set()
@@ -162,8 +163,8 @@ def metrics(days: int = 30, today: date | None = None) -> dict:
 
 def security_overview(days: int = 7) -> dict:
     """Counts of security events and the latest notable ones, for the team dashboard."""
-    since = datetime.utcnow() - timedelta(days=days)
-    watched = ("login_failed", "session_reuse", "password_reset", "password_changed", "email_changed", "2fa_off",
+    since = datetime.now() - timedelta(days=days)  # user_events.created_at is MySQL server time
+    watched = ("login_failed", "2fa_failed", "session_reuse", "password_reset", "password_changed", "email_changed", "2fa_off",
                "new_device", "upi_changed", "data_export", "reauth_failed")
     counts = {r["event"]: int(r["n"]) for r in (db.execute(
         "SELECT event, COUNT(*) AS n FROM user_events WHERE created_at >= %s AND event IN ("
