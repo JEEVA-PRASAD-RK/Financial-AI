@@ -1,0 +1,5 @@
+# Extra packages for the metal-rate scraper (backend/rates.py), which runs as
+# its own process:  python -m backend.rates
+selenium>=4.10
+webdriver-manager>=4.0
+schedule>=1.2

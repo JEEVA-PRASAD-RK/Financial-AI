@@ -38,7 +38,13 @@
             result = payload;
         } else {
             if (!config.allowLocalOnly) throw new Error('Payment could not be recorded.');
-            if (Number.isFinite(outstanding)) outstanding = Math.max(0, outstanding - amount);
+            // Paying a liability lowers what is owed; confirming an asset
+            // contribution (SIP, EPF…) adds to the holding.
+            if (Number.isFinite(outstanding)) {
+                outstanding = notification.entryType === 'asset'
+                    ? outstanding + amount
+                    : Math.max(0, outstanding - amount);
+            }
         }
 
         return {

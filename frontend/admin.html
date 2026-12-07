@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script src="theme-controller.js"></script>
+  <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
+  <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
+  <script src="finace-charts.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Team dashboard — Finace</title>
+  <meta name="theme-color" content="#0B0B14" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet">
+  <script>try{var t=localStorage.getItem('ft_theme')||localStorage.getItem('finace_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
+  <link rel="stylesheet" href="app-shell.css" />
+  <link rel="stylesheet" href="theme-common.css" />
+  <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script src="cursor-light.js" defer></script>
+  <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <style>
+    .pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .pg-section { margin: 18px 0 10px; color: var(--tx-sec); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .pg-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+    .pg-big { color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: clamp(1.6rem, 3.4vw, 2.4rem); font-weight: 700; line-height: 1.1; }
+    .pg-sub { color: var(--tx-sec); font-size: .84rem; line-height: 1.5; }
+    .pg-note { color: var(--tx-muted); font-size: .74rem; line-height: 1.5; }
+    .pg-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+    .pg-form label { display: block; margin-bottom: 5px; color: var(--tx-sec); font-size: .72rem; font-weight: 600; }
+    .pg-input { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .86rem; }
+    .pg-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .pg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pg-chip { padding: 3px 10px; border-radius: 999px; background: var(--bg-hover); color: var(--tx-sec); font-size: .74rem; font-weight: 600; white-space: nowrap; }
+    .pg-chip.good { background: var(--green-dim); color: var(--green); }
+    .pg-chip.warn { background: var(--amber-dim); color: var(--amber); }
+    .pg-chip.bad { background: var(--red-dim); color: var(--red); }
+    .pg-chip.accent { background: var(--accent-soft); color: var(--tx-pri); }
+    .pg-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--bg-hover); }
+    .pg-fill { height: 100%; border-radius: 99px; background: var(--accent-grad); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+    .pg-fill.warn { background: var(--amber); } .pg-fill.bad { background: var(--red); }
+    .pg-list { display: flex; flex-direction: column; }
+    .pg-li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--border); color: var(--tx-pri); font-size: .84rem; }
+    .pg-li:last-child { border-bottom: 0; }
+    .pg-li small { color: var(--tx-muted); }
+    .card h3 { margin: 0; color: var(--tx-pri); font-size: 1rem; font-weight: 600; }
+    .ad-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }
+    .ad-kpi b { display: block; color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: 1.7rem; }
+    .ad-kpi small { color: var(--tx-sec); font-size: .78rem; }
+    .ad-kpi.ad-alert { border-color: #ef4444; box-shadow: inset 0 0 0 1px #ef444466; }
+    .ad-kpi.ad-alert b { color: #ef4444; }
+    .ad-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    .ad-table th { color: var(--tx-muted); font-weight: 600; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .ad-table td { color: var(--tx-pri); padding: 7px 8px; border-bottom: 1px solid var(--border); }
+    .ad-cell { display: inline-block; min-width: 44px; padding: 2px 6px; border-radius: 6px; text-align: center; }
+    .ad-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+    @media (max-width: 980px) { .ad-two { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+  <link rel="stylesheet" href="finace-accent.css" />
+</head>
+<body class="capitalio-page capitalio-dashboard-page">
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sb-brand">
+        <div class="sb-icon">
+          <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
+            onerror="this.style.display='none';this.parentElement.innerHTML='💼'" />
+        </div>
+        <div><div class="sb-name">Finace</div><div class="sb-sub">Smart Finance Assistant</div></div>
+      </div>
+      <nav class="sb-nav" aria-label="Main"></nav>
+      <div class="sb-user">
+        <div class="sb-user-row">
+          <a class="sb-av" id="sb-av" href="profile.html" title="My Profile" aria-label="Open profile">G</a>
+          <div class="sb-profile-copy">
+            <a class="sb-uname" id="sb-uname" href="profile.html">Guest</a>
+            <div class="sb-uemail" id="sb-uemail">Not logged in</div>
+          </div>
+        </div>
+        <button class="sb-logout" id="sb-logout-btn" style="display:none">→ Logout</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="top-nav">
+        <div class="top-nav-title">
+          <h1>Team dashboard</h1>
+          <div class="tn-meta"><span>Who uses Finace, and how</span></div>
+        </div>
+        <div class="top-nav-right"><div id="finace-theme-toggle" aria-label="Theme"></div></div>
+      </div>
+      <div class="content" id="page-content">
+        <div class="card"><div class="empty-state">Loading metrics…</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"><span id="toast-icon">✅</span><span id="toast-text">Done!</span></div>
+  <div class="ai-advisor-wrap">
+    <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+    const API = window.FINACE_API_BASE;
+    const $ = id => document.getElementById(id);
+    let ui, esc;
+    const inr = n => (Number(n) < 0 ? '−' : '') + '₹' + Math.round(Math.abs(Number(n) || 0)).toLocaleString('en-IN');
+    function toast(icon, text) {
+      $('toast-icon').textContent = icon; $('toast-text').textContent = text;
+      $('toast').classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('show'), 2800);
+    }
+    async function api(path, method, body) {
+      const res = await fetch(API + path, method ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) } : undefined);
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof out.detail === 'string' ? out.detail : (Array.isArray(out.detail) && out.detail[0] && out.detail[0].msg) || 'Something went wrong.');
+      return out;
+    }
+    function guest(kind, title, text) {
+      ui.showGuestBanner('You are browsing as a guest. Sign in to use this.');
+      $('page-content').innerHTML = '<div class="card">' + ui.emptyState(kind, title, text) + '</div>';
+    }
+    function guestView() { guest('chart', 'Team dashboard', 'Sign in with a team account.'); }
+    function heat(pct) { return pct === null || pct === undefined ? '<span class="ad-cell pg-note">—</span>' : `<span class="ad-cell" style="background:color-mix(in srgb, var(--accent) ${Math.round(pct * .7)}%, transparent)">${pct}%</span>`; }
+    const SEC_LABELS = { login_failed: 'Wrong-password sign-ins', '2fa_failed': 'Wrong two-step codes', session_reuse: 'Stolen sign-ins blocked', password_reset: 'Password resets',
+      password_changed: 'Passwords changed', email_changed: 'Emails changed', '2fa_off': 'Two-step turned off', new_device: 'New-device sign-ins',
+      upi_changed: 'UPI IDs changed', data_export: 'Data exports', reauth_failed: 'Failed "confirm it\'s you"', admin_view: 'Team dashboard opened' };
+    function securityPanel(s) {
+      if (!s) return '';
+      const kpis = Object.entries(s.counts).map(([k, v]) => `<div class="card ad-kpi${(k === 'session_reuse' && v) || (k === 'login_failed' && v >= 50) ? ' ad-alert' : ''}"><b>${esc(String(v))}</b><small>${esc(SEC_LABELS[k] || k)}</small></div>`).join('');
+      return `<div class="pg-section">Security (last ${s.days} days)</div>
+        <div class="ad-kpis">${kpis}</div>
+        <div class="ad-two">
+          <div><div class="pg-section">Wrong passwords by network address</div><div class="card"><table class="ad-table"><thead><tr><th>Address</th><th>Tries</th></tr></thead>
+            <tbody>${s.failed_by_ip.map(r => `<tr><td>${esc(r.ip)}</td><td>${r.count}</td></tr>`).join('') || '<tr><td colspan="2" class="pg-note">None. Good.</td></tr>'}</tbody></table>
+            <p class="pg-note">Many tries from one address can be password guessing. Block it at your firewall or Cloudflare.</p></div></div>
+          <div><div class="pg-section">Recent sensitive changes and team access</div><div class="card"><table class="ad-table"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
+            <tbody>${s.recent.map(r => `<tr><td>${esc(new Date(r.at + 'Z').toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(r.user)}</td><td>${esc(SEC_LABELS[r.event] || r.event)}<br><small class="pg-note">${esc(r.detail)}</small></td></tr>`).join('') || '<tr><td colspan="3" class="pg-note">Nothing yet.</td></tr>'}</tbody></table></div></div>
+        </div>`;
+    }
+    async function start() {
+      let m;
+      try { m = await api('/admin/metrics?days=30'); }
+      catch (err) { $('page-content').innerHTML = '<div class="card">' + ui.emptyState('chart', 'Team only', esc(err.message)) + '</div>'; return; }
+      const t = m.totals;
+      $('page-content').innerHTML = `
+        <div class="ad-kpis">${[['Users', t.users], ['Active today', t.dau], ['Active this week', t.wau], ['Active this month', t.mau], ['New in 30 days', t.signups], ['Notifications on', t.push_subscribers], ['AI cost (30 days)', inr(m.ai.cost_inr)], ['AI cost per active user', inr(m.ai.per_active_user_inr)]]
+          .map(([l, v]) => `<div class="card ad-kpi"><b>${esc(String(v))}</b><small>${esc(l)}</small></div>`).join('')}</div>
+        <div class="ad-two">
+          <div class="card"><div class="card-title">Active people per day</div><div id="ad-active"></div></div>
+          <div class="card"><div class="card-title">Sign-ups per day</div><div id="ad-signups"></div></div>
+        </div>
+        <div class="pg-section">Retention by sign-up week</div>
+        <div class="card"><table class="ad-table"><thead><tr><th>Week of</th><th>New users</th><th>Back after a day</th><th>After a week</th><th>After a month</th></tr></thead>
+          <tbody>${m.cohorts.map(c => `<tr><td>${esc(c.week)}</td><td>${c.users}</td><td>${heat(c.d1)}</td><td>${heat(c.d7)}</td><td>${heat(c.d30)}</td></tr>`).join('')}</tbody></table>
+          <p class="pg-note">"Back after a week" = people from that week who used Finace again 7 or more days after signing up.</p></div>
+        <div class="ad-two">
+          <div><div class="pg-section">Features used (30 days)</div><div class="card"><table class="ad-table"><thead><tr><th>Feature</th><th>Uses</th><th>People</th></tr></thead>
+            <tbody>${m.features.map(f => `<tr><td>${esc(f.event.replace(/_/g, ' '))}</td><td>${f.uses}</td><td>${f.people}</td></tr>`).join('') || '<tr><td colspan="3" class="pg-note">No activity yet.</td></tr>'}</tbody></table></div></div>
+          <div><div class="pg-section">Heaviest AI users (30 days)</div><div class="card"><table class="ad-table"><thead><tr><th>User</th><th>Calls</th><th>Tokens</th><th>Cost</th></tr></thead>
+            <tbody>${m.ai.top_users.map(u => `<tr><td>${esc(u.user)}</td><td>${u.calls}</td><td>${u.tokens.toLocaleString('en-IN')}</td><td>${inr(u.cost_inr)}</td></tr>`).join('') || '<tr><td colspan="4" class="pg-note">No AI use yet.</td></tr>'}</tbody></table>
+            <p class="pg-note">Users are shown by number only.</p></div></div>
+        </div>
+        ${securityPanel(m.security)}`;
+      const pts = key => m.series.map(d => ({ label: new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), short: new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), t: Date.parse(d.date), value: d[key], tipText: String(d[key]), tip: `<b>${d.date}</b>${d[key]}` }));
+      window.finaceCharts.line($('ad-active'), pts('active'), { label: 'Active people per day', height: 200, count: true });
+      window.finaceCharts.bars($('ad-signups'), pts('signups').slice(-14), { label: 'Sign-ups per day', height: 200, count: true });
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      ui = window.finaceUI; esc = ui.escapeHtml;
+      const user = window.finaceAuth.getUser();
+      if (!user || user.id == null) { guestView(); return; }
+      start(user).catch(err => { $('page-content').innerHTML = '<div class="card">' + ui.emptyState('chart', "Can't load this page", esc(err.message)) + '</div>'; });
+    });
+  })();
+  </script>
+</body>
+</html>

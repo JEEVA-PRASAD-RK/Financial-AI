@@ -2,37 +2,41 @@ import mysql.connector
 from datetime import datetime
 from collections import Counter
 import re
-import schedule
 import time
 
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.chrome.service import Service
-from webdriver_manager.chrome import ChromeDriverManager
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
+try:  # only needed when this file runs as the 6-hourly scheduler
+    import schedule
+except ImportError:  # pragma: no cover
+    schedule = None
+
+try:  # Selenium is only needed for the jeweller-site fallback
+    from selenium import webdriver
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.chrome.service import Service
+    from webdriver_manager.chrome import ChromeDriverManager
+    from selenium.webdriver.chrome.options import Options
+    from selenium.webdriver.support.ui import WebDriverWait
+    from selenium.webdriver.support import expected_conditions as EC
+except ImportError:  # pragma: no cover
+    webdriver = None
 
 if __package__:
     from .config import get_database_config
+    from . import ibja
 else:
     from config import get_database_config
+    import ibja
 
 
 # -------------------------
 # MYSQL CONNECTION
 # -------------------------
+# A fresh connection per save: a module-level connection held for days dies
+# when MySQL restarts or hits wait_timeout, and the old version also ran
+# "DROP TABLE metal_rates" on every start, wiping all rate history.
 
-conn = mysql.connector.connect(**get_database_config(autocommit=False))
-
-cursor = conn.cursor()
-
-# Recreate table with UNIQUE constraint on (date, metal, karat)
-# This guarantees no duplicate rows at the database level
-cursor.execute("DROP TABLE IF EXISTS metal_rates")
-
-cursor.execute("""
-    CREATE TABLE metal_rates (
+CREATE_TABLE_SQL = """
+    CREATE TABLE IF NOT EXISTS metal_rates (
         id    INT AUTO_INCREMENT PRIMARY KEY,
         date  DATE        NOT NULL,
         metal VARCHAR(20) NOT NULL,
@@ -40,10 +44,22 @@ cursor.execute("""
         price INT         NOT NULL,
         UNIQUE KEY uq_date_metal_karat (date, metal, karat)
     )
-""")
+"""
 
-conn.commit()
-print("Table metal_rates ready.")
+
+def _connect():
+    return mysql.connector.connect(**get_database_config(autocommit=False))
+
+
+def ensure_table():
+    conn = _connect()
+    try:
+        cur = conn.cursor()
+        cur.execute(CREATE_TABLE_SQL)
+        conn.commit()
+        cur.close()
+    finally:
+        conn.close()
 
 
 # -------------------------
@@ -540,41 +556,23 @@ def majority_price(values, priority):
 
 def save_rates(final_rates):
     today = datetime.now().date()
-
-    for karat, price in final_rates.items():
-        metal = "Silver" if karat == "Silver" else "Gold"
-
-        # Check if record already exists for today
-        cursor.execute("""
-            SELECT id, price FROM metal_rates
-            WHERE date = %s AND metal = %s AND karat = %s
-        """, (today, metal, karat))
-
-        existing = cursor.fetchone()
-
-        if existing:
-            # Record exists — update price only if it changed
-            existing_id    = existing[0]
-            existing_price = existing[1]
-
-            if existing_price != price:
-                cursor.execute("""
-                    UPDATE metal_rates
-                    SET price = %s
-                    WHERE id = %s
-                """, (price, existing_id))
-                print(f"  UPDATED  {metal} {karat}: Rs{existing_price} → Rs{price}")
-            else:
-                print(f"  UNCHANGED {metal} {karat}: Rs{price} (no update needed)")
-        else:
-            # No record for today — insert new row
+    conn = _connect()
+    try:
+        cursor = conn.cursor()
+        for karat, price in final_rates.items():
+            metal = "Silver" if karat == "Silver" else "Gold"
+            # One upsert per rate; the UNIQUE(date, metal, karat) key makes
+            # re-runs on the same day update the price instead of duplicating.
             cursor.execute("""
                 INSERT INTO metal_rates (date, metal, karat, price)
                 VALUES (%s, %s, %s, %s)
-            """, (today, metal, karat, price))
-            print(f"  INSERTED  {metal} {karat}: Rs{price}")
-
-    conn.commit()
+                ON DUPLICATE KEY UPDATE price = VALUES(price)
+            """, (today, metal, karat, int(price)))
+            print(f"  SAVED  {metal} {karat}: Rs{price}")
+        conn.commit()
+        cursor.close()
+    finally:
+        conn.close()
     print(f"Done. Processed {len(final_rates)} rates for {today}.")
 
 
@@ -583,7 +581,17 @@ def save_rates(final_rates):
 # -------------------------
 
 def scrape_all():
-    print(f"\n[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Fetching jewellery rates...")
+    print(f"\n[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] Fetching IBJA benchmark rates...")
+    try:
+        rates = ibja.fetch()
+        print("IBJA:", rates)
+        save_rates(rates)
+        return
+    except Exception as exc:
+        print(f"IBJA fetch failed ({exc}); falling back to jeweller sites.")
+    if webdriver is None:
+        print("Selenium is not installed (pip install -r backend/requirements-scraper.txt); skipping fallback.")
+        return
 
     driver = start_browser()
 
@@ -620,14 +628,19 @@ def scrape_all():
 # RUN
 # -------------------------
 
-if __name__ == "__main__":
-    scrape_all()  # run immediately on start
-
-    schedule.every(6).hours.do(scrape_all)
-
+def _safe_scrape():
     try:
-        while True:
-            schedule.run_pending()
-            time.sleep(60)
-    finally:
-        conn.close()
+        scrape_all()
+    except Exception as exc:  # keep the scheduler alive if one run fails
+        print(f"Rate scrape failed: {exc}")
+
+
+if __name__ == "__main__":
+    ensure_table()
+    _safe_scrape()  # run immediately on start
+
+    schedule.every(6).hours.do(_safe_scrape)
+
+    while True:
+        schedule.run_pending()
+        time.sleep(60)

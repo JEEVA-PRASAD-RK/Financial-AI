@@ -1,0 +1,5 @@
+# Optional extras. Everything works without them.
+# redis: shared rate limits and caching across workers (FIN_AI_REDIS_URL)
+redis==8.2.0
+# sentry: error reporting (FIN_AI_SENTRY_DSN)
+sentry-sdk[fastapi]==3.0.1

@@ -4,8 +4,14 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
+  <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="theme-color" content="#0B0B14" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Investments — Finace</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="finace-dark.css" />
@@ -35,7 +41,7 @@
     .sb-logout:hover{background:var(--red-bg)}
     .main{flex:1;display:flex;flex-direction:column;min-width:0;overflow-y:auto}
     .top-nav{background:var(--white);border-bottom:1px solid var(--sl200);padding:14px 28px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;box-shadow:var(--sh-sm)}
-    .top-nav-title{font-size:1rem;font-weight:700;color:var(--sl900);display:flex;align-items:center;gap:10px}
+    .top-nav-title{font-size:1rem;font-weight:700;color:var(--sl900);display:block}
     .top-nav-icon{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--indigo),var(--violet));display:flex;align-items:center;justify-content:center;font-size:.88rem;color:#fff}
     .content{padding:28px 28px 40px}
     .page-header{margin-bottom:26px}
@@ -107,8 +113,7 @@
   <script src="cursor-light.js" defer></script>
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
-  <link rel="stylesheet" href="cookie-consent.css" />
-  <script src="cookie-consent.js" defer></script>
+  <link rel="stylesheet" href="finace-accent.css" />
 </head>
 
 <body class="capitalio-page capitalio-investments-page">
@@ -158,7 +163,7 @@
       </div>
       <div class="content">
         <div class="page-header">
-          <h1>Investment Plans 📊</h1>
+          <h1>Investment Plans</h1>
           <p>Explore, compare and track your investments — all in one place.</p>
         </div>
         <div class="inv-grid" id="inv-grid"></div>
@@ -182,7 +187,9 @@
   <div class="toast" id="toast"><span id="toast-icon">✅</span> <span id="toast-text">Done!</span></div>
 
   <script>
-    const API = 'http://127.0.0.1:8000';
+    const API = window.FINACE_API_BASE || 'http://127.0.0.1:8000';
+    const INV_ICONS = {"gold": "<ellipse cx=\"12\" cy=\"7\" rx=\"7\" ry=\"3\"/><path d=\"M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5\"/>", "silver": "<rect x=\"3\" y=\"9\" width=\"18\" height=\"10\" rx=\"2\"/><path d=\"M7 9l2-4h6l2 4M8 14h8\"/>", "bitcoin": "<path d=\"M9 5v14M9 5h4a3 3 0 0 1 0 6H9m0 0h5a3 3 0 0 1 0 6H9M11 3v2M11 19v2\"/>", "mutual-funds": "<path d=\"M12 3a9 9 0 1 0 9 9h-9z\"/><path d=\"M15 3.5A9 9 0 0 1 20.5 9H15z\"/>", "fd": "<path d=\"M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18\"/>", "insurance": "<path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/>", "sip": "<path d=\"M3 17l6-6 4 4 8-8\"/><path d=\"M15 7h6v6\"/>", "swp": "<path d=\"M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1z\"/><path d=\"M4 7l11-3v3M16 13.5h.01\"/>"};
+    const invIcon = id => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${INV_ICONS[id] || ''}</svg>`;
     let currentUser = null;
     let metalRates = {};
 
@@ -200,85 +207,64 @@
     }
 
     function injectGuestBanner() {
-      if (document.getElementById('guest-banner')) return;
-      const b = document.createElement('div');
-      b.id = 'guest-banner';
-      b.style.cssText = 'position:sticky;top:0;z-index:9998;background:linear-gradient(90deg,#00D4C8,#006B66);color:#000;padding:9px 18px;display:flex;align-items:center;justify-content:space-between;font-family:Inter,sans-serif;font-size:.82rem;font-weight:600;box-shadow:0 2px 12px rgba(0,212,200,.35);flex-wrap:wrap;gap:8px;';
-      b.innerHTML = '<span>Log in to save history & get personalised advice.</span><div style="display:flex;gap:10px"><a href="Home.html" style="padding:6px 16px;border-radius:7px;border:1.5px solid rgba(0,0,0,.25);background:rgba(0,0,0,.12);color:#000;font-family:Inter,sans-serif;font-size:.78rem;font-weight:700;text-decoration:none">Login →</a><button onclick="this.closest(\'#guest-banner\').remove()" style="background:none;border:none;color:rgba(0,0,0,.5);cursor:pointer;font-size:1rem">✕</button></div>';
-      document.querySelector('.main').prepend(b);
+      window.finaceUI?.showGuestBanner('Sign in to save your history and get advice tailored to you.');
     }
 
     function doLogout() {
       window.finaceAuth.logout();
     }
 
-    /* ── Hardcoded fallback rates (approximate Indian market rates) ── */
-    const FALLBACK_RATES = {
-      Gold: { '24KT': 7200, '22KT': 6600, '18KT': 5400 },
-      Silver: { perGram: 90 }
-    };
+    // Only real rates are shown: live from the API (latest available day), or
+    // the last real rates this browser saved within 48 hours. The old
+    // hard-coded "estimates" (₹7,200/g for 24K) were far from actual prices.
+    const FALLBACK_RATES = { Gold: {}, Silver: {} };
+    let ratesNote = '';
 
     async function fetchMetalRates() {
-      /* 1. Try live API */
       try {
-        const today = new Date().toISOString().split('T')[0];
-        const res = await fetch(`${API}/metal-rates?date=${today}`, { signal: AbortSignal.timeout(4000) });
+        const res = await fetch(`${API}/metal-rates`, { signal: AbortSignal.timeout(4000) });
         if (!res.ok) throw new Error('bad status');
         const data = await res.json();
         if (data.rates && data.rates.length) {
           data.rates.forEach(r => {
             if (!metalRates[r.metal]) metalRates[r.metal] = {};
-            /* Normalise silver — API may send karat as "Silver" or "999" */
             if (r.metal === 'Silver') metalRates['Silver'].perGram = parseFloat(r.price);
             else metalRates[r.metal][r.karat] = parseFloat(r.price);
           });
-          /* Cache for offline use */
-          localStorage.setItem('inv_metalRates', JSON.stringify(metalRates));
-          localStorage.setItem('inv_metalRates_ts', Date.now());
+          const today = new Date().toLocaleDateString('en-CA');
+          ratesNote = data.date && data.date !== today ? `Rates as of ${new Date(data.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : '';
+          try { localStorage.setItem('inv_metalRates', JSON.stringify(metalRates)); localStorage.setItem('inv_metalRates_ts', Date.now()); } catch (_) {}
           return;
         }
       } catch (e) { console.warn('Live metal rates failed:', e.message); }
 
-      /* 2. Try localStorage cache (saved by index.html or previous visit) */
       try {
         const cached = localStorage.getItem('inv_metalRates');
-        const ts     = parseInt(localStorage.getItem('inv_metalRates_ts') || '0');
-        if (cached && (Date.now() - ts) < 24 * 60 * 60 * 1000) {
+        const ts = parseInt(localStorage.getItem('inv_metalRates_ts') || '0');
+        if (cached && (Date.now() - ts) < 48 * 60 * 60 * 1000) {
           metalRates = JSON.parse(cached);
-          console.info('Using cached metal rates');
-          return;
-        }
-        /* Also try rates saved by index.html (different keys) */
-        const g22 = parseFloat(localStorage.getItem('lastGoldRate'));
-        const sv  = parseFloat(localStorage.getItem('lastSilverRate'));
-        if (g22 && sv) {
-          metalRates['Gold']   = { '22KT': g22, '24KT': Math.round(g22 * 1.09), '18KT': Math.round(g22 * 0.82) };
-          metalRates['Silver'] = { perGram: sv };
-          console.info('Using index.html cached rates');
+          ratesNote = 'Last saved rates — live prices unavailable';
           return;
         }
       } catch (_) {}
-
-      /* 3. Hardcoded fallback */
-      metalRates = JSON.parse(JSON.stringify(FALLBACK_RATES));
-      console.info('Using hardcoded fallback rates');
+      metalRates = {};
     }
 
     const INVESTMENTS = [
-      { id:'gold',         name:'Gold',          icon:'🪙', bg:'linear-gradient(135deg,#fef3c7,#fde68a)', shortDesc:'Invest in physical gold, Gold ETFs, or Sovereign Gold Bonds. A timeless hedge against inflation.', desc:'Gold is one of the oldest and most trusted investment assets in India.', returnRange:'8-12%', lockIn:'None', taxInfo:'LTCG 20% with indexation (>3yr)' },
-      { id:'silver',       name:'Silver',         icon:'⬜', bg:'linear-gradient(135deg,#f1f5f9,#e2e8f0)', shortDesc:'A precious metal with growing industrial demand. Invest via physical silver or Silver ETFs.', desc:'Silver is both a precious metal and an industrial commodity.', returnRange:'6-14%', lockIn:'None', taxInfo:'LTCG 20% with indexation (>3yr)' },
+      { id:'gold',         name:'Gold',          icon:'🪙', bg:'linear-gradient(135deg,#fef3c7,#fde68a)', shortDesc:'Invest in physical gold, Gold ETFs, or Sovereign Gold Bonds. A timeless hedge against inflation.', desc:'Gold is one of the oldest and most trusted investment assets in India.', returnRange:'8-12%', lockIn:'None', taxInfo:'LTCG 12.5% after 24 months (ETFs: 12 months)' },
+      { id:'silver',       name:'Silver',         icon:'⬜', bg:'linear-gradient(135deg,#f1f5f9,#e2e8f0)', shortDesc:'A precious metal with growing industrial demand. Invest via physical silver or Silver ETFs.', desc:'Silver is both a precious metal and an industrial commodity.', returnRange:'6-14%', lockIn:'None', taxInfo:'LTCG 12.5% after 24 months (ETFs: 12 months)' },
       { id:'bitcoin',      name:'Bitcoin',        icon:'₿',  bg:'linear-gradient(135deg,#fef3c7,#fcd34d)', shortDesc:"The world's leading cryptocurrency. High potential returns with significant volatility.", desc:'Bitcoin is a decentralized digital currency — high risk, high reward.', returnRange:'Variable', lockIn:'None', taxInfo:'30% flat tax on gains + 1% TDS' },
-      { id:'mutual-funds', name:'Mutual Funds',   icon:'📊', bg:'linear-gradient(135deg,#eef2ff,#c7d2fe)', shortDesc:'Professionally managed investment pools. Choose from Equity, Debt, Hybrid or Index funds.', desc:'Mutual funds pool money from multiple investors to invest in stocks, bonds, or other securities.', returnRange:'10-15%', lockIn:'None (ELSS 3yr)', taxInfo:'LTCG >₹1L at 10%; STCG 15%' },
+      { id:'mutual-funds', name:'Mutual Funds',   icon:'📊', bg:'linear-gradient(135deg,#eef2ff,#c7d2fe)', shortDesc:'Professionally managed investment pools. Choose from Equity, Debt, Hybrid or Index funds.', desc:'Mutual funds pool money from multiple investors to invest in stocks, bonds, or other securities.', returnRange:'10-15%', lockIn:'None (ELSS 3yr)', taxInfo:'Equity: LTCG 12.5% above ₹1.25L; STCG 20%' },
       { id:'fd',           name:'Fixed Deposit',  icon:'🏦', bg:'linear-gradient(135deg,#dcfce7,#bbf7d0)', shortDesc:"Guaranteed returns with zero market risk. India's most popular safe investment.", desc:'Fixed Deposits are one of the safest investment instruments in India.', returnRange:'6.5-7.5%', lockIn:'Flexible (tax-saver: 5yr)', taxInfo:'Interest taxed per income slab; TDS applies' },
-      { id:'insurance',    name:'Insurance',      icon:'🛡️', bg:'linear-gradient(135deg,#fee2e2,#fecaca)', shortDesc:'Financial protection for your family. Includes Term Life, Endowment, ULIPs, and Health plans.', desc:'Insurance provides financial protection against life uncertainties.', returnRange:'4-8% (endowment)', lockIn:'Policy term (5-30yr)', taxInfo:'80C deduction; 10(10D) maturity exempt' },
-      { id:'sip',          name:'SIP',            icon:'📈', bg:'linear-gradient(135deg,#f3e8ff,#e9d5ff)', shortDesc:'Invest a fixed amount monthly in mutual funds. Harnesses rupee cost averaging & compounding.', desc:'Systematic Investment Plan (SIP) allows you to invest a fixed amount regularly in mutual funds.', returnRange:'12-15%', lockIn:'None (ELSS 3yr)', taxInfo:'Equity LTCG >₹1L at 10%; STCG 15%' },
+      { id:'insurance',    name:'Insurance',      icon:'🛡️', bg:'linear-gradient(135deg,#fee2e2,#fecaca)', shortDesc:'Financial protection for your family. Includes Term Life, Endowment, ULIPs, and Health plans.', desc:'Insurance provides financial protection against life uncertainties.', returnRange:'4-8% (endowment)', lockIn:'Policy term (5-30yr)', taxInfo:'80C/80D deductions (old regime only)' },
+      { id:'sip',          name:'SIP',            icon:'📈', bg:'linear-gradient(135deg,#f3e8ff,#e9d5ff)', shortDesc:'Invest a fixed amount monthly in mutual funds. Harnesses rupee cost averaging & compounding.', desc:'Systematic Investment Plan (SIP) allows you to invest a fixed amount regularly in mutual funds.', returnRange:'12-15%', lockIn:'None (ELSS 3yr)', taxInfo:'Equity: LTCG 12.5% above ₹1.25L; STCG 20%' },
       { id:'swp',          name:'SWP',            icon:'💸', bg:'linear-gradient(135deg,#e0f2fe,#bae6fd)', shortDesc:'Withdraw a fixed amount regularly from your mutual fund. Ideal for creating passive income.', desc:'Systematic Withdrawal Plan (SWP) lets you withdraw a fixed amount regularly.', returnRange:'8-12%', lockIn:'None', taxInfo:'Gains taxed per fund type and holding period' },
     ];
 
     function renderCards() {
       document.getElementById('inv-grid').innerHTML = INVESTMENTS.map(inv => `
         <div class="inv-card" onclick="openModal('${inv.id}')">
-          <div class="inv-card-icon" style="background:${inv.bg}">${inv.icon}</div>
+          <div class="inv-card-icon">${invIcon(inv.id)}</div>
           <h3>${inv.name}</h3>
           <div class="inv-card-desc">${inv.shortDesc}</div>
           <div class="inv-card-footer">
@@ -291,8 +277,7 @@
     function openModal(id) {
       const inv = INVESTMENTS.find(i => i.id === id);
       if (!inv) return;
-      document.getElementById('modal-icon').style.background = inv.bg;
-      document.getElementById('modal-icon').textContent = inv.icon;
+      document.getElementById('modal-icon').innerHTML = invIcon(inv.id);
       document.getElementById('modal-title').textContent = inv.name;
       let bodyHTML = `<div class="modal-desc">${inv.desc}</div>
         <div class="modal-info-grid">
@@ -321,7 +306,7 @@
             ${g['24KT'] ? `<div class="live-price-box"><div class="lp-label">24KT/g${isFallback?' (est.)':''}</div><div class="lp-val">&#8377;${g['24KT'].toLocaleString('en-IN')}</div></div>` : ''}
             ${g['22KT'] ? `<div class="live-price-box"><div class="lp-label">22KT/g${isFallback?' (est.)':''}</div><div class="lp-val">&#8377;${g['22KT'].toLocaleString('en-IN')}</div></div>` : ''}
             ${g['18KT'] ? `<div class="live-price-box"><div class="lp-label">18KT/g${isFallback?' (est.)':''}</div><div class="lp-val">&#8377;${g['18KT'].toLocaleString('en-IN')}</div></div>` : ''}
-           </div>${isFallback ? '<p style="font-size:.76rem;color:var(--amber);margin-bottom:8px;margin-top:-4px">&#9432; Showing estimated rates — live API unavailable</p>' : ''}`
+           </div>${ratesNote ? `<p style="font-size:.76rem;color:var(--amber);margin-bottom:8px;margin-top:-4px">&#9432; ${ratesNote}</p>` : ''}`
         : '<p style="font-size:.82rem;color:var(--amber);margin-bottom:12px">&#9888; Live prices unavailable.</p>';
       return `<div class="calc-section">
         <div class="calc-title">&#127885; Today's Gold Prices</div>${priceStrip}
@@ -351,7 +336,7 @@
         '<div class="calc-results-grid">' +
         '<div class="calc-res-item"><div class="calc-res-label">Price/gram</div><div class="calc-res-val">&#8377;' + price.toLocaleString('en-IN') + '</div></div>' +
         '<div class="calc-res-item"><div class="calc-res-label">Total for ' + grams + 'g</div><div class="calc-res-val">&#8377;' + Math.round(total).toLocaleString('en-IN') + '</div></div>' +
-        '</div><div class="calc-result-sub">' + karat + ' &middot; ' + grams + 'g &middot; ' + (isFallback ? 'estimated rate' : "today's rate") + '</div>';
+        '</div><div class="calc-result-sub">' + karat + ' &middot; ' + grams + 'g &middot; ' + (ratesNote ? 'last available rate' : "today's rate") + '</div>';
     }
     function buildSilverCalc() {
       const sp = (metalRates['Silver'] || {}).perGram || 0;
@@ -386,7 +371,7 @@
     function buildSIPCalc() { return `<div class="calc-section"><div class="calc-title">🧮 SIP Calculator</div><div class="calc-row"><div class="calc-field"><label>Monthly SIP (₹)</label><input type="number" id="sip-amount" placeholder="5000" oninput="calcSIP()"/></div><div class="calc-field"><label>Return % p.a.</label><input type="number" id="sip-rate" placeholder="12" value="12" oninput="calcSIP()"/></div></div><div class="calc-range-wrap"><div class="calc-range-label"><span>Period</span><span class="calc-range-val" id="sip-range-val">5 Years</span></div><input type="range" id="sip-tenure" min="1" max="30" value="5" oninput="calcSIP()"/></div><div class="calc-result" id="sip-result"><div style="text-align:center;opacity:.7;font-size:.82rem">Fill inputs</div></div></div>`; }
     function calcSIP() { const p = parseFloat(document.getElementById('sip-amount')?.value) || 0, rate = parseFloat(document.getElementById('sip-rate')?.value) || 0, yrs = parseInt(document.getElementById('sip-tenure')?.value) || 1; document.getElementById('sip-range-val').textContent = yrs + (yrs === 1 ? ' Year' : ' Years'); if (!p || !rate) { document.getElementById('sip-result').innerHTML = '<div style="text-align:center;opacity:.7;font-size:.82rem">Fill inputs</div>'; return; } const r = rate / 100 / 12, n = yrs * 12, fv = p * ((Math.pow(1 + r, n) - 1) / r) * (1 + r), inv = p * n, gain = fv - inv; document.getElementById('sip-result').innerHTML = `<div class="calc-results-grid"><div class="calc-res-item"><div class="calc-res-label">Invested</div><div class="calc-res-val">₹${Math.round(inv).toLocaleString('en-IN')}</div></div><div class="calc-res-item"><div class="calc-res-label">Returns</div><div class="calc-res-val">₹${Math.round(gain).toLocaleString('en-IN')}</div></div><div class="calc-res-item"><div class="calc-res-label">Total</div><div class="calc-res-val">₹${Math.round(fv).toLocaleString('en-IN')}</div></div><div class="calc-res-item"><div class="calc-res-label">Gain</div><div class="calc-res-val">${Math.round(gain / inv * 100)}%</div></div></div>`; }
     function buildSWPCalc() { return `<div class="calc-section"><div class="calc-title">🧮 SWP Calculator</div><div class="calc-row"><div class="calc-field"><label>Corpus (₹)</label><input type="number" id="swp-corpus" placeholder="5000000" oninput="calcSWP()"/></div><div class="calc-field"><label>Monthly Withdrawal (₹)</label><input type="number" id="swp-withdraw" placeholder="30000" oninput="calcSWP()"/></div></div><div class="calc-row"><div class="calc-field"><label>Return % p.a.</label><input type="number" id="swp-rate" placeholder="10" value="10" oninput="calcSWP()"/></div><div class="calc-field"><label>Duration (Years)</label><input type="number" id="swp-tenure" placeholder="10" value="10" oninput="calcSWP()"/></div></div><div class="calc-result" id="swp-result"><div style="text-align:center;opacity:.7;font-size:.82rem">Fill inputs</div></div></div>`; }
-    function calcSWP() { const c = parseFloat(document.getElementById('swp-corpus')?.value) || 0, w = parseFloat(document.getElementById('swp-withdraw')?.value) || 0, rate = parseFloat(document.getElementById('swp-rate')?.value) || 0, yrs = parseInt(document.getElementById('swp-tenure')?.value) || 0; if (!c || !w || !rate || !yrs) { document.getElementById('swp-result').innerHTML = '<div style="text-align:center;opacity:.7;font-size:.82rem">Fill inputs</div>'; return; } const r = rate / 100 / 12, n = yrs * 12; let bal = c; for (let i = 0; i < n; i++) { bal = bal * (1 + r) - w; if (bal < 0) { bal = 0; break; } } const tw = w * n; document.getElementById('swp-result').innerHTML = `<div class="calc-results-grid"><div class="calc-res-item"><div class="calc-res-label">Total Withdrawn</div><div class="calc-res-val">₹${Math.round(tw).toLocaleString('en-IN')}</div></div><div class="calc-res-item"><div class="calc-res-label">Remaining</div><div class="calc-res-val">₹${Math.round(bal).toLocaleString('en-IN')}</div></div></div>`; }
+    function calcSWP() { const c = parseFloat(document.getElementById('swp-corpus')?.value) || 0, w = parseFloat(document.getElementById('swp-withdraw')?.value) || 0, rate = parseFloat(document.getElementById('swp-rate')?.value) || 0, yrs = parseInt(document.getElementById('swp-tenure')?.value) || 0; if (!c || !w || !rate || !yrs) { document.getElementById('swp-result').innerHTML = '<div style="text-align:center;opacity:.7;font-size:.82rem">Fill inputs</div>'; return; } const r = rate / 100 / 12, n = yrs * 12; let bal = c, tw = 0, months = 0; for (let i = 0; i < n; i++) { bal = bal * (1 + r); const take = Math.min(w, bal); bal -= take; tw += take; if (take > 0) months++; if (bal <= 0) { bal = 0; break; } } const ranOut = months < n; const lasts = `${Math.floor(months / 12)} yr ${months % 12} mo`; document.getElementById('swp-result').innerHTML = `<div class="calc-results-grid"><div class="calc-res-item"><div class="calc-res-label">Total Withdrawn</div><div class="calc-res-val">₹${Math.round(tw).toLocaleString('en-IN')}</div></div><div class="calc-res-item"><div class="calc-res-label">Remaining</div><div class="calc-res-val">₹${Math.round(bal).toLocaleString('en-IN')}</div></div></div><div class="calc-result-sub">${ranOut ? `Corpus runs out after ${lasts}` : `Lasts the full ${yrs} years`}</div>`; }
 
     function showToast(icon, msg) { document.getElementById('toast-icon').textContent = icon; document.getElementById('toast-text').textContent = msg; const t = document.getElementById('toast'); t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3200); }
 

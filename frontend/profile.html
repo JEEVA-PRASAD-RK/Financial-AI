@@ -4,8 +4,15 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
+  <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
+  <script src="finace-notify.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="theme-color" content="#0B0B14" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>My Profile — Finace</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
@@ -144,6 +151,69 @@ html[data-theme] body.capitalio-page {
 .logout-info p { margin: 0; font-size: .8rem; color: var(--cap-muted); }
 .logout-btn-red { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 8px 20px; border: 1px solid color-mix(in srgb, var(--cap-negative) 35%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--cap-negative) 10%, transparent); font-size: .86rem; font-weight: 500; cursor: pointer; transition: all .18s var(--ease); }
 .logout-btn-red:hover { border-color: var(--cap-negative); }
+.data-section { margin-top: 12px; }
+.data-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.data-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 8px 18px; border: 1px solid var(--border2); border-radius: 8px; background: var(--bg-card2); color: var(--tx-pri); font-size: .86rem; font-weight: 500; cursor: pointer; transition: all .18s var(--ease); }
+.data-btn:hover { border-color: var(--tx-muted); background: var(--bg-hover); }
+.data-btn[disabled], .logout-btn-red[disabled] { opacity: .55; cursor: progress; }
+.delete-note { margin: 0 0 14px; color: var(--tx-sec); font-size: .8rem; line-height: 1.55; }
+.delete-note strong { color: var(--tx-pri); }
+.auth-submit.danger-submit { border-color: color-mix(in srgb, var(--cap-negative) 45%, transparent); background: color-mix(in srgb, var(--cap-negative) 16%, transparent); color: var(--cap-negative); box-shadow: none; }
+.pf-extras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.pf-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius, 14px); background: var(--card-bg); box-shadow: var(--sh-card); }
+.pf-card h4 { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--tx-pri); font-size: 1rem; font-weight: 600; }
+.pf-card p { margin: 0; color: var(--tx-sec); font-size: .8rem; line-height: 1.5; }
+.pf-ic { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: var(--accent-soft); font-size: 1rem; }
+.pf-status { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 3px 10px; border-radius: 999px; background: var(--bg-hover); color: var(--tx-sec); font-size: .72rem; font-weight: 600; }
+.pf-status.on { background: var(--green-dim); color: var(--green); }
+.pf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; }
+.pf-switch { position: relative; display: inline-flex; align-items: center; gap: 10px; color: var(--tx-pri); font-size: .84rem; cursor: pointer; }
+.pf-switch input { position: absolute; opacity: 0; }
+.pf-switch i { position: relative; width: 40px; height: 22px; border-radius: 99px; background: var(--border2); transition: background .2s ease; }
+.pf-switch i::after { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; content: ""; transition: transform .2s ease; }
+.pf-switch input:checked + i { background: var(--accent); }
+.pf-switch input:checked + i::after { transform: translateX(18px); }
+.pf-switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pf-select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .84rem; }
+.tfa-qr { display: grid; place-items: center; margin: 4px auto 10px; padding: 10px; border-radius: 12px; background: #fff; width: fit-content; }
+.tfa-qr svg { display: block; width: 220px; height: 220px; shape-rendering: crispEdges; }
+.tfa-key { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.tfa-secret { flex: 1; padding: 8px 10px; border: 1px dashed var(--border2); border-radius: 8px; color: var(--tx-pri); font-family: Consolas, 'Cascadia Mono', 'Courier New', monospace; font-size: .9rem; letter-spacing: .06em; text-align: center; word-break: break-all; }
+.tfa-copy { flex: none; padding: 8px 12px; border: 1px solid var(--border2); border-radius: 8px; background: var(--bg-hover); color: var(--tx-pri); font: inherit; font-size: .82rem; cursor: pointer; }
+.tfa-hint { margin: 0 0 12px; color: var(--tx-sec); font-size: .78rem; line-height: 1.5; }
+.tfa-open { display: none; margin: 0 auto 10px; text-align: center; font-size: .86rem; }
+@media (pointer: coarse) { .tfa-open { display: block; } }
+.tfa-codes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 8px 0 12px; }
+.tfa-codes code { padding: 7px; border-radius: 8px; background: var(--bg-hover); color: var(--tx-pri); font-family: 'Space Grotesk', monospace; font-size: .86rem; text-align: center; }
+.tfa-step[hidden] { display: none; }
+.pf-devices { grid-column: 1 / -1; }
+.pf-checkup { margin: 0 0 16px; }
+.pf-check-head { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; }
+.pf-check-score { flex: none; min-width: 62px; padding: 8px 12px; border-radius: 14px; text-align: center; font-family: 'Space Grotesk', sans-serif; font-size: 1.3rem; font-weight: 700; background: var(--bg-hover); color: var(--tx-pri); }
+.pf-check-score.good { background: rgba(34,197,94,.14); color: #4ade80; }
+.pf-check-score.ok { background: rgba(234,179,8,.14); color: #facc15; }
+.pf-check-score.low { background: rgba(239,68,68,.14); color: #f87171; }
+.pf-check-list { list-style: none; margin: 10px 0 12px; padding: 0; display: grid; gap: 8px; }
+.pf-check-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border2); border-radius: 12px; }
+.pf-check-list li > div { flex: 1; min-width: 0; }
+.pf-check-list b { display: block; color: var(--tx-pri); font-size: .86rem; }
+.pf-check-list small { color: var(--tx-sec); font-size: .76rem; }
+.pf-check-ic { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: .8rem; font-weight: 700; }
+.pf-check-list li.ok .pf-check-ic { background: rgba(34,197,94,.16); color: #4ade80; }
+.pf-check-list li.todo .pf-check-ic { background: rgba(234,179,8,.16); color: #facc15; }
+.pf-dev { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 2px; border-bottom: 1px solid var(--border); color: var(--tx-pri); font-size: .84rem; }
+.pf-dev:last-child { border-bottom: 0; }
+.pf-phone-code { margin-top: 10px; padding: 12px 14px; border: 1px dashed var(--border2); border-radius: 12px; color: var(--tx-sec); font-size: .82rem; }
+.pf-phone-code p { margin: 0 0 8px; }
+.pf-code { font-family: 'Space Grotesk', monospace; font-size: 1.7rem; font-weight: 700; letter-spacing: .14em; color: var(--tx-pri); }
+.pf-dev small { display: block; color: var(--tx-muted); font-size: .72rem; }
+.pf-events { margin-top: 8px; color: var(--tx-muted); font-size: .74rem; line-height: 1.6; }
+.pf-lang { display: flex; gap: 6px; flex-wrap: wrap; }
+.pf-lang button { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-hover); color: var(--tx-pri); cursor: pointer; font: inherit; font-size: .84rem; }
+.pf-lang button.on { border-color: var(--accent-line); background: var(--accent-soft); font-weight: 600; }
+.pf-input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card2); color: var(--tx-pri); font: inherit; font-size: .84rem; }
+@media (max-width: 1100px) { .pf-extras { grid-template-columns: minmax(0, 1fr); } }
+.auth-submit.danger-submit:hover { border-color: var(--cap-negative); background: color-mix(in srgb, var(--cap-negative) 24%, transparent); }
 
 .not-logged-in { padding: 56px 32px; text-align: center; }
 .not-logged-in-icon { margin-bottom: 18px; font-size: 3.2rem; }
@@ -194,14 +264,14 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
   .auth-content { padding: 0 20px 24px; }
 }
 
-  </style>
+  .profile-card:not(.edit-mode) .edit-only-row { display: none; }
+</style>
 
   <link rel="stylesheet" href="theme-common.css" />
   <script src="cursor-light.js" defer></script>
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
-  <link rel="stylesheet" href="cookie-consent.css" />
-  <script src="cookie-consent.js" defer></script>
+  <link rel="stylesheet" href="finace-accent.css" />
 </head>
 
 <body class="capitalio-page capitalio-profile-page">
@@ -259,6 +329,56 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
   </div>
 
   <!-- LOGIN MODAL -->
+  <div class="modal-overlay" id="tfa-modal" role="dialog" aria-modal="true" aria-labelledby="tfa-title">
+    <div class="auth-modal">
+      <button class="auth-close" type="button" onclick="closeTwoFactor()" aria-label="Close">✕</button>
+      <div class="auth-content">
+        <div class="auth-title" id="tfa-title">Two-factor sign-in</div>
+        <div class="auth-err" id="tfa-err"></div>
+        <div class="tfa-step" id="tfa-setup" hidden>
+          <p class="delete-note">1. In Google Authenticator (or another authenticator app) tap <b>+</b> &gt; <b>Scan a QR code</b>. 2. Enter the 6-digit code it shows.</p>
+          <div class="tfa-qr" id="tfa-qr"></div>
+          <a class="tfa-open" id="tfa-open" href="#">On this phone? Open in your authenticator app</a>
+          <div class="tfa-key"><div class="tfa-secret" id="tfa-secret"></div><button class="tfa-copy" id="tfa-copy" type="button">Copy key</button></div>
+          <p class="tfa-hint">Can't scan? Choose <b>Enter a setup key</b>, paste this key and keep <b>Time based</b>. Spaces don't matter; the key only uses letters A–Z and digits 2–7 (no 0, 1, 8 or 9).</p>
+          <div class="auth-field"><label for="tfa-code">6-digit code</label><input type="text" id="tfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" /></div>
+          <button class="auth-submit" id="tfa-enable" type="button" onclick="enableTwoFactor()">Turn on</button>
+        </div>
+        <div class="tfa-step" id="tfa-done" hidden>
+          <p class="delete-note"><strong>Two-factor sign-in is on.</strong> Save these recovery codes somewhere safe (not on this phone). Each one works once if you lose your phone.</p>
+          <div class="tfa-codes" id="tfa-codes"></div>
+          <button class="auth-submit" type="button" onclick="copyRecoveryCodes()">Copy codes</button>
+        </div>
+        <div class="tfa-step" id="tfa-off" hidden>
+          <p class="delete-note">To turn it off, enter a code from your app (or a recovery code)<span id="tfa-pass-note"> and your password</span>.</p>
+          <div class="auth-field" id="tfa-pass-field"><label for="tfa-pass">Current password</label><input type="password" id="tfa-pass" autocomplete="current-password" /></div>
+          <div class="auth-field"><label for="tfa-off-code">Code</label><input type="text" id="tfa-off-code" autocomplete="one-time-code" maxlength="12" placeholder="123456" /></div>
+          <button class="auth-submit danger-submit" type="button" onclick="disableTwoFactor()">Turn off</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+    <div class="auth-modal">
+      <button class="auth-close" type="button" onclick="closeDeleteModal()" aria-label="Close">✕</button>
+      <div class="auth-content">
+        <div class="auth-title" id="delete-title">Delete your account?</div>
+        <p class="delete-note">This permanently removes your profile, statements, budgets, goals, net worth entries, reminders, saved suggestions and AI chats. <strong>It cannot be undone.</strong> Download your data first if you want a copy.</p>
+        <div class="auth-err" id="delete-err"></div>
+        <div class="auth-field" id="delete-pass-field">
+          <label for="delete-password">Current password</label>
+          <input type="password" id="delete-password" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <div class="auth-field">
+          <label for="delete-confirm">Type DELETE to confirm</label>
+          <input type="text" id="delete-confirm" placeholder="DELETE" autocomplete="off" autocapitalize="characters" />
+        </div>
+        <button class="auth-submit danger-submit" id="delete-submit" type="button" onclick="deleteAccount()">Delete my account</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="login-modal">
     <div class="auth-modal">
       <button class="auth-close" onclick="closeLoginModal()">✕</button>
@@ -331,6 +451,7 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
         </div>
       </div>
     </div>
+  </div><!-- /register-modal (this closing tag was missing, which hid the toast and AI button) -->
 
     <!-- OTP MODAL -->
     <div class="modal-overlay" id="otp-modal">
@@ -361,418 +482,9 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
 
     <div class="toast" id="toast"><span id="toast-icon">✅</span> <span id="toast-text">Done!</span></div>
 
-    <script>
-      const API = 'http://127.0.0.1:8000';
-      let currentUser = null;
-      let obAnswers = {};
-      let pendingRegistration = null;
-
-      // Modal functions
-      function openLoginModal() { document.getElementById('login-modal').classList.add('open'); }
-      function closeLoginModal() { document.getElementById('login-modal').classList.remove('open'); }
-      function openRegisterModal() { document.getElementById('register-modal').classList.add('open'); }
-      function closeRegisterModal() { document.getElementById('register-modal').classList.remove('open'); }
-      function openOtpModal() { document.getElementById('otp-modal').classList.add('open'); }
-      function closeOtpModal() { document.getElementById('otp-modal').classList.remove('open'); }
-
-      function switchToRegister() { closeLoginModal(); openRegisterModal(); }
-      function switchToLogin() { closeRegisterModal(); openLoginModal(); }
-
-      function showAuthErr(modalId, msg) {
-        const errDiv = document.getElementById(modalId);
-        if (errDiv) { errDiv.textContent = msg; errDiv.style.display = 'block'; setTimeout(() => errDiv.style.display = 'none', 3000); }
-      }
-
-      function showToast(icon, msg) {
-        const toast = document.getElementById('toast');
-        document.getElementById('toast-icon').textContent = icon;
-        document.getElementById('toast-text').textContent = msg;
-        toast.classList.add('show');
-        setTimeout(() => toast.classList.remove('show'), 3200);
-      }
-
-      async function doLogin() {
-        const email = document.getElementById('login-email')?.value.trim();
-        const password = document.getElementById('login-password')?.value;
-        if (!email || !password) { showAuthErr('login-err', 'Please fill in all fields.'); return; }
-
-        const btn = document.querySelector('#login-modal .auth-submit');
-        btn.disabled = true; btn.textContent = 'Please wait...';
-
-        try {
-          const fd = new FormData(); fd.append('email', email); fd.append('password', password);
-          const res = await fetch(API + '/login', { method: 'POST', body: fd });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.detail || 'Login failed');
-
-          currentUser = {
-            id: data.user.id,
-            name: data.user.full_name.split(' ')[0],
-            fullName: data.user.full_name,
-            email: data.user.email,
-            initials: data.user.full_name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2),
-            token: data.token,
-            profile: data.profile || {},
-            dob: data.user.dob,
-            created_at: data.user.created_at
-          };
-
-          window.finaceAuth.setUser(currentUser);
-          closeLoginModal();
-          showToast('👋', `Welcome back, ${currentUser.name}!`);
-          setTimeout(() => window.location.reload(), 1000);
-        } catch (err) { showAuthErr('login-err', err.message); }
-        finally { btn.disabled = false; btn.textContent = 'Sign In'; }
-      }
-
-      async function doRegister() {
-        const name = document.getElementById('reg-name')?.value.trim();
-        const email = document.getElementById('reg-email')?.value.trim();
-        const dob = document.getElementById('reg-dob')?.value;
-        const pass = document.getElementById('reg-password')?.value;
-
-        if (!name || !email || !dob || !pass) { showAuthErr('register-err', 'Please fill in all fields.'); return; }
-        if (pass.length < 8) { showAuthErr('register-err', 'Password must be at least 8 characters.'); return; }
-
-        const btn = document.querySelector('#register-modal .auth-submit');
-        btn.disabled = true; btn.textContent = 'Please wait...';
-
-        try {
-          const fd = new FormData(); fd.append('full_name', name); fd.append('email', email); fd.append('dob', dob); fd.append('password', pass);
-          const res = await fetch(API + '/register', { method: 'POST', body: fd });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.detail || 'Registration failed');
-
-          pendingRegistration = { name, email };
-          closeRegisterModal();
-          document.getElementById('otp-email').textContent = email;
-          openOtpModal();
-        } catch (err) { showAuthErr('register-err', err.message); }
-        finally { btn.disabled = false; btn.textContent = 'Create Account'; }
-      }
-
-      async function verifyOtp() {
-        const otp = document.getElementById('otp-code')?.value.trim();
-        if (!otp || otp.length < 6) { showAuthErr('otp-err', 'Please enter the 6-digit OTP.'); return; }
-        if (!pendingRegistration) { showAuthErr('otp-err', 'Session expired. Please register again.'); return; }
-
-        const btn = document.querySelector('#otp-modal .auth-submit');
-        btn.disabled = true; btn.textContent = 'Verifying...';
-
-        try {
-          const fd = new FormData(); fd.append('email', pendingRegistration.email); fd.append('otp', otp);
-          const res = await fetch(API + '/verify-otp', { method: 'POST', body: fd });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.detail || 'Verification failed');
-
-          currentUser = {
-            id: data.user.id,
-            name: data.user.full_name.split(' ')[0],
-            fullName: data.user.full_name,
-            email: data.user.email,
-            initials: data.user.full_name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2),
-            token: data.token,
-            profile: {},
-            dob: data.user.dob,
-            created_at: data.user.created_at
-          };
-
-          window.finaceAuth.setUser(currentUser);
-          closeOtpModal();
-          showToast('🎉', 'Account verified! Welcome to Finace!');
-          setTimeout(() => window.location.reload(), 1000);
-        } catch (err) { showAuthErr('otp-err', err.message); }
-        finally { btn.disabled = false; btn.textContent = 'Verify & Continue →'; }
-      }
-
-      async function resendOtp() {
-        if (!pendingRegistration) { showAuthErr('otp-err', 'Session expired. Please register again.'); return; }
-        try {
-          const fd = new FormData(); fd.append('email', pendingRegistration.email);
-          await fetch(API + '/resend-otp', { method: 'POST', body: fd });
-          showToast('📬', 'New OTP sent to your email!');
-        } catch (err) { showAuthErr('otp-err', 'Failed to resend OTP.'); }
-      }
-
-      function checkLoginStatus() {
-        try {
-          const user = window.finaceAuth.getUser();
-          if (user && user.id) return user;
-        } catch (e) { console.error('Error checking login status:', e); }
-        return null;
-      }
-
-      async function loadUser() {
-        currentUser = checkLoginStatus();
-        try {
-          const ob = sessionStorage.getItem('ft_ob') || localStorage.getItem('ft_ob');
-          if (ob && ob !== 'null') obAnswers = JSON.parse(ob);
-        } catch (e) { }
-
-        if (currentUser && currentUser.id) {
-          // Fetch fresh profile from backend every time
-          try {
-            const res = await fetch(API + '/get-profile?user_id=' + currentUser.id);
-            if (res.ok) {
-              const data = await res.json();
-              // Merge fresh user data
-              if (data.user) {
-                currentUser.dob = data.user.dob;
-                currentUser.created_at = data.user.created_at;
-                currentUser.email = data.user.email;
-                currentUser.fullName = data.user.full_name;
-              }
-              // Overwrite profile with fresh DB data
-              if (data.profile) {
-                currentUser.profile = data.profile;
-                // Sync obAnswers so renderProfile picks them up
-                const p = data.profile;
-                if (p.monthly_income) obAnswers['ob-income'] = String(p.monthly_income);
-                if (p.monthly_expense) obAnswers['ob-expense'] = String(p.monthly_expense);
-                if (p.gender) obAnswers['ob-gender'] = p.gender;
-                if (p.work_field) obAnswers['ob-field'] = p.work_field;
-                if (p.has_insurance) obAnswers['ob-insurance'] = p.has_insurance;
-                if (p.emergency_fund) obAnswers['ob-emergency'] = p.emergency_fund;
-              }
-              // Persist the updated user back to storage
-              try {
-                window.finaceAuth.setUser(currentUser);
-              } catch (_) { }
-            }
-          } catch (e) { console.warn('Profile fetch failed:', e); }
-
-          updateSidebar();
-          renderProfile();
-        } else {
-          renderNotLoggedIn();
-        }
-      }
-
-      function updateSidebar() {
-        if (currentUser) {
-          const fullName = currentUser.fullName || currentUser.name || 'User';
-          const initials = currentUser.initials || (fullName ? fullName.charAt(0).toUpperCase() : 'U');
-          const email = currentUser.email || '—';
-          document.getElementById('sb-av').textContent = initials;
-          document.getElementById('sb-uname').textContent = fullName;
-          document.getElementById('sb-uemail').textContent = email;
-          const logoutBtn = document.querySelector('.sb-logout');
-          if (logoutBtn) logoutBtn.style.display = 'flex';
-        } else {
-          document.getElementById('sb-av').textContent = '?';
-          document.getElementById('sb-uname').textContent = 'Guest';
-          document.getElementById('sb-uemail').textContent = 'Not logged in';
-          const logoutBtn = document.querySelector('.sb-logout');
-          if (logoutBtn) logoutBtn.style.display = 'none';
-        }
-      }
-
-      function renderNotLoggedIn() {
-        updateSidebar();
-        document.getElementById('profile-content').innerHTML = `
-    <div class="not-logged-in">
-      <div class="not-logged-in-icon">👤</div>
-      <h2>You're not logged in</h2>
-      <p>Log in to view and manage your financial profile, update your income details, and get personalised recommendations.</p>
-      <button class="login-cta" onclick="window.location.href='auth.html'">→ Login / Register</button>
-    </div>`;
-      }
-
-      function renderProfile() {
-        if (!currentUser || !currentUser.id) { renderNotLoggedIn(); return; }
-
-        const profile = currentUser.profile || {};
-        const fullName = currentUser.fullName || currentUser.name || 'User';
-        const email = currentUser.email || '—';
-        const dob = currentUser.dob;
-        const dobFmt = dob ? new Date(dob).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';
-        const memberSince = (() => {
-          const raw = currentUser.created_at;
-          if (!raw) return 'Recently';
-          // If backend already formatted it (e.g. "31 March 2026"), use it directly
-          if (typeof raw === 'string' && isNaN(Date.parse(raw)) === false) {
-            return new Date(raw).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-          }
-          // If it's already a human-readable string from the backend, use as-is
-          if (typeof raw === 'string' && raw.match(/[a-zA-Z]/)) return raw;
-          return 'Recently';
-        })();
-        const field = profile.work_field || obAnswers['ob-field'] || '';
-        const ins = profile.has_insurance || obAnswers['ob-insurance'] || '';
-        const income = profile.monthly_income || obAnswers['ob-income'] || '';
-        const expense = profile.monthly_expense || obAnswers['ob-expense'] || '';
-        const emergency = profile.emergency_fund || obAnswers['ob-emergency'] || '';
-        const gender = profile.gender || obAnswers['ob-gender'] || '';
-        const savingsRate = income && expense ? Math.max(0, Math.min(100, Math.round(((parseFloat(income) - parseFloat(expense)) / parseFloat(income)) * 100))) : 0;
-
-        document.getElementById('profile-content').innerHTML = `
-    <div class="profile-header">
-      <div class="profile-avatar"><div class="profile-avatar-inner">${fullName.charAt(0).toUpperCase()}</div><div class="profile-avatar-badge">✓</div></div>
-      <div class="profile-info"><h1>${fullName}</h1><div class="profile-email"><span>📧</span> ${email}</div>
-
-      </div>
-    </div>
-    <div class="profile-grid">
-      <div class="profile-card" id="card-account">
-        <div class="profile-card-header"><div class="profile-card-title"><div class="profile-card-title-icon">👤</div>Account Information</div></div>
-        <div class="profile-card-body">
-          <div class="profile-info-row"><div class="profile-info-label">Full Name</div><div class="profile-info-value">${fullName}</div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Date of Birth</div><div class="profile-info-value">${dobFmt}</div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Gender</div><div class="profile-info-value">${gender || '<span class="profile-info-empty">Not specified</span>'}</div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Member Since</div><div class="profile-info-value">${memberSince}</div></div>
-        </div>
-      </div>
-      <div class="profile-card" id="card-contact-professional">
-        <div class="profile-card-header"><div class="profile-card-title"><div class="profile-card-title-icon">📇</div>Contact & Professional</div>
-          <button class="edit-btn" onclick="startEdit('contact')"><span>✏️</span> Edit</button>
-          <div class="action-buttons" style="display:none" id="contact-actions"><button class="save-btn" onclick="saveContactProfessional()"><span>💾</span> Save</button><button class="cancel-btn" onclick="cancelEdit('contact')"><span>✕</span> Cancel</button></div>
-        </div>
-        <div class="profile-card-body">
-          <div class="profile-info-row"><div class="profile-info-label">Email Address</div><div class="profile-info-value" id="display-email">${email}</div><div class="edit-field" style="width:100%"><input type="email" id="edit-email" value="${email}" placeholder="your@email.com" style="width:100%"/></div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Working Field</div><div class="profile-info-value" id="display-field">${field || '<span class="profile-info-empty">Not specified</span>'}</div><div class="edit-field" style="width:100%"><select id="edit-field" style="width:100%"><option value="">Select working field</option>${['IT / Tech', 'Finance', 'Healthcare', 'Education', 'Business', 'Government', 'Student', 'Other'].map(o => `<option${field === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
-        </div>
-      </div>
-      <div class="profile-card" id="card-financial">
-        <div class="profile-card-header"><div class="profile-card-title"><div class="profile-card-title-icon">💰</div>Financial Overview</div>
-          <button class="edit-btn" onclick="startEdit('financial')"><span>✏️</span> Edit</button>
-          <div class="action-buttons" style="display:none" id="financial-actions"><button class="save-btn" onclick="saveFinancial()"><span>💾</span> Save</button><button class="cancel-btn" onclick="cancelEdit('financial')"><span>✕</span> Cancel</button></div>
-        </div>
-        <div class="profile-card-body">
-          <div class="profile-info-row"><div class="profile-info-label">Monthly Income</div><div class="profile-info-value" id="display-income">${income ? '₹' + parseFloat(income).toLocaleString('en-IN') : '<span class="profile-info-empty">Not set</span>'}</div><div class="edit-field inp-wrap" style="width:100%"><span class="inp-pre">₹</span><input type="number" id="edit-income" placeholder="50000" value="${income || ''}" style="width:100%;padding-left:32px"/></div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Monthly Expense</div><div class="profile-info-value" id="display-expense">${expense ? '₹' + parseFloat(expense).toLocaleString('en-IN') : '<span class="profile-info-empty">Not set</span>'}</div><div class="edit-field inp-wrap" style="width:100%"><span class="inp-pre">₹</span><input type="number" id="edit-expense" placeholder="30000" value="${expense || ''}" style="width:100%;padding-left:32px"/></div></div>
-          ${income && expense ? `<div class="savings-bar-container"><div class="savings-label">Savings Rate</div><div class="savings-bar-track"><div class="savings-bar-fill" style="width:${savingsRate}%;background:linear-gradient(90deg,var(--teal),#00A89E)"></div></div><div class="savings-percent">${savingsRate}% of income saved</div></div>` : ''}
-        </div>
-      </div>
-      <div class="profile-card" id="card-safety">
-        <div class="profile-card-header"><div class="profile-card-title"><div class="profile-card-title-icon">🛡️</div>Safety Net</div>
-          <button class="edit-btn" onclick="startEdit('safety')"><span>✏️</span> Edit</button>
-          <div class="action-buttons" style="display:none" id="safety-actions"><button class="save-btn" onclick="saveSafety()"><span>💾</span> Save</button><button class="cancel-btn" onclick="cancelEdit('safety')"><span>✕</span> Cancel</button></div>
-        </div>
-        <div class="profile-card-body">
-          <div class="profile-info-row"><div class="profile-info-label">Insurance</div><div class="profile-info-value" id="display-insurance">${ins || '<span class="profile-info-empty">Not specified</span>'}</div><div class="edit-field" style="width:100%"><select id="edit-insurance" style="width:100%"><option value="">Select insurance status</option>${['Yes — Health', 'Yes — Life', 'Both', 'No'].map(o => `<option${ins === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
-          <div class="profile-info-row"><div class="profile-info-label">Emergency Fund</div><div class="profile-info-value" id="display-emergency">${emergency || '<span class="profile-info-empty">Not specified</span>'}</div><div class="edit-field" style="width:100%"><select id="edit-emergency" style="width:100%"><option value="">Select emergency fund status</option>${['Yes, 3-6 months', 'Yes, 6+ months', 'Working on it', 'Not yet'].map(o => `<option${emergency === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
-          <div id="insurance-congrats" class="congrats-banner" style="${['Yes — Health', 'Yes — Life', 'Both'].includes(ins) ? 'display:flex' : 'display:none'}"><span>🎉</span> Great! You're on the right track with insurance coverage!</div>
-        </div>
-      </div>
-    </div>
-    <div class="logout-section"><div class="logout-info"><h4>Sign out of your account</h4><p>You'll need to log in again to access your data</p></div><button class="logout-btn-red" onclick="doLogout()"><span>→</span> Sign Out</button></div>
-  `;
-      }
-
-      function startEdit(section) {
-        const cardMap = { contact: 'card-contact-professional', financial: 'card-financial', safety: 'card-safety' };
-        const card = document.getElementById(cardMap[section]);
-        if (card) card.classList.add('edit-mode');
-        const actions = document.getElementById(`${section}-actions`);
-        if (actions) actions.style.display = 'flex';
-      }
-
-      function cancelEdit(section) {
-        const cardMap = { contact: 'card-contact-professional', financial: 'card-financial', safety: 'card-safety' };
-        const card = document.getElementById(cardMap[section]);
-        if (card) card.classList.remove('edit-mode');
-        const actions = document.getElementById(`${section}-actions`);
-        if (actions) actions.style.display = 'none';
-        renderProfile();
-      }
-
-      async function saveContactProfessional() {
-        if (!currentUser) { showToast('❌', 'Please log in first'); return; }
-        const email = document.getElementById('edit-email')?.value.trim();
-        const field = document.getElementById('edit-field')?.value;
-        if (!email) { showToast('❌', 'Please enter a valid email'); return; }
-        const btn = document.querySelector('#contact-actions .save-btn');
-        if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span> Saving...'; }
-        try {
-          const fd1 = new FormData(); fd1.append('user_id', currentUser.id); fd1.append('email', email);
-          const res1 = await fetch(API + '/update-email', { method: 'POST', body: fd1 });
-          if (!res1.ok) throw new Error('Email update failed');
-          await saveToBackend({ work_field: field });
-          currentUser.email = email;
-          if (!currentUser.profile) currentUser.profile = {};
-          currentUser.profile.work_field = field;
-          obAnswers['ob-field'] = field;
-          window.finaceAuth.setUser(currentUser);
-          sessionStorage.setItem('ft_ob', JSON.stringify(obAnswers));
-          cancelEdit('contact');
-          showToast('✅', 'Contact & Professional info updated!');
-        } catch (err) { showToast('❌', 'Save failed: ' + err.message); }
-        finally { if (btn) { btn.disabled = false; btn.innerHTML = '<span>💾</span> Save'; } }
-      }
-
-      async function saveFinancial() {
-        if (!currentUser) { showToast('❌', 'Please log in first'); return; }
-        const income = document.getElementById('edit-income')?.value;
-        const expense = document.getElementById('edit-expense')?.value;
-        const btn = document.querySelector('#financial-actions .save-btn');
-        if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span> Saving...'; }
-        try {
-          await saveToBackend({ monthly_income: income || 0, monthly_expense: expense || 0 });
-          if (!currentUser.profile) currentUser.profile = {};
-          currentUser.profile.monthly_income = income;
-          currentUser.profile.monthly_expense = expense;
-          obAnswers['ob-income'] = income;
-          obAnswers['ob-expense'] = expense;
-          window.finaceAuth.setUser(currentUser);
-          sessionStorage.setItem('ft_ob', JSON.stringify(obAnswers));
-          cancelEdit('financial');
-          showToast('✅', 'Financial info updated!');
-        } catch (err) { showToast('❌', 'Save failed: ' + err.message); }
-        finally { if (btn) { btn.disabled = false; btn.innerHTML = '<span>💾</span> Save'; } }
-      }
-
-      async function saveSafety() {
-        if (!currentUser) { showToast('❌', 'Please log in first'); return; }
-        const ins = document.getElementById('edit-insurance')?.value;
-        const emerg = document.getElementById('edit-emergency')?.value;
-        const btn = document.querySelector('#safety-actions .save-btn');
-        if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳</span> Saving...'; }
-        try {
-          await saveToBackend({ has_insurance: ins, emergency_fund: emerg });
-          if (!currentUser.profile) currentUser.profile = {};
-          currentUser.profile.has_insurance = ins;
-          currentUser.profile.emergency_fund = emerg;
-          obAnswers['ob-insurance'] = ins;
-          obAnswers['ob-emergency'] = emerg;
-          window.finaceAuth.setUser(currentUser);
-          sessionStorage.setItem('ft_ob', JSON.stringify(obAnswers));
-          cancelEdit('safety');
-          showToast('✅', 'Safety net updated!');
-        } catch (err) { showToast('❌', 'Save failed: ' + err.message); }
-        finally { if (btn) { btn.disabled = false; btn.innerHTML = '<span>💾</span> Save'; } }
-      }
-
-      async function saveToBackend(fields) {
-        if (!currentUser) throw new Error('Not logged in');
-        const profile = currentUser.profile || {};
-        const fd = new FormData();
-        fd.append('user_id', currentUser.id);
-        fd.append('monthly_income', fields.monthly_income ?? profile.monthly_income ?? 0);
-        fd.append('monthly_expense', fields.monthly_expense ?? profile.monthly_expense ?? 0);
-        fd.append('gender', fields.gender ?? profile.gender ?? '');
-        fd.append('work_field', fields.work_field ?? profile.work_field ?? '');
-        fd.append('has_insurance', fields.has_insurance ?? profile.has_insurance ?? '');
-        fd.append('emergency_fund', fields.emergency_fund ?? profile.emergency_fund ?? '');
-        const res = await fetch(API + '/onboarding', { method: 'POST', body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Save failed');
-        return data;
-      }
-
-      function doLogout() {
-        window.finaceAuth.logout();
-      }
-
-      document.addEventListener('DOMContentLoaded', loadUser);
-    </script>
-    <div
-      style="position:fixed;bottom:28px;right:28px;z-index:9000;display:flex;flex-direction:column;align-items:flex-end;gap:8px">
-
-      <button onclick="window.location.href='index.html'"
-        style="display:flex;align-items:center;gap:9px;background:linear-gradient(135deg,#00D4C8,#006B66);border:none;color:#fff;padding:11px 20px;border-radius:14px;font-size:.83rem;font-weight:700;cursor:pointer;box-shadow:0 8px 28px rgba(0,212,200,0.35);transition:all .25s;font-family:Inter,sans-serif"
-        onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 12px 36px rgba(0,212,200,0.45)'"
-        onmouseout="this.style.transform='';this.style.boxShadow='0 8px 28px rgba(0,212,200,0.35)'">🤖 Ask AI
-        Advisor</button>
+    <script src="profile.js"></script>
+    <div class="ai-advisor-wrap">
+      <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
     </div>
 </body>
 

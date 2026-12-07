@@ -16,7 +16,7 @@
 #finace-cookie-consent {
   position: fixed;
   z-index: 10000;
-  right: 20px;
+  left: 20%;
   bottom: 20px;
   width: min(420px, calc(100vw - 32px));
   max-height: min(82vh, 720px);
@@ -200,7 +200,7 @@ html[data-theme="light"] #finace-cookie-settings {
 #finace-cookie-settings {
   position: fixed;
   z-index: 9999;
-  right: 20px;
+  left: 20%;
   bottom: 20px;
   min-height: 34px;
   padding: 6px 11px;
@@ -212,7 +212,7 @@ html[data-theme="light"] #finace-cookie-settings {
 
 @media (max-width: 480px) {
   #finace-cookie-consent {
-    right: 12px;
+    left: 12px;
     bottom: 12px;
     width: calc(100vw - 24px);
     max-height: 86vh;
@@ -223,7 +223,7 @@ html[data-theme="light"] #finace-cookie-settings {
   }
 
   #finace-cookie-settings {
-    right: 12px;
+    left: 12px;
     bottom: 12px;
   }
 
@@ -235,7 +235,68 @@ html[data-theme="light"] #finace-cookie-settings {
   }
 }
 
+/* ── Docked bar: full width along the bottom; the page makes room for it
+   (see --fc-reserve in cookie-consent.js) instead of being covered. ── */
+#finace-cookie-consent {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  max-height: min(70vh, 560px);
+  border-width: 1px 0 0;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -18px 48px rgba(0, 0, 0, .32);
+  animation: fcSlideUp .42s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+#finace-cookie-consent .fc-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 32px;
+  width: min(100%, 1180px);
+  margin: 0 auto;
+  padding: 18px clamp(16px, 4vw, 40px);
+}
+
+#finace-cookie-consent .fc-copy { min-width: 0; }
+#finace-cookie-consent .fc-description { margin-top: 4px; }
+#finace-cookie-consent .fc-note { margin-top: 4px; }
+
+#finace-cookie-consent .fc-actions {
+  grid-template-columns: repeat(2, minmax(132px, auto));
+  margin-top: 0;
+}
+
+#finace-cookie-consent .fc-preferences,
+#finace-cookie-consent .fc-status {
+  grid-column: 1 / -1;
+}
+
+#finace-cookie-consent .fc-status:empty { display: none; }
+
+#finace-cookie-settings {
+  left: 16px;
+  right: auto;
+  bottom: 10px;
+  opacity: .85;
+}
+#finace-cookie-settings:hover { opacity: 1; }
+
+@keyframes fcSlideUp {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@media (max-width: 760px) {
+  #finace-cookie-consent .fc-content { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  #finace-cookie-consent .fc-note { display: none; }
+  #finace-cookie-consent .fc-actions { grid-template-columns: 1fr 1fr; }
+  #finace-cookie-settings { left: 12px; right: auto; bottom: 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  #finace-cookie-consent { animation: none; }
   #finace-cookie-consent button,
   #finace-cookie-settings {
     transition: none;

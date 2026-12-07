@@ -4,8 +4,14 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
+  <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="theme-color" content="#0B0B14" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Net Worth — Finace</title>
   <link
     href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap"
@@ -114,6 +120,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
 .nw-neg { color: var(--cap-negative) !important; }
 
 .chart-row { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr); gap: 12px; margin-bottom: 12px; }
+.nw-trend-card { margin-bottom: 12px; }
 .lists-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .card-head-title .card-badge { margin-left: 4px; }
 .head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -323,11 +330,11 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
 
 
   <link rel="stylesheet" href="theme-common.css" />
+  <script src="finace-charts.js"></script>
   <script src="cursor-light.js" defer></script>
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
-  <link rel="stylesheet" href="cookie-consent.css" />
-  <script src="cookie-consent.js" defer></script>
+  <link rel="stylesheet" href="finace-accent.css" />
 </head>
 
 <body class="capitalio-page capitalio-networth-page">
@@ -417,8 +424,6 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
                 <div class="donut-svg-w">
                   <svg viewBox="0 0 180 180" id="donutSvg">
                     <circle cx="90" cy="90" r="70" fill="none" stroke="#f1f5f9" stroke-width="28" />
-                    <text x="90" y="90" text-anchor="middle" dominant-baseline="middle" font-size="13" fill="#94a3b8"
-                      font-family="Inter">No data</text>
                   </svg>
                   <div class="donut-center">
                     <div class="donut-center-val" id="donutVal">—</div>
@@ -442,6 +447,13 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
               </div>
             </div>
           </div>
+        </div>
+        <div class="card nw-trend-card">
+          <div class="card-head">
+            <div class="card-title card-head-title">Net worth over time</div>
+            <span class="card-tag card-badge" id="trendBadge">—</span>
+          </div>
+          <div class="card-body" id="nwTrend"><div class="empty-state"><p>Loading…</p></div></div>
         </div>
         <div class="lists-row">
           <div class="card">
@@ -531,7 +543,12 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
   </div>
 
   <script>
-    const API = 'http://localhost:8000';
+    const API = window.FINACE_API_BASE || 'http://127.0.0.1:8000';
+    const esc = value => window.finaceUI ? window.finaceUI.escapeHtml(value) : String(value ?? '');
+    // Calculator results are shown formatted ("₹22.00L"); keep the raw number on
+    // the element so saving never re-parses display text (that turned ₹22 lakh into ₹22).
+    function setCalc(id, value, text) { const el = document.getElementById(id); if (!el) return; el.textContent = text ?? fmt(value); el.dataset.value = Number.isFinite(Number(value)) ? String(Number(value)) : ''; }
+    function readCalc(id) { const el = document.getElementById(id); const v = Number(el?.dataset?.value); return el && el.dataset.value !== '' && Number.isFinite(v) ? v : 0; }
     let userId = null, editId = null, selType = 'asset', selCat = null;
     let computedValue = 0, rawMeta = {}, aiClassifyResult = null, loanWillAddLiab = false;
     let state = { assets: [], liabilities: [], total_assets: 0, total_liabilities: 0, net_worth: 0 };
@@ -568,6 +585,8 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
       } else {
         injectGuestBanner();
         renderSampleNetWorth();
+        document.getElementById('nwTrend').innerHTML = window.finaceUI && window.finaceUI.emptyState ? window.finaceUI.emptyState('chart', 'Watch your wealth grow', '<a href="auth.html">Sign in</a> and Finace draws your net worth every day.') : '<div class="empty-state"><p>Sign in to track how your net worth changes over time.</p></div>';
+        document.getElementById('trendBadge').textContent = 'Sample';
       }
 
       // index.html #login hash redirect support
@@ -579,11 +598,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
     function logout() { window.finaceAuth.logout(); }
 
     function injectGuestBanner() {
-      if (document.getElementById('guest-banner')) return;
-      const b = document.createElement('div'); b.id = 'guest-banner';
-      b.style.cssText = 'position:sticky;top:0;z-index:9998;background:linear-gradient(90deg,#4f46e5,#7c3aed);color:#fff;padding:9px 18px;display:flex;align-items:center;justify-content:space-between;font-family:Inter,sans-serif;font-size:.82rem;font-weight:600;box-shadow:0 2px 12px rgba(79,70,229,.35);flex-wrap:wrap;gap:8px;';
-      b.innerHTML = '<span>👋 <strong>Sample data</strong> shown — log in to track your real net worth.</span><div style="display:flex;gap:10px"><a href="Home.html" style="padding:6px 16px;border-radius:7px;border:1.5px solid rgba(255,255,255,.5);background:rgba(255,255,255,.15);color:#fff;font-family:Inter,sans-serif;font-size:.78rem;font-weight:700;text-decoration:none">Login →</a><button onclick="this.closest(\'#guest-banner\').remove()" style="background:none;border:none;color:rgba(255,255,255,.6);cursor:pointer;font-size:1rem">✕</button></div>';
-      document.querySelector('.main').prepend(b);
+      window.finaceUI?.showGuestBanner("You're viewing sample data. Sign in to track your real net worth.");
     }
 
     function renderSampleNetWorth() {
@@ -610,15 +625,41 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
         const r = await fetch(`${API}/networth/all?user_id=${userId}`);
         if (!r.ok) throw new Error();
         state = await r.json(); render();
+        loadTrend();
       } catch (e) { showToast('Failed to load data. Is backend running?', 'error'); }
+    }
+
+    /* ── NET WORTH TREND ── */
+    async function loadTrend() {
+      const body = document.getElementById('nwTrend');
+      if (!body || !window.finaceCharts) return;
+      try {
+        const r = await fetch(`${API}/networth/history?user_id=${encodeURIComponent(userId)}&days=365`);
+        if (!r.ok) throw new Error();
+        const points = (await r.json()).points || [];
+        const label = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        const short = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+        document.getElementById('trendBadge').textContent = points.length > 1 ? `${points.length} days tracked` : 'Starting today';
+        if (points.length < 2) {
+          body.innerHTML = window.finaceUI && window.finaceUI.emptyState ? window.finaceUI.emptyState('chart', 'Your trend starts today', 'Finace saves your net worth once a day. Come back tomorrow to see the line begin.') : '<div class="empty-state"><p>Finace saves your net worth once a day.</p></div>';
+          return;
+        }
+        window.finaceCharts.line(body, points.map(p => ({
+          label: label(p.date), short: short(p.date), t: Date.parse(p.date + 'T00:00:00'), value: p.net_worth, tipText: fmt(p.net_worth),
+          tip: `<b>${label(p.date)}</b>Net worth ${fmt(p.net_worth)}<br>Assets ${fmt(p.assets)}<br>Liabilities ${fmt(p.liabilities)}`
+        })), { label: 'Net worth over time', height: 220 });
+      } catch (_) {
+        body.innerHTML = '<div class="empty-state"><p>Net worth history is unavailable right now.</p></div>';
+      }
     }
 
     /* ── FORMAT ── */
     function fmt(n) {
       n = parseFloat(n) || 0;
-      if (Math.abs(n) >= 1e7) return '₹' + (n / 1e7).toFixed(2) + 'Cr';
-      if (Math.abs(n) >= 1e5) return '₹' + (n / 1e5).toFixed(2) + 'L';
-      return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+      const sign = n < 0 ? '−' : '', a = Math.abs(n);
+      if (a >= 1e7) return sign + '₹' + (a / 1e7).toFixed(2) + 'Cr';
+      if (a >= 1e5) return sign + '₹' + (a / 1e5).toFixed(2) + 'L';
+      return sign + '₹' + a.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
     }
 
     /* ── RENDER ── */
@@ -652,8 +693,8 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
         return `<div class="entry-item" onclick="openDetailModal(${item.id})">
       <div class="entry-icon ${type === 'asset' ? 'cat-asset' : 'cat-liability'}">${catIcon(item.category)}</div>
       <div class="entry-info">
-        <div class="entry-name" title="${item.name}">${item.name}</div>
-        <div class="entry-cat">${item.category}${item.start_date ? ' · ' + item.start_date : ''}</div>${pendingLoan}
+        <div class="entry-name" title="${esc(item.name)}">${esc(item.name)}</div>
+        <div class="entry-cat">${esc(item.category)}${item.start_date ? ' · ' + esc(item.start_date) : ''}</div>${pendingLoan}
       </div>
       <div class="entry-value"><div class="entry-val-num ${type === 'asset' ? 'ev-g' : 'ev-r'}">${fmt(item.current_value)}</div></div>
       <div class="entry-actions">
@@ -668,7 +709,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
     function renderDonut() {
       const total = state.total_assets + state.total_liabilities;
       const svg = document.getElementById('donutSvg'), legend = document.getElementById('donutLegend');
-      if (!total) { svg.innerHTML = `<circle cx="90" cy="90" r="70" fill="none" stroke="#f1f5f9" stroke-width="28"/><text x="90" y="90" text-anchor="middle" dominant-baseline="middle" font-size="13" fill="#94a3b8" font-family="Inter">No data</text>`; legend.innerHTML = '<div style="color:var(--sl500);font-size:.82rem">Add entries to see the chart.</div>'; return; }
+      if (!total) { svg.innerHTML = `<circle cx="90" cy="90" r="70" fill="none" stroke="#f1f5f9" stroke-width="28"/>`; legend.innerHTML = '<div style="color:var(--sl500);font-size:.82rem">Add entries to see the chart.</div>'; return; }
       const catMap = {};[...state.assets, ...state.liabilities].forEach(item => { catMap[item.category] = (catMap[item.category] || 0) + item.current_value; });
       const entries = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
       const circ = 2 * Math.PI * 70; let offset = 0, svgH = `<circle cx="90" cy="90" r="70" fill="none" stroke="#f1f5f9" stroke-width="28"/>`, legH = '';
@@ -676,7 +717,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
         const pct = val / total, dash = pct * circ, color = DONUT_COLORS[i % DONUT_COLORS.length];
         svgH += `<circle cx="90" cy="90" r="70" fill="none" stroke="${color}" stroke-width="28" stroke-dasharray="${dash} ${circ - dash}" stroke-dashoffset="${circ * 0.25}" transform="rotate(${(offset / circ) * 360} 90 90)"/>`;
         offset += dash;
-        legH += `<div class="leg-item"><div class="leg-dot" style="background:${color}"></div><div class="leg-label">${catIcon(cat)} ${cat}</div><div class="leg-val">${fmt(val)}</div></div>`;
+        legH += `<div class="leg-item"><div class="leg-dot" style="background:${color}"></div><div class="leg-label">${catIcon(cat)} ${esc(cat)}</div><div class="leg-val">${fmt(val)}</div></div>`;
       });
       svg.innerHTML = svgH; legend.innerHTML = legH;
     }
@@ -689,7 +730,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
       const grand = Object.values(catMap).reduce((s, v) => s + v.total, 0);
       el.innerHTML = Object.entries(catMap).sort((a, b) => b[1].total - a[1].total).map(([cat, data]) => {
         const pct = grand > 0 ? (data.total / grand * 100) : 0, isA = data.type === 'asset', bc = isA ? '#16a34a' : '#dc2626';
-        return `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><div style="font-size:.8rem;font-weight:600;color:var(--sl900)">${catIcon(cat)} ${cat}</div><div style="font-size:.8rem;font-weight:700;color:${bc}">${fmt(data.total)}</div></div><div style="height:6px;background:var(--sl200);border-radius:4px;overflow:hidden"><div style="height:100%;width:${pct.toFixed(1)}%;background:${bc};border-radius:4px;transition:width .6s"></div></div><div style="font-size:.69rem;color:var(--sl500);margin-top:3px">${data.count} item${data.count !== 1 ? 's' : ''} · ${pct.toFixed(1)}%</div></div>`;
+        return `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><div style="font-size:.8rem;font-weight:600;color:var(--sl900)">${catIcon(cat)} ${esc(cat)}</div><div style="font-size:.8rem;font-weight:700;color:${bc}">${fmt(data.total)}</div></div><div style="height:6px;background:var(--sl200);border-radius:4px;overflow:hidden"><div style="height:100%;width:${pct.toFixed(1)}%;background:${bc};border-radius:4px;transition:width .6s"></div></div><div style="font-size:.69rem;color:var(--sl500);margin-top:3px">${data.count} item${data.count !== 1 ? 's' : ''} · ${pct.toFixed(1)}%</div></div>`;
       }).join('');
     }
 
@@ -703,7 +744,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
       const slice = items.slice((listPage - 1) * LIST_PER_PAGE, listPage * LIST_PER_PAGE), isAsset = listModalType === 'asset';
       const body = document.getElementById('lmBody');
       if (!slice.length) { body.innerHTML = `<div class="empty-state" style="padding:40px 0"><div class="empty-icon">🔍</div><p>No entries found.</p></div>`; }
-      else { body.innerHTML = `<div class="lm-table-header"><div class="lm-th">Name</div><div class="lm-th">Category</div><div class="lm-th">Date</div><div class="lm-th" style="text-align:right">Value</div></div>` + slice.map(item => `<div class="lm-row" onclick="openDetailModal(${item.id});closeListModal()"><div><div class="lm-row-name" title="${item.name}">${item.name}${item.linked_liab_id && isAsset ? '<span class="loan-tag" style="margin-left:6px;font-size:.62rem">loan</span>' : ''}</div><div class="lm-row-cat">${item.category}</div></div><div class="lm-row-cat">${catIcon(item.category)} ${item.category}</div><div class="lm-row-date">${item.start_date || item.created_at || '—'}</div><div class="lm-row-val" style="color:${isAsset ? 'var(--g)' : 'var(--r)'}">${fmt(item.current_value)}</div></div>`).join(''); }
+      else { body.innerHTML = `<div class="lm-table-header"><div class="lm-th">Name</div><div class="lm-th">Category</div><div class="lm-th">Date</div><div class="lm-th" style="text-align:right">Value</div></div>` + slice.map(item => `<div class="lm-row" onclick="openDetailModal(${item.id});closeListModal()"><div><div class="lm-row-name" title="${esc(item.name)}">${esc(item.name)}${item.linked_liab_id && isAsset ? '<span class="loan-tag" style="margin-left:6px;font-size:.62rem">loan</span>' : ''}</div><div class="lm-row-cat">${esc(item.category)}</div></div><div class="lm-row-cat">${catIcon(item.category)} ${esc(item.category)}</div><div class="lm-row-date">${esc(item.start_date || item.created_at || '—')}</div><div class="lm-row-val" style="color:${isAsset ? 'var(--g)' : 'var(--r)'}">${fmt(item.current_value)}</div></div>`).join(''); }
       document.getElementById('lmFooterInfo').textContent = `${total} total · Page ${listPage}/${pages}`;
       const el = document.getElementById('lmPagination'); if (pages <= 1) { el.innerHTML = ''; return; }
       let h = `<button class="pg-btn" onclick="listPage--;renderListModal()" ${listPage === 1 ? 'disabled' : ''}>‹</button>`;
@@ -720,14 +761,14 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
         const isA = itemLocal.entry_type === 'asset';
         document.getElementById('detailModalBox').innerHTML = `
       <div class="dm-header"><div>
-        <div class="dm-badge ${isA ? 'asset-badge' : 'liab-badge'}">${isA ? 'ASSET' : 'LIABILITY'} · ${itemLocal.category}</div>
-        <div class="dm-name">${itemLocal.name}</div>
+        <div class="dm-badge ${isA ? 'asset-badge' : 'liab-badge'}">${isA ? 'ASSET' : 'LIABILITY'} · ${esc(itemLocal.category)}</div>
+        <div class="dm-name">${esc(itemLocal.name)}</div>
         <div class="dm-val ${isA ? 'asset-val' : 'liab-val'}">${fmt(itemLocal.current_value)}</div>
         <div class="dm-sub">Sample data · Log in to add real entries</div>
       </div><button class="modal-close" onclick="closeDetailModal()">✕</button></div>
       <div class="dm-body"><div class="dm-section"><div class="dm-section-title">Details</div>
         <div class="dm-grid">
-          <div class="dm-field"><div class="dm-field-label">Category</div><div class="dm-field-value">${itemLocal.category}</div></div>
+          <div class="dm-field"><div class="dm-field-label">Category</div><div class="dm-field-value">${esc(itemLocal.category)}</div></div>
           <div class="dm-field ${isA ? 'success' : 'highlight'}"><div class="dm-field-label">Value</div><div class="dm-field-value">${fmt(itemLocal.current_value)}</div></div>
         </div>
         <div style="margin-top:16px;padding:12px;background:var(--ind-l);border-radius:10px;font-size:.82rem;color:var(--ind);text-align:center">
@@ -749,7 +790,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
 
     function renderDetailModal(item) {
       const isAsset = item.entry_type === 'asset', m = item.raw_meta || {}, d = item.detail || {};
-      const f = (label, val, cls = '') => val && val !== '0' && val !== '₹0' ? `<div class="dm-field ${cls}"><div class="dm-field-label">${label}</div><div class="dm-field-value">${val}</div></div>` : '';
+      const f = (label, val, cls = '') => val && val !== '0' && val !== '₹0' ? `<div class="dm-field ${cls}"><div class="dm-field-label">${label}</div><div class="dm-field-value">${esc(val)}</div></div>` : '';
       let fieldsHtml = '';
       switch (item.category) {
         case 'Gold & Jewellery': fieldsHtml = `<div class="dm-grid">${f('Metal', d.metal_type)}${f('Karat', d.karat)}${f('Weight', d.weight_g + 'g')}${f('Rate/g', fmt(d.rate_per_g))}</div>`; break;
@@ -771,10 +812,10 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
       }
       document.getElementById('detailModalBox').innerHTML = `
     <div class="dm-header"><div>
-      <div class="dm-badge ${isAsset ? 'asset-badge' : 'liab-badge'}">${isAsset ? 'ASSET' : 'LIABILITY'} · ${item.category}</div>
-      <div class="dm-name">${item.name}</div>
+      <div class="dm-badge ${isAsset ? 'asset-badge' : 'liab-badge'}">${isAsset ? 'ASSET' : 'LIABILITY'} · ${esc(item.category)}</div>
+      <div class="dm-name">${esc(item.name)}</div>
       <div class="dm-val ${isAsset ? 'asset-val' : 'liab-val'}">${fmt(item.current_value)}</div>
-      <div class="dm-sub">Added ${item.created_at}${item.start_date ? ' · Since ' + item.start_date : ''}</div>
+      <div class="dm-sub">Added ${esc(item.created_at)}${item.start_date ? ' · Since ' + esc(item.start_date) : ''}</div>
     </div><button class="modal-close" onclick="closeDetailModal()">✕</button></div>
     <div class="dm-body"><div class="dm-section"><div class="dm-section-title">Details</div>${fieldsHtml || '<p style="color:var(--sl500);font-size:.82rem">No additional details stored.</p>'}</div>${loanSection}</div>
     <div class="dm-actions">
@@ -1454,14 +1495,14 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
       const intType = getRadioVal('intTypeGroup') || 'reducing';
       if (!principal || !rate) return;
       const fd = new FormData(); fd.append('principal', principal); fd.append('principal_paid', paid); fd.append('interest_rate', rate); fd.append('rate_period', rPeriod); fd.append('interest_type', intType); fd.append('tenure_months', tenure || 0);
-      try { const res = await fetch(`${API}/networth/compute/loan`, { method: 'POST', body: fd }); const data = await res.json(); computedValue = data.outstanding; document.getElementById('loanOutstanding').textContent = fmt(data.outstanding); document.getElementById('loanEmi').textContent = data.emi_amount > 0 ? fmt(data.emi_amount) : '—'; document.getElementById('loanMonthlyInt').textContent = fmt(data.monthly_interest); document.getElementById('loanComputed').style.display = 'block'; } catch (e) { }
+      try { const res = await fetch(`${API}/networth/compute/loan`, { method: 'POST', body: fd }); const data = await res.json(); computedValue = data.outstanding; setCalc('loanOutstanding', data.outstanding); setCalc('loanEmi', data.emi_amount, data.emi_amount > 0 ? fmt(data.emi_amount) : '—'); document.getElementById('loanMonthlyInt').textContent = fmt(data.monthly_interest); document.getElementById('loanComputed').style.display = 'block'; } catch (e) { }
     }
     function updateEmiCalc() {
       const total = parseFloat(document.getElementById('fEmiTotal')?.value) || 0;
       const emi = parseFloat(document.getElementById('fEmiAmount')?.value) || 0;
       const months = parseInt(document.getElementById('fEmiTotalMonths')?.value) || 0;
       const paid = parseInt(document.getElementById('fEmiPaidMonths')?.value) || 0;
-      if (total > 0 && emi > 0 && months > 0) { const paidAmt = emi * paid, outstanding = Math.max(total - paidAmt, 0); computedValue = outstanding; document.getElementById('emiOutstanding').textContent = fmt(outstanding); document.getElementById('emiPaid').textContent = fmt(paidAmt); document.getElementById('emiComputed').style.display = 'block'; }
+      if (total > 0 && emi > 0 && months > 0) { const paidAmt = emi * paid, outstanding = Math.max(total - paidAmt, 0); computedValue = outstanding; setCalc('emiOutstanding', outstanding); document.getElementById('emiPaid').textContent = fmt(paidAmt); document.getElementById('emiComputed').style.display = 'block'; }
       else if (total > 0) { computedValue = total; }
     }
     async function updateMortgageCalc() {
@@ -1478,7 +1519,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
       const rp = getRadioVal('mortLiabRatePeriodGroup') || 'annual';
       if (!loan || !rate) return;
       const fd = new FormData(); fd.append('principal', loan); fd.append('principal_paid', paid); fd.append('interest_rate', rate); fd.append('rate_period', rp); fd.append('interest_type', 'reducing'); fd.append('tenure_months', tenure || 0);
-      try { const res = await fetch(`${API}/networth/compute/loan`, { method: 'POST', body: fd }); const data = await res.json(); computedValue = data.outstanding; document.getElementById('mortLiabOutstanding').textContent = fmt(data.outstanding); document.getElementById('mortLiabEmi').textContent = data.emi_amount > 0 ? fmt(data.emi_amount) : '—'; document.getElementById('mortLiabComputed').style.display = 'block'; } catch (e) { }
+      try { const res = await fetch(`${API}/networth/compute/loan`, { method: 'POST', body: fd }); const data = await res.json(); computedValue = data.outstanding; setCalc('mortLiabOutstanding', data.outstanding); setCalc('mortLiabEmi', data.emi_amount, data.emi_amount > 0 ? fmt(data.emi_amount) : '—'); document.getElementById('mortLiabComputed').style.display = 'block'; } catch (e) { }
     }
     function updateLoanPendingCalc() {
       const total = parseFloat(document.getElementById('fLoanTotalAmt')?.value) || 0, paid = parseFloat(document.getElementById('fLoanPaidAmt')?.value) || 0;
@@ -1526,7 +1567,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
         const res = await fetch(`${API}/networth/ai-classify`, { method: 'POST', body: fd }); const data = await res.json();
         aiClassifyResult = data;
         document.getElementById('aiResultBox').style.display = 'block';
-        document.getElementById('aiResultBox').innerHTML = `<div class="ai-result-box"><div class="ai-res-row"><span class="ai-res-label">Type</span><span class="ai-res-val">${data.entry_type}</span></div><div class="ai-res-row"><span class="ai-res-label">Category</span><span class="ai-res-val">${data.category}</span></div><div class="ai-res-row"><span class="ai-res-label">Name</span><span class="ai-res-val">${data.suggested_name}</span></div><div class="ai-res-row"><span class="ai-res-label">Notes</span><span class="ai-res-val" style="font-weight:400;color:var(--sl500)">${data.notes}</span></div></div>`;
+        document.getElementById('aiResultBox').innerHTML = `<div class="ai-result-box"><div class="ai-res-row"><span class="ai-res-label">Type</span><span class="ai-res-val">${esc(data.entry_type)}</span></div><div class="ai-res-row"><span class="ai-res-label">Category</span><span class="ai-res-val">${esc(data.category)}</span></div><div class="ai-res-row"><span class="ai-res-label">Name</span><span class="ai-res-val">${esc(data.suggested_name)}</span></div><div class="ai-res-row"><span class="ai-res-label">Notes</span><span class="ai-res-val" style="font-weight:400;color:var(--sl500)">${esc(data.notes)}</span></div></div>`;
         showToast('AI classification done!', 'success');
       } catch (e) { showToast('AI classification failed.', 'error'); }
       finally { btn.textContent = '✨ Classify with AI'; btn.disabled = false; }
@@ -1536,12 +1577,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
        COLLECT META & SUBMIT
     ═══════════════════════════════════════════════════════ */
     function readLoanComputedFromDOM() {
-      const loanEl = document.getElementById('loanOutstanding');
-      if (loanEl && loanEl.textContent && loanEl.textContent !== '—') { const v = parseFloat(loanEl.textContent.replace(/[₹,LCr\s]/g, '')); if (v > 0) return v; }
-      const mortEl = document.getElementById('mortLiabOutstanding');
-      if (mortEl && mortEl.textContent && mortEl.textContent !== '—') { const v = parseFloat(mortEl.textContent.replace(/[₹,LCr\s]/g, '')); if (v > 0) return v; }
-      const emiEl = document.getElementById('emiOutstanding');
-      if (emiEl && emiEl.textContent && emiEl.textContent !== '—') { const v = parseFloat(emiEl.textContent.replace(/[₹,LCr\s]/g, '')); if (v > 0) return v; }
+      for (const id of ['loanOutstanding', 'mortLiabOutstanding', 'emiOutstanding']) { const v = readCalc(id); if (v > 0) return v; }
       const ccEl = document.getElementById('fCcOutstanding'); if (ccEl) return parseFloat(ccEl.value) || 0;
       return computedValue;
     }
@@ -1572,16 +1608,16 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
         case 'Tax Refund': meta = { ...meta, refund_amount: gn('fTaxRefundAmt'), expected_date: gv('fTaxExpDate') }; computedValue = meta.refund_amount; endDate = meta.expected_date; break;
         case 'Mortgage Asset': meta = { ...meta, collateral_type: rv('collTypeGroup') || 'Real Estate', collateral_value: gn('fCollValue'), loan_amount: gn('fMortLoanAmt'), principal_paid: gn('fMortPaid'), interest_rate: gn('fMortRate'), rate_period: rv('mortRatePeriodGroup') || 'annual', interest_type: rv('mortIntTypeGroup') || 'reducing', tenure_months: gi('fMortTenure'), lender_name: gv('fMortLender'), start_date: gv('fMortStart'), end_date: gv('fMortEnd'), has_loan: true, loan_category: 'Mortgage Loan', loan_total_amount: gn('fMortLoanAmt'), loan_paid_amount: gn('fMortPaid'), loan_pending_amount: Math.max(gn('fMortLoanAmt') - gn('fMortPaid'), 0), loan_interest_rate: gn('fMortRate'), loan_rate_period: rv('mortRatePeriodGroup') || 'annual', loan_interest_type: rv('mortIntTypeGroup') || 'reducing', loan_emi: 0, loan_start_date: gv('fMortStart'), loan_end_date: gv('fMortEnd'), loan_has_interest: true }; computedValue = meta.collateral_value; startDate = meta.start_date; endDate = meta.end_date; break;
         case 'Home Loan': case 'Personal Loan': case 'Vehicle Loan': case 'Education Loan': case 'Loan': {
-          const loanDom = parseFloat(document.getElementById('loanOutstanding')?.textContent?.replace(/[₹,LCr\s]/g, '') || '0') || 0;
+          const loanDom = readCalc('loanOutstanding');
           const principalAmt = gn('fLoanPrincipal'), paidAmt = gn('fLoanPaid');
-          const outstanding = loanDom > 0 ? loanDom : Math.max(principalAmt - paidAmt, principalAmt);
+          const outstanding = loanDom > 0 ? loanDom : Math.max(principalAmt - paidAmt, 0);
           computedValue = outstanding;
-          meta = { ...meta, loan_type: selCat, principal_original: principalAmt, principal_paid: paidAmt, principal_outstanding: outstanding, interest_rate: gn('fLoanRate'), rate_period: rv('ratePeriodGroup') || 'annual', interest_type: rv('intTypeGroup') || 'reducing', loan_status: rv('loanStatusGroup') || 'current', start_date: gv('fLoanStart'), end_date: gv('fLoanEnd'), tenure_months: gi('fLoanTenure'), emi_amount: parseFloat(document.getElementById('loanEmi')?.textContent?.replace(/[₹,LCr\s]/g, '') || '0') || 0 };
+          meta = { ...meta, loan_type: selCat, principal_original: principalAmt, principal_paid: paidAmt, principal_outstanding: outstanding, interest_rate: gn('fLoanRate'), rate_period: rv('ratePeriodGroup') || 'annual', interest_type: rv('intTypeGroup') || 'reducing', loan_status: rv('loanStatusGroup') || 'current', start_date: gv('fLoanStart'), end_date: gv('fLoanEnd'), tenure_months: gi('fLoanTenure'), emi_amount: readCalc('loanEmi') };
           startDate = meta.start_date; endDate = meta.end_date; break;
         }
         case 'Credit Card Due': meta = { ...meta, bank_name: gv('fCcBank'), outstanding: gn('fCcOutstanding'), min_due: gn('fCcMinDue'), due_date: gv('fCcDueDate'), interest_rate: gn('fCcRate') || 36 }; computedValue = meta.outstanding; endDate = meta.due_date; break;
         case 'EMI / BNPL': { const eTotal = gn('fEmiTotal'), eEmi = gn('fEmiAmount'), eTotalM = gi('fEmiTotalMonths'), ePaidM = gi('fEmiPaidMonths'); const ePaid = eEmi * ePaidM; computedValue = eEmi > 0 && eTotalM > 0 ? Math.max(eTotal - ePaid, 0) : eTotal; meta = { ...meta, provider: gv('fEmiProvider'), item_name: gv('fEmiItem'), total_amount: eTotal, emi_amount: eEmi, months_total: eTotalM, months_paid: ePaidM, paid_amount: ePaid, start_date: gv('fEmiStart'), end_date: gv('fEmiEnd') }; startDate = meta.start_date; endDate = meta.end_date; break; }
-        case 'Mortgage Loan': { const mlDom = parseFloat(document.getElementById('mortLiabOutstanding')?.textContent?.replace(/[₹,LCr\s]/g, '') || '0') || 0; const mlLoan = gn('fMortLoanAmtL'), mlPaid = gn('fMortPaidL'); computedValue = mlDom > 0 ? mlDom : Math.max(mlLoan - mlPaid, mlLoan); meta = { ...meta, collateral_type: gv('fMortCollateral'), collateral_value: gn('fMortCollValue'), loan_amount: mlLoan, principal_paid: mlPaid, principal_outstanding: computedValue, interest_rate: gn('fMortRateL'), rate_period: rv('mortLiabRatePeriodGroup') || 'annual', interest_type: rv('mortLiabIntTypeGroup') || 'reducing', tenure_months: gi('fMortTenureL'), lender_name: gv('fMortLenderL'), start_date: gv('fMortStartL'), end_date: gv('fMortEndL'), emi_amount: parseFloat(document.getElementById('mortLiabEmi')?.textContent?.replace(/[₹,LCr\s]/g, '') || '0') || 0 }; startDate = meta.start_date; endDate = meta.end_date; break; }
+        case 'Mortgage Loan': { const mlDom = readCalc('mortLiabOutstanding'); const mlLoan = gn('fMortLoanAmtL'), mlPaid = gn('fMortPaidL'); computedValue = mlDom > 0 ? mlDom : Math.max(mlLoan - mlPaid, 0); meta = { ...meta, collateral_type: gv('fMortCollateral'), collateral_value: gn('fMortCollValue'), loan_amount: mlLoan, principal_paid: mlPaid, principal_outstanding: computedValue, interest_rate: gn('fMortRateL'), rate_period: rv('mortLiabRatePeriodGroup') || 'annual', interest_type: rv('mortLiabIntTypeGroup') || 'reducing', tenure_months: gi('fMortTenureL'), lender_name: gv('fMortLenderL'), start_date: gv('fMortStartL'), end_date: gv('fMortEndL'), emi_amount: readCalc('mortLiabEmi') }; startDate = meta.start_date; endDate = meta.end_date; break; }
         case 'Other Asset': case 'Other Liability': meta = { ...meta, other_value: gn('fOtherValue'), description: gv('fOtherDesc'), start_date: gv('fOtherStart'), end_date: gv('fOtherEnd'), ai_type: aiClassifyResult?.entry_type || '', ai_category: aiClassifyResult?.category || '', ai_notes: aiClassifyResult?.notes || '' }; computedValue = meta.other_value; startDate = meta.start_date; endDate = meta.end_date; break;
       }
       return { meta, name, startDate, endDate };
