@@ -1,5 +1,7 @@
 (() => {
   if (document.getElementById('finace-cursor-reflection')) return;
+  // Touch screens have no cursor to follow: skip the effect (saves battery).
+  if (window.matchMedia('(hover: none), (pointer: coarse)').matches) return;
 
   const style = document.createElement('style');
   style.textContent = `

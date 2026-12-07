@@ -1,0 +1,51 @@
+# Finace phone app (Android)
+
+Adds payments to Finace by itself, from:
+
+- **New bank SMS** (needs the SMS permission). Only messages from bank sender ids such as `VK-HDFCBK`;
+  messages from people's phone numbers are ignored, and the inbox is never read.
+- **Payment app notifications** (needs notification access). Only the apps in
+  [`PaymentApps.java`](app/src/main/java/com/finace/companion/PaymentApps.java): Google Pay, PhonePe, Paytm, BHIM,
+  CRED and the main bank apps. Chats and shopping apps are never read.
+
+The phone sends only the amount, debit or credit, who, the time, the reference and the account's last 4 digits.
+It never sends the message itself. Payments wait in a small queue on the phone until they are sent, and are
+deleted from the phone 30 days after that.
+
+## Linking a phone (no password on the phone)
+
+1. On the website: **Profile → Phone app (Android) → Link a phone**. After "Confirm it's you", it shows a code
+   like `K7PM-W2QX` for 10 minutes.
+2. In the app: type the Finace address (for example `finace.example.com`) and the code, then tap **Link this phone**.
+3. The app gets its own phone key, kept encrypted on the phone. The key can only add transactions; it can't sign in
+   or read anything. Removing the phone in Profile stops it at once, and the account owner gets an e-mail when a
+   phone is linked.
+
+This works for accounts with two-step sign-in and for Google sign-in, and the phone never sees the password.
+
+## Build
+
+Open this folder in Android Studio and run the `app` configuration, or:
+
+```
+./gradlew assembleDebug
+```
+
+There is no server address built into the app. For a local test server on your computer, run the backend and type
+`http://10.0.2.2:8000` in the Android emulator (plain `http` works only in debug builds and only for that address).
+
+## Before publishing on Google Play
+
+- **SMS permission.** Google Play only allows `RECEIVE_SMS` for approved uses. Fill in the *Permissions
+  Declaration Form* in Play Console and choose the SMS-based money management exception, with a short video of the
+  feature. If it is refused, remove `RECEIVE_SMS` and ship with notification capture only.
+- **Notification access** needs a clear explanation in the app (it has one) and in the Play listing.
+- **Data safety form:** declare financial info (transactions) collected and sent to your server, encrypted in transit.
+- Sign the release build with your own key; don't commit the keystore.
+
+## Server side
+
+`backend/phone.py`: `POST /phone/link-code` (website), `POST /phone/link`, `POST /phone/sync`, `POST /phone/unlink`,
+`GET /phone/devices`, `DELETE /phone/devices/{id}`. Payments are stored with bank SMS and other manual rows, so every
+insight, the score and the Transactions page include them. The same payment seen as both a bank SMS and a UPI app
+notification is kept once.

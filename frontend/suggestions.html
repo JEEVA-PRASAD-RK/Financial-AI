@@ -4,8 +4,14 @@
 <head>
   <script src="theme-controller.js"></script>
   <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
+  <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="theme-color" content="#0B0B14" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Suggestions — Finace</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="finace-dark.css" />
@@ -1128,8 +1134,7 @@
   <script src="cursor-light.js" defer></script>
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
   <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
-  <link rel="stylesheet" href="cookie-consent.css" />
-  <script src="cookie-consent.js" defer></script>
+  <link rel="stylesheet" href="finace-accent.css" />
 </head>
 <body class="capitalio-page capitalio-suggestions-page">
   <div class="aurora"><div class="aurora-1"></div><div class="aurora-2"></div><div class="aurora-3"></div></div>
@@ -1284,13 +1289,14 @@
 
   <script>
     (function() {
-      const API = 'http://127.0.0.1:8000';
+      const API = window.FINACE_API_BASE || 'http://127.0.0.1:8000';
+      const esc = value => window.finaceUI ? window.finaceUI.escapeHtml(value) : String(value ?? '');
       let currentUser = null;
       let allSuggestions = [];
       let suggestionToDelete = null;
       let currentPopupSuggestion = '';
       let popupEnabled = true;
-      const MAX_SUGGESTIONS = 5;
+      let MAX_SUGGESTIONS = 5;
 
       function canAddSuggestion() {
         return allSuggestions.length < MAX_SUGGESTIONS;
@@ -1404,9 +1410,13 @@
 
         try {
           const response = await fetch(`${API}/suggestions/${currentUser.id}`);
+          if (!response.ok) throw new Error(`Request failed (${response.status})`);
           const data = await response.json();
+          if (Number.isInteger(data.limit) && data.limit > 0) MAX_SUGGESTIONS = data.limit;
 
-          allSuggestions = (data.suggestions || []).slice(0, MAX_SUGGESTIONS);
+          // Show everything (older versions hid items past the limit, so they
+          // could never be deleted).
+          allSuggestions = data.suggestions || [];
           updateLimitNotice();
           renderSuggestions(allSuggestions);
 
@@ -1440,6 +1450,7 @@
         if (!dateString) return 'Recently';
 
         const date = new Date(dateString);
+        if (Number.isNaN(date.getTime())) return 'Recently';
         const now = new Date();
 
         const dateOnly = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -1536,12 +1547,12 @@
               <div class="card-header" onclick="toggleExpand(${suggestion.id}, this)">
                 <div class="card-icon ${getIconClass(suggestion.type, suggestion.source)}">${icon}</div>
                 <div class="card-content">
-                  <span class="card-badge ${getBadgeClass(suggestion.type, suggestion.source)}">${badge}</span>
-                  <div class="card-text">${previewText}</div>
+                  <span class="card-badge ${getBadgeClass(suggestion.type, suggestion.source)}">${esc(badge)}</span>
+                  <div class="card-text">${esc(previewText)}</div>
                   <div class="card-meta">
-                    <span class="meta-item">📅 ${formatDate(suggestion.created_at)}</span>
+                    <span class="meta-item">📅 ${formatDate(suggestion.created_at_iso || suggestion.created_at)}</span>
                     <span class="meta-dot">•</span>
-                    <span class="source-tag ${sourceClass}">${sourceFormatted}</span>
+                    <span class="source-tag ${sourceClass}">${esc(sourceFormatted)}</span>
                   </div>
                 </div>
                 <div class="card-actions" onclick="event.stopPropagation()">
@@ -1793,12 +1804,7 @@
       window.confirmDelete = confirmDelete;
 
       function injectGuestBanner() {
-        if (document.getElementById('guest-banner')) return;
-        const b = document.createElement('div');
-        b.id = 'guest-banner';
-        b.style.cssText = 'position:sticky;top:0;z-index:9998;background:linear-gradient(90deg,#4f46e5,#7c3aed);color:#fff;padding:9px 18px;display:flex;align-items:center;justify-content:space-between;font-family:Inter,sans-serif;font-size:.82rem;font-weight:600;box-shadow:0 2px 12px rgba(79,70,229,.35);flex-wrap:wrap;gap:8px;';
-        b.innerHTML = '<span>log in to save and view your own Suggestions.</span><div style="display:flex;align-items:center;gap:10px"><a href="Home.html" style="padding:6px 16px;border-radius:7px;border:1.5px solid rgba(255,255,255,.5);background:rgba(255,255,255,.15);color:#fff;font-family:Inter,sans-serif;font-size:.78rem;font-weight:700;text-decoration:none;white-space:nowrap">Login →</a><button onclick="this.closest(\'#guest-banner\').remove()" style="background:none;border:none;color:rgba(255,255,255,.6);cursor:pointer;font-size:1rem;padding:2px 4px">✕</button></div>';
-        document.querySelector('.main').prepend(b);
+        window.finaceUI?.showGuestBanner("You're viewing examples. Sign in to save and manage your own suggestions.");
       }
 
       document.addEventListener('DOMContentLoaded', () => {

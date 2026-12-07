@@ -146,11 +146,18 @@
 
   var motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
   var still = motionPreference.matches, animationFrame = 0;
-  function loop() {
+  // Phones: half the frame rate and 1x pixels, so the sign-in page stays light.
+  var lowPower = matchMedia('(max-width: 640px), (pointer: coarse)').matches;
+  var minGap = lowPower ? 1000 / 30 : 0, lastDraw = 0;
+  function loop(now) {
     animationFrame = 0;
-    frame();
+    if (document.hidden) return; // resumed by visibilitychange
+    if (!minGap || !now || now - lastDraw >= minGap) { lastDraw = now || 0; frame(); }
     if (!still) animationFrame = requestAnimationFrame(loop);
   }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !still && !animationFrame) loop();
+  });
   function updateMotionPreference(event) {
     still = event.matches;
     if (still) {
@@ -160,7 +167,7 @@
     } else if (!animationFrame) loop();
   }
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     W = innerWidth; H = innerHeight;
     cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (still) frame();

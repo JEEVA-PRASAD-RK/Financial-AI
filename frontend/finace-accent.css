@@ -1,0 +1,321 @@
+/* finace-accent.css — Finace's look: "Night Neon".
+   Loaded last on every app page, so it sits on top of app-shell.css and
+   theme-common.css. Night background, electric lime for what you act on
+   (main buttons, the current page, progress, streaks), violet for hero
+   cards and the score, teal for money in and pink for money out.
+   Fonts: Unbounded for headings and big numbers, Inter for everything else,
+   Baloo 2 / Baloo Thambi 2 for Hindi and Tamil. */
+@import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Baloo+2:wght@500;600;700&family=Baloo+Thambi+2:wght@500;600;700&display=swap');
+
+html[data-theme="dark"]:root, html:not([data-theme]):root {
+  --accent: #C8F541;
+  --accent-strong: #D6FA6E;
+  --accent-ink: #0B0B14;
+  --accent-soft: rgba(200,245,65,.12);
+  --accent-line: rgba(200,245,65,.45);
+  --accent-grad: linear-gradient(135deg, #DBFF73 0%, #B8EC2E 100%);
+  --accent-grad-hover: linear-gradient(135deg, #E6FF94 0%, #C8F541 100%);
+  --accent-glow: 0 8px 26px rgba(200,245,65,.26);
+  --hero: #6D4AFF;
+  --hero-grad: linear-gradient(140deg, #7B5CFF 0%, #5B37F0 100%);
+  --ring: #8F75FF;
+  --festive: #FF9F43;
+  --festive-soft: rgba(255,159,67,.13);
+}
+html[data-theme="light"]:root {
+  --accent: #5B37F0;
+  --accent-strong: #4A26DB;
+  --accent-ink: #FFFFFF;
+  --accent-soft: rgba(91,55,240,.10);
+  --accent-line: rgba(91,55,240,.34);
+  --accent-grad: linear-gradient(135deg, #7357FF 0%, #5B37F0 100%);
+  --accent-grad-hover: linear-gradient(135deg, #8169FF 0%, #4A26DB 100%);
+  --accent-glow: 0 8px 22px rgba(91,55,240,.26);
+  --hero: #5B37F0;
+  --hero-grad: linear-gradient(140deg, #7357FF 0%, #4A26DB 100%);
+  --ring: #6D4AFF;
+  --festive: #B25E0B;
+  --festive-soft: rgba(178,94,11,.10);
+}
+
+/* ── Night Neon surfaces (feeds theme-common.css's page tokens) ── */
+html[data-theme="dark"] body.capitalio-page {
+  --cap-canvas: #0B0B14;
+  --cap-panel: #10101E;
+  --cap-surface: #16162B;
+  --cap-raised: #1C1C36;
+  --cap-hover: #232342;
+  --cap-border: #2E2E50;
+  --cap-edge: #3B3B66;
+  --cap-text: #F4F3FF;
+  --cap-secondary: #CFCDEA;
+  --cap-muted: #AAA8CC;
+  --cap-accent: #C8F541;
+  --cap-accent-hover: #D6FA6E;
+  --cap-accent-soft: rgba(200,245,65,.10);
+  --cap-positive: #3DDBB0;
+  --cap-negative: #FF7A9A;
+  --cap-warning: #FFC24D;
+  --cap-dot: rgba(170,168,204,.10);
+  --cap-field: #10101F;
+  --cap-icon: linear-gradient(180deg,#2C2C52,#1C1C36);
+  --cap-card: linear-gradient(160deg,#1A1A33 0%,#16162B 55%,#13132A 100%);
+  --cap-card-shadow: 0 10px 28px rgba(0,0,0,.40),0 1px 2px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.05);
+  --cap-hover-shadow: 0 16px 38px rgba(0,0,0,.5),0 0 0 1px rgba(200,245,65,.10),inset 0 1px 0 rgba(255,255,255,.07);
+  --cap-nav: rgba(11,11,20,.84);
+  --cap-glow: radial-gradient(ellipse 60% 45% at 88% -12%,rgba(109,74,255,.22),transparent 62%),radial-gradient(ellipse 45% 35% at -5% 105%,rgba(200,245,65,.05),transparent 60%);
+  --cap-btn: linear-gradient(135deg,#DBFF73,#B8EC2E);
+  --cap-btn-hover: linear-gradient(135deg,#E6FF94,#C8F541);
+  --cap-on-btn: #0B0B14;
+  --cap-focus: #C8F541;
+  --ds-chart-1: #C8F541; --ds-chart-2: #8F75FF; --ds-chart-3: #4CC3FF; --ds-chart-4: #FF9F43;
+  --ds-chart-5: #3DDBB0; --ds-chart-6: #FF7A9A; --ds-chart-7: #AAA8CC;
+}
+html[data-theme="light"] body.capitalio-page {
+  --cap-canvas: #ECEBF6;
+  --cap-panel: #F4F3FB;
+  --cap-surface: #FFFFFF;
+  --cap-raised: #F4F3FB;
+  --cap-hover: #ECEAF8;
+  --cap-border: #D6D4EA;
+  --cap-edge: #B9B6D6;
+  --cap-text: #14132B;
+  --cap-secondary: #3D3B5C;
+  --cap-muted: #57557A;
+  --cap-accent: #5B37F0;
+  --cap-accent-hover: #4A26DB;
+  --cap-accent-soft: rgba(91,55,240,.08);
+  --cap-positive: #0B7F60;
+  --cap-negative: #C8325A;
+  --cap-warning: #965A00;
+  --cap-dot: rgba(61,59,92,.14);
+  --cap-field: #FBFBFF;
+  --cap-card: linear-gradient(160deg,#FFFFFF 0%,#FBFAFF 60%,#F5F4FC 100%);
+  --cap-nav: rgba(250,250,255,.86);
+  --cap-glow: radial-gradient(ellipse 60% 45% at 88% -12%,rgba(109,74,255,.14),transparent 62%);
+  --cap-btn: linear-gradient(135deg,#7357FF,#5B37F0);
+  --cap-btn-hover: linear-gradient(135deg,#8169FF,#4A26DB);
+  --cap-on-btn: #FFFFFF;
+  --cap-focus: #5B37F0;
+}
+
+/* ── Night Neon type. The :not(#nn) lifts these over the older per-page font rules. ── */
+html[data-theme] body.capitalio-page:not(#nn),
+html[data-theme] body.capitalio-page:not(#nn) :not(code, pre, kbd, samp) {
+  font-family: 'Inter', 'Baloo 2', 'Baloo Thambi 2', system-ui, sans-serif !important;
+}
+html[data-theme] body.capitalio-page:not(#nn) :is(h1, .top-nav-title, .page-header h1, .modal-title, .be-title, .sb-name, .nn-display) {
+  font-family: 'Unbounded', 'Baloo 2', 'Baloo Thambi 2', 'Inter', sans-serif !important;
+  font-weight: 600 !important;
+  letter-spacing: -.015em !important;
+}
+html[data-theme] body.capitalio-page:not(#nn) :is(.sum-val, .profile-stat-value, .metric-value, .net-worth-value, .calc-res-val, .sk-num, .nn-num) {
+  font-family: 'Unbounded', 'Inter', sans-serif !important;
+  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em !important;
+}
+html[lang="hi"] body.capitalio-page:not(#nn) :is(h1, .top-nav-title, .page-header h1, .modal-title, .be-title, .card-title) { font-family: 'Baloo 2', 'Unbounded', sans-serif !important; }
+html[lang="ta"] body.capitalio-page:not(#nn) :is(h1, .top-nav-title, .page-header h1, .modal-title, .be-title, .card-title) { font-family: 'Baloo Thambi 2', 'Unbounded', sans-serif !important; }
+
+/* Cards: rounder, as in the Night Neon design. */
+html[data-theme] body.capitalio-page :is(.card, .sum-card, .ch-card, .profile-card) { border-radius: 22px !important; }
+
+/* Hero cards and the score use violet. */
+html[data-theme] body.capitalio-page :is(.pulse-hero, .nn-hero) {
+  border-color: transparent !important;
+  background: var(--hero-grad) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 18px 44px rgba(91,55,240,.32), inset 0 1px 0 rgba(255,255,255,.18) !important;
+}
+html[data-theme] body.capitalio-page :is(.pulse-hero, .nn-hero) {
+  /* Everything inside reads on violet, in both themes: white text, lime actions. */
+  --tx-pri: #FFFFFF;
+  --tx-sec: rgba(255,255,255,.86);
+  --tx-muted: rgba(255,255,255,.78);
+  --border: rgba(255,255,255,.22);
+  --accent: #C8F541;
+  --accent-strong: #E2FF8A;
+  --accent-ink: #0B0B14;
+  --accent-soft: rgba(255,255,255,.14);
+  --accent-line: rgba(200,245,65,.55);
+  --accent-grad: linear-gradient(135deg, #DBFF73 0%, #B8EC2E 100%);
+  --accent-grad-hover: linear-gradient(135deg, #E6FF94 0%, #C8F541 100%);
+  --accent-glow: 0 8px 24px rgba(11,11,20,.28);
+  --green: #B8FFE9;
+  --red: #FFD0DB;
+}
+html[data-theme] body.capitalio-page .pulse-hero .pulse-net { background: none; -webkit-text-fill-color: #FFFFFF; color: #FFFFFF; }
+html[data-theme] body.capitalio-page .pulse-hero .pulse-net.neg { -webkit-text-fill-color: #FFD0DB; }
+html[data-theme] body.capitalio-page .pulse-hero .pulse-link { color: #FFFFFF !important; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,.45); }
+html[data-theme] body.capitalio-page .pulse-hero .pulse-link:hover { color: #E2FF8A !important; }
+
+html[data-theme]:root {
+  /* Feed the accent into the tokens existing components already use. */
+  --theme-accent: var(--accent);
+  --theme-accent-hover: var(--accent-strong);
+  --theme-accent-text: var(--accent);
+  --theme-accent-soft: var(--accent-soft);
+  --theme-accent-line: var(--accent-line);
+  --theme-on-accent: var(--accent-ink);
+  --theme-focus: var(--accent);
+  --btn-bg: var(--accent-grad);
+  --btn-bg-hover: var(--accent-grad-hover);
+  --btn-border: var(--accent-line);
+  --teal-glow: var(--accent-glow);
+  --violet: var(--accent);
+  --violet-dim: var(--accent-soft);
+}
+
+/* ── Main buttons ── */
+html[data-theme] body.capitalio-page :is(.upload-btn, .be-save, .modal-btn-primary, .btn-yes, .auth-submit:not(.danger-submit), .save-btn) {
+  border: 1px solid var(--accent-line) !important;
+  background: var(--accent-grad) !important;
+  color: var(--accent-ink) !important;
+  box-shadow: var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.35) !important;
+  transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease, filter .2s ease !important;
+}
+html[data-theme] body.capitalio-page :is(.upload-btn, .be-save, .modal-btn-primary, .btn-yes, .auth-submit:not(.danger-submit), .save-btn):hover:not(:disabled) {
+  background: var(--accent-grad-hover) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 32px rgba(125,108,246,.45), inset 0 1px 0 rgba(255,255,255,.4) !important;
+}
+html[data-theme] body.capitalio-page .upload-btn { position: relative; overflow: hidden; }
+html[data-theme] body.capitalio-page .upload-btn::after {
+  position: absolute; inset: -40% auto -40% -60%; width: 40%; content: "";
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.45), transparent);
+  transform: skewX(-18deg); animation: faShine 5.5s ease-in-out 1.2s infinite; pointer-events: none;
+}
+@keyframes faShine { 0%, 70% { left: -60%; } 100% { left: 130%; } }
+
+/* ── Current page in the sidebar ── */
+html[data-theme] body.capitalio-page .sb-nav .nav-item.active {
+  position: relative;
+  border-color: var(--accent-line) !important;
+  background: linear-gradient(90deg, var(--accent-soft), transparent 85%), var(--cap-card, var(--card-bg)) !important;
+  color: var(--tx-pri, var(--cap-text)) !important;
+}
+html[data-theme] body.capitalio-page .sb-nav .nav-item.active .nav-icon { color: var(--accent); stroke: var(--accent); }
+html[data-theme] body.capitalio-page .sb-nav .nav-item.active::before {
+  position: absolute; top: 9px; bottom: 9px; left: -1px; width: 3px; border-radius: 3px; content: "";
+  background: var(--accent-grad); box-shadow: 0 0 12px var(--accent);
+}
+@media (max-width: 860px) {
+  html[data-theme] body.capitalio-page .sb-nav .nav-item.active::before { top: auto; right: 10px; bottom: 2px; left: 10px; width: auto; height: 2px; }
+}
+
+/* ── Highlights ── */
+html[data-theme] body.capitalio-page :is(.tx-filter-btn, .pg-btn).active {
+  border-color: var(--accent-line) !important; background: var(--accent-soft) !important; color: var(--tx-pri) !important;
+}
+html[data-theme] body.capitalio-page .sum-card.accent { border-color: var(--accent-line); }
+html[data-theme] body.capitalio-page .sum-card.accent .sum-icon,
+html[data-theme] body.capitalio-page .fa-accent-icon { background: var(--accent-grad); color: var(--accent-ink); border-color: var(--accent-line); }
+html[data-theme] body.capitalio-page :is(.goal-bar-fill, .bar-fill.fa-accent) { box-shadow: 0 0 10px -2px currentColor; }
+html[data-theme] body.capitalio-page .page-header-left h1 .name-teal { color: var(--accent) !important; }
+html[data-theme] body.capitalio-page :is(button, a, input, select, textarea, [tabindex]):focus-visible { outline-color: var(--accent); }
+html[data-theme] body.capitalio-page .ai-advisor-fab span { color: var(--accent) !important; }
+html[data-theme] body.capitalio-page .ai-advisor-fab { border-color: var(--accent-line) !important; }
+.fc-bar { fill: var(--accent) !important; }
+.fc-line { stroke: var(--accent) !important; }
+.fc-area { fill: var(--accent) !important; opacity: .12 !important; }
+.fc-dot { fill: var(--accent) !important; }
+
+/* ── Motion: cards rise in one after another; numbers count up ── */
+@keyframes faRise { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+.fa-rise { animation: faRise .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--fa-i, 0) * 60ms); }
+.fa-counting { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .fa-rise { animation: none; }
+  html[data-theme] body.capitalio-page .upload-btn::after { animation: none; display: none; }
+}
+
+/* ── Celebration ── */
+.fa-confetti { position: fixed; inset: 0; z-index: 20000; pointer-events: none; }
+.fa-cheer {
+  position: fixed; left: 50%; top: 22%; z-index: 20001; display: flex; align-items: center; gap: 12px;
+  max-width: min(92vw, 440px); padding: 14px 20px; border: 1px solid var(--accent-line); border-radius: 16px;
+  background: var(--card-bg, #11151C); box-shadow: var(--accent-glow), 0 20px 60px rgba(0,0,0,.4);
+  color: var(--tx-pri); font-size: .92rem; font-weight: 600; transform: translate(-50%, 0);
+  animation: faCheer 3.6s cubic-bezier(.2,.8,.2,1) both; pointer-events: none;
+}
+.fa-cheer b { font-size: 1.5rem; }
+@keyframes faCheer {
+  0% { opacity: 0; transform: translate(-50%, 14px) scale(.92); }
+  12%, 82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -8px) scale(.98); }
+}
+
+/* ── Character: category tiles and illustrated empty states ── */
+.fa-cat {
+  display: inline-grid; flex: 0 0 auto; place-items: center; width: var(--fa-size, 34px); height: var(--fa-size, 34px);
+  border: 1px solid color-mix(in srgb, var(--fa-hue, #8590A0) 34%, transparent); border-radius: 10px;
+  background: color-mix(in srgb, var(--fa-hue, #8590A0) 16%, transparent); font-size: calc(var(--fa-size, 34px) * .48); line-height: 1;
+}
+.fa-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 26px 16px; color: var(--tx-sec); font-size: .82rem; text-align: center; line-height: 1.5; }
+.fa-empty svg { width: 112px; height: 84px; }
+.fa-empty strong { color: var(--tx-pri); font-size: .92rem; font-weight: 600; }
+.fa-empty a { color: var(--accent); font-weight: 600; }
+.fa-art-line { fill: none; stroke: var(--tx-muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.fa-art-fill { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; }
+.fa-art-dot { fill: var(--accent); }
+.fa-art-float { animation: faFloat 3.4s ease-in-out infinite; transform-origin: center; }
+@keyframes faFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .fa-art-float { animation: none; } }
+
+/* ── Streak card (Home and Challenges) ── */
+.sk-card { display: flex; gap: 16px; align-items: flex-start; }
+.sk-flame { display: grid; flex: 0 0 64px; width: 64px; height: 64px; place-items: center; border-radius: 18px;
+  background: radial-gradient(circle at 50% 70%, rgba(255,153,51,.35), transparent 70%), var(--accent-soft); font-size: 2rem;
+  box-shadow: inset 0 0 0 1px var(--accent-line); }
+.sk-growing .sk-flame { animation: skFlicker 2.6s ease-in-out infinite; }
+.sk-cooling .sk-flame { background: radial-gradient(circle at 50% 70%, rgba(90,169,230,.32), transparent 70%), var(--accent-soft); }
+@keyframes skFlicker { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.06) rotate(-2deg); } 70% { transform: scale(.98) rotate(1deg); } }
+.sk-body { flex: 1; min-width: 0; }
+.sk-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sk-num { color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: 2.2rem; font-weight: 700; line-height: 1; }
+.sk-num span { color: var(--tx-sec); font-family: 'Outfit', sans-serif; font-size: .95rem; font-weight: 500; }
+.sk-freezes { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-hover); color: var(--tx-pri); font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.sk-status { margin: 8px 0 10px; color: var(--tx-sec); font-size: .82rem; line-height: 1.45; }
+.sk-dots { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 5px; max-width: 420px; }
+.sk-dot { height: 12px; border-radius: 4px; background: var(--green); opacity: .85; }
+.sk-dot.frozen { background: #5AA9E6; }
+.sk-dot.over { background: var(--red); opacity: .7; }
+.sk-meta { margin-top: 8px; color: var(--tx-muted); font-size: .72rem; }
+.sk-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.sk-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px dashed var(--border2); border-radius: 999px; color: var(--tx-muted); font-size: .78rem; font-weight: 600; filter: grayscale(1); opacity: .65; }
+.sk-badge.earned { border-style: solid; border-color: var(--accent-line); background: var(--accent-soft); color: var(--tx-pri); filter: none; opacity: 1; }
+.sk-next { margin-top: 12px; color: var(--tx-sec); font-size: .78rem; }
+.sk-track { height: 7px; margin-top: 6px; overflow: hidden; border-radius: 99px; background: var(--bg-hover); max-width: 420px; }
+.sk-fill { height: 100%; border-radius: 99px; background: var(--accent-grad); }
+.sk-empty p { margin: 6px 0 0; color: var(--tx-sec); font-size: .82rem; line-height: 1.5; }
+.sk-card.compact .sk-num { font-size: 1.8rem; }
+@media (max-width: 520px) { .sk-flame { flex-basis: 48px; width: 48px; height: 48px; font-size: 1.5rem; } }
+@media (prefers-reduced-motion: reduce) { .sk-growing .sk-flame { animation: none; } }
+
+/* ── Challenge cards ── */
+.ch-card { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius, 14px); background: var(--card-bg); box-shadow: var(--sh-card); }
+.ch-card.active { border-color: var(--accent-line); }
+.ch-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ch-title { color: var(--tx-pri); font-size: .95rem; font-weight: 600; line-height: 1.35; }
+.ch-save { flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; background: var(--green-dim); color: var(--green); font-size: .74rem; font-weight: 700; white-space: nowrap; }
+.ch-detail, .ch-when { color: var(--tx-sec); font-size: .78rem; line-height: 1.45; }
+.ch-when { color: var(--tx-muted); }
+.ch-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--bg-hover); }
+.ch-fill { height: 100%; border-radius: 99px; background: var(--accent-grad); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+.ch-fill.bad { background: var(--red); }
+.ch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ch-members { display: flex; flex-wrap: wrap; gap: 6px; }
+.ch-member { padding: 3px 9px; border-radius: 999px; background: var(--bg-hover); color: var(--tx-sec); font-size: .72rem; }
+.ch-member.completed { background: var(--green-dim); color: var(--green); }
+.ch-member.failed { background: var(--red-dim); color: var(--red); }
+.ch-pill { padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--tx-pri); font-size: .7rem; font-weight: 600; }
+
+/* Summary rows on tool pages: text left, action right (cards default to a column). */
+.card.pg-hero { flex-direction: row !important; align-items: center !important; justify-content: space-between !important; }
+@media (max-width: 640px) { .card.pg-hero { flex-direction: column !important; align-items: stretch !important; } }
+
+/* Night Neon: the Finace Score ring is violet (teal when good, amber when low). */
+html[data-theme] body.capitalio-page :is(.score-fill, .score-fill.fair) { stroke: var(--ring); }
+html[data-theme] body.capitalio-page .score-fill.good { stroke: var(--green); }
+html[data-theme] body.capitalio-page .score-fill.low { stroke: var(--amber); }
