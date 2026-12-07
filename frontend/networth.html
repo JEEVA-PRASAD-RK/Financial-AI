@@ -9,7 +9,7 @@
   <script src="finace-motion.js" defer></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-  <meta name="theme-color" content="#0d0f12" />
+  <meta name="theme-color" content="#0B0B14" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Net Worth — Finace</title>
@@ -424,8 +424,6 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
                 <div class="donut-svg-w">
                   <svg viewBox="0 0 180 180" id="donutSvg">
                     <circle cx="90" cy="90" r="70" fill="none" stroke="#f1f5f9" stroke-width="28" />
-                    <text x="90" y="90" text-anchor="middle" dominant-baseline="middle" font-size="13" fill="#94a3b8"
-                      font-family="Inter">No data</text>
                   </svg>
                   <div class="donut-center">
                     <div class="donut-center-val" id="donutVal">—</div>
@@ -711,7 +709,7 @@ html[data-theme="light"] body.capitalio-networth-page { --nw-c1: #5B7592; --nw-c
     function renderDonut() {
       const total = state.total_assets + state.total_liabilities;
       const svg = document.getElementById('donutSvg'), legend = document.getElementById('donutLegend');
-      if (!total) { svg.innerHTML = `<circle cx="90" cy="90" r="70" fill="none" stroke="#f1f5f9" stroke-width="28"/><text x="90" y="90" text-anchor="middle" dominant-baseline="middle" font-size="13" fill="#94a3b8" font-family="Inter">No data</text>`; legend.innerHTML = '<div style="color:var(--sl500);font-size:.82rem">Add entries to see the chart.</div>'; return; }
+      if (!total) { svg.innerHTML = `<circle cx="90" cy="90" r="70" fill="none" stroke="#f1f5f9" stroke-width="28"/>`; legend.innerHTML = '<div style="color:var(--sl500);font-size:.82rem">Add entries to see the chart.</div>'; return; }
       const catMap = {};[...state.assets, ...state.liabilities].forEach(item => { catMap[item.category] = (catMap[item.category] || 0) + item.current_value; });
       const entries = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
       const circ = 2 * Math.PI * 70; let offset = 0, svgH = `<circle cx="90" cy="90" r="70" fill="none" stroke="#f1f5f9" stroke-width="28"/>`, legH = '';

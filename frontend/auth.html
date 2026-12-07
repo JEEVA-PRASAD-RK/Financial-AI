@@ -6,12 +6,12 @@
   <script src="auth-session.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-  <meta name="theme-color" content="#0d0f12" />
+  <meta name="theme-color" content="#0B0B14" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
     <title>Finace — Sign In</title>
     <link
-        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=DM+Mono:wght@400;500&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=DM+Mono:wght@400;500&family=Unbounded:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap"
         rel="stylesheet" />
     <style>
 /* The auth page keeps Finace's theme tokens while borrowing the reference's
@@ -543,6 +543,60 @@ html.fc-open .feature-item { padding:12px 14px; }
   }
 }
 
+
+/* ── Night Neon (the app's look): night background, lime actions, violet glow ── */
+html.lunar[data-theme="dark"] body.auth-page {
+  --page:#0B0B14;
+  --auth-card:rgba(22,22,43,.78);
+  --surface:rgba(35,35,66,.40);
+  --surface-raised:rgba(35,35,66,.62);
+  --surface-deep:rgba(11,11,20,.74);
+  --surface-input:rgba(11,11,20,.50);
+  --field-focus:rgba(35,35,66,.80);
+  --text:#F4F3FF;
+  --secondary:#CFCDEA;
+  --muted:rgba(207,205,234,.74);
+  --steel:#AAA8CC;
+  --border:rgba(170,168,204,.20);
+  --border-soft:rgba(170,168,204,.18);
+  --accent:#C8F541;
+  --accent-strong:#B8EC2E;
+  --accent-soft:#DBFF73;
+  --accent-wash:rgba(200,245,65,.12);
+  --accent-glow:rgba(200,245,65,.14);
+  --success:#3DDBB0;
+  --danger:#FF7A9A;
+  --placeholder:rgba(207,205,234,.56);
+  --action-bg:#C8F541;
+  --action-text:#0B0B14;
+  --action-border:rgba(200,245,65,.6);
+  --rd-accent:#C8F541;
+  --rd-underline:#8F75FF;
+  --rd-body:#CFCDEA;
+  --rd-kicker:#AAA8CC;
+  --rd-tile:rgba(143,117,255,.18);
+  --rd-tile-ink:#C9BBFF;
+  --rd-feature-bg:rgba(22,22,43,.62);
+  --rd-card-bg:linear-gradient(160deg,rgba(30,28,62,.92),rgba(16,16,32,.88));
+  --rd-card-border:rgba(143,117,255,.28);
+  --rd-btn-bg:linear-gradient(135deg,#DBFF73,#B8EC2E);
+  --rd-btn-text:#0B0B14;
+  --rd-btn-shadow:0 12px 30px rgba(200,245,65,.22),inset 0 1px 0 rgba(255,255,255,.6);
+  --rd-btn-shadow-hover:0 16px 36px rgba(200,245,65,.32),inset 0 1px 0 rgba(255,255,255,.7);
+  --rd-chip-bg:linear-gradient(135deg,#6D4AFF,#4A26DB);
+  --rd-chip-ink:#FFFFFF;
+}
+html.lunar[data-theme="dark"] { background:#0B0B14; }
+html.lunar[data-theme="light"] body.auth-page {
+  --accent:#5B37F0;
+  --accent-strong:#4A26DB;
+  --accent-wash:rgba(91,55,240,.10);
+  --rd-accent:#5B37F0;
+  --rd-underline:#C8F541;
+}
+html.lunar body.auth-page:not(#nn),
+html.lunar body.auth-page:not(#nn) :not(.otp-box, code, pre) { font-family:'Inter',system-ui,sans-serif !important; }
+html.lunar body.auth-page:not(#nn) :is(.hero-headline, .hero-headline *, h2, .brand-name) { font-family:'Unbounded','Inter',sans-serif !important; letter-spacing:-.02em; }
 </style>
     <link rel="stylesheet" href="cookie-consent.css">
     <script src="cookie-consent.js" defer></script>
