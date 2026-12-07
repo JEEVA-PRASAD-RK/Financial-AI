@@ -1,33 +1,155 @@
-/* finace-accent.css — Finace's signature colour, motion and character.
+/* finace-accent.css — Finace's look: "Night Neon".
    Loaded last on every app page, so it sits on top of app-shell.css and
-   theme-common.css. One accent (violet, from the sign-in page's "smarter."
-   underline) marks what matters: main buttons, the current page, chart
-   marks, progress and focus. Everything else stays calm and neutral. */
+   theme-common.css. Night background, electric lime for what you act on
+   (main buttons, the current page, progress, streaks), violet for hero
+   cards and the score, teal for money in and pink for money out.
+   Fonts: Unbounded for headings and big numbers, Inter for everything else,
+   Baloo 2 / Baloo Thambi 2 for Hindi and Tamil. */
+@import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Inter:wght@400;500;600;700&family=Baloo+2:wght@500;600;700&family=Baloo+Thambi+2:wght@500;600;700&display=swap');
 
 html[data-theme="dark"]:root, html:not([data-theme]):root {
-  --accent: #8F8CFF;
-  --accent-strong: #A7A4FF;
-  --accent-ink: #0B0A1F;
-  --accent-soft: rgba(143,140,255,.14);
-  --accent-line: rgba(143,140,255,.42);
-  --accent-grad: linear-gradient(135deg, #A9A6FF 0%, #7D6CF6 100%);
-  --accent-grad-hover: linear-gradient(135deg, #BAB8FF 0%, #8C7CFA 100%);
-  --accent-glow: 0 8px 26px rgba(125,108,246,.38);
-  --festive: #E9B65C;
-  --festive-soft: rgba(233,182,92,.13);
+  --accent: #C8F541;
+  --accent-strong: #D6FA6E;
+  --accent-ink: #0B0B14;
+  --accent-soft: rgba(200,245,65,.12);
+  --accent-line: rgba(200,245,65,.45);
+  --accent-grad: linear-gradient(135deg, #DBFF73 0%, #B8EC2E 100%);
+  --accent-grad-hover: linear-gradient(135deg, #E6FF94 0%, #C8F541 100%);
+  --accent-glow: 0 8px 26px rgba(200,245,65,.26);
+  --hero: #6D4AFF;
+  --hero-grad: linear-gradient(140deg, #7B5CFF 0%, #5B37F0 100%);
+  --ring: #8F75FF;
+  --festive: #FF9F43;
+  --festive-soft: rgba(255,159,67,.13);
 }
 html[data-theme="light"]:root {
-  --accent: #4F46E5;
-  --accent-strong: #4338CA;
+  --accent: #5B37F0;
+  --accent-strong: #4A26DB;
   --accent-ink: #FFFFFF;
-  --accent-soft: rgba(79,70,229,.10);
-  --accent-line: rgba(79,70,229,.34);
-  --accent-grad: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);
-  --accent-grad-hover: linear-gradient(135deg, #7174F4 0%, #4338CA 100%);
-  --accent-glow: 0 8px 22px rgba(79,70,229,.28);
-  --festive: #A36A12;
-  --festive-soft: rgba(163,106,18,.10);
+  --accent-soft: rgba(91,55,240,.10);
+  --accent-line: rgba(91,55,240,.34);
+  --accent-grad: linear-gradient(135deg, #7357FF 0%, #5B37F0 100%);
+  --accent-grad-hover: linear-gradient(135deg, #8169FF 0%, #4A26DB 100%);
+  --accent-glow: 0 8px 22px rgba(91,55,240,.26);
+  --hero: #5B37F0;
+  --hero-grad: linear-gradient(140deg, #7357FF 0%, #4A26DB 100%);
+  --ring: #6D4AFF;
+  --festive: #B25E0B;
+  --festive-soft: rgba(178,94,11,.10);
 }
+
+/* ── Night Neon surfaces (feeds theme-common.css's page tokens) ── */
+html[data-theme="dark"] body.capitalio-page {
+  --cap-canvas: #0B0B14;
+  --cap-panel: #10101E;
+  --cap-surface: #16162B;
+  --cap-raised: #1C1C36;
+  --cap-hover: #232342;
+  --cap-border: #2E2E50;
+  --cap-edge: #3B3B66;
+  --cap-text: #F4F3FF;
+  --cap-secondary: #CFCDEA;
+  --cap-muted: #AAA8CC;
+  --cap-accent: #C8F541;
+  --cap-accent-hover: #D6FA6E;
+  --cap-accent-soft: rgba(200,245,65,.10);
+  --cap-positive: #3DDBB0;
+  --cap-negative: #FF7A9A;
+  --cap-warning: #FFC24D;
+  --cap-dot: rgba(170,168,204,.10);
+  --cap-field: #10101F;
+  --cap-icon: linear-gradient(180deg,#2C2C52,#1C1C36);
+  --cap-card: linear-gradient(160deg,#1A1A33 0%,#16162B 55%,#13132A 100%);
+  --cap-card-shadow: 0 10px 28px rgba(0,0,0,.40),0 1px 2px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.05);
+  --cap-hover-shadow: 0 16px 38px rgba(0,0,0,.5),0 0 0 1px rgba(200,245,65,.10),inset 0 1px 0 rgba(255,255,255,.07);
+  --cap-nav: rgba(11,11,20,.84);
+  --cap-glow: radial-gradient(ellipse 60% 45% at 88% -12%,rgba(109,74,255,.22),transparent 62%),radial-gradient(ellipse 45% 35% at -5% 105%,rgba(200,245,65,.05),transparent 60%);
+  --cap-btn: linear-gradient(135deg,#DBFF73,#B8EC2E);
+  --cap-btn-hover: linear-gradient(135deg,#E6FF94,#C8F541);
+  --cap-on-btn: #0B0B14;
+  --cap-focus: #C8F541;
+  --ds-chart-1: #C8F541; --ds-chart-2: #8F75FF; --ds-chart-3: #4CC3FF; --ds-chart-4: #FF9F43;
+  --ds-chart-5: #3DDBB0; --ds-chart-6: #FF7A9A; --ds-chart-7: #AAA8CC;
+}
+html[data-theme="light"] body.capitalio-page {
+  --cap-canvas: #ECEBF6;
+  --cap-panel: #F4F3FB;
+  --cap-surface: #FFFFFF;
+  --cap-raised: #F4F3FB;
+  --cap-hover: #ECEAF8;
+  --cap-border: #D6D4EA;
+  --cap-edge: #B9B6D6;
+  --cap-text: #14132B;
+  --cap-secondary: #3D3B5C;
+  --cap-muted: #57557A;
+  --cap-accent: #5B37F0;
+  --cap-accent-hover: #4A26DB;
+  --cap-accent-soft: rgba(91,55,240,.08);
+  --cap-positive: #0B7F60;
+  --cap-negative: #C8325A;
+  --cap-warning: #965A00;
+  --cap-dot: rgba(61,59,92,.14);
+  --cap-field: #FBFBFF;
+  --cap-card: linear-gradient(160deg,#FFFFFF 0%,#FBFAFF 60%,#F5F4FC 100%);
+  --cap-nav: rgba(250,250,255,.86);
+  --cap-glow: radial-gradient(ellipse 60% 45% at 88% -12%,rgba(109,74,255,.14),transparent 62%);
+  --cap-btn: linear-gradient(135deg,#7357FF,#5B37F0);
+  --cap-btn-hover: linear-gradient(135deg,#8169FF,#4A26DB);
+  --cap-on-btn: #FFFFFF;
+  --cap-focus: #5B37F0;
+}
+
+/* ── Night Neon type. The :not(#nn) lifts these over the older per-page font rules. ── */
+html[data-theme] body.capitalio-page:not(#nn),
+html[data-theme] body.capitalio-page:not(#nn) :not(code, pre, kbd, samp) {
+  font-family: 'Inter', 'Baloo 2', 'Baloo Thambi 2', system-ui, sans-serif !important;
+}
+html[data-theme] body.capitalio-page:not(#nn) :is(h1, .top-nav-title, .page-header h1, .modal-title, .be-title, .sb-name, .nn-display) {
+  font-family: 'Unbounded', 'Baloo 2', 'Baloo Thambi 2', 'Inter', sans-serif !important;
+  font-weight: 600 !important;
+  letter-spacing: -.015em !important;
+}
+html[data-theme] body.capitalio-page:not(#nn) :is(.sum-val, .profile-stat-value, .metric-value, .net-worth-value, .calc-res-val, .sk-num, .nn-num) {
+  font-family: 'Unbounded', 'Inter', sans-serif !important;
+  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em !important;
+}
+html[lang="hi"] body.capitalio-page:not(#nn) :is(h1, .top-nav-title, .page-header h1, .modal-title, .be-title, .card-title) { font-family: 'Baloo 2', 'Unbounded', sans-serif !important; }
+html[lang="ta"] body.capitalio-page:not(#nn) :is(h1, .top-nav-title, .page-header h1, .modal-title, .be-title, .card-title) { font-family: 'Baloo Thambi 2', 'Unbounded', sans-serif !important; }
+
+/* Cards: rounder, as in the Night Neon design. */
+html[data-theme] body.capitalio-page :is(.card, .sum-card, .ch-card, .profile-card) { border-radius: 22px !important; }
+
+/* Hero cards and the score use violet. */
+html[data-theme] body.capitalio-page :is(.pulse-hero, .nn-hero) {
+  border-color: transparent !important;
+  background: var(--hero-grad) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 18px 44px rgba(91,55,240,.32), inset 0 1px 0 rgba(255,255,255,.18) !important;
+}
+html[data-theme] body.capitalio-page :is(.pulse-hero, .nn-hero) {
+  /* Everything inside reads on violet, in both themes: white text, lime actions. */
+  --tx-pri: #FFFFFF;
+  --tx-sec: rgba(255,255,255,.86);
+  --tx-muted: rgba(255,255,255,.78);
+  --border: rgba(255,255,255,.22);
+  --accent: #C8F541;
+  --accent-strong: #E2FF8A;
+  --accent-ink: #0B0B14;
+  --accent-soft: rgba(255,255,255,.14);
+  --accent-line: rgba(200,245,65,.55);
+  --accent-grad: linear-gradient(135deg, #DBFF73 0%, #B8EC2E 100%);
+  --accent-grad-hover: linear-gradient(135deg, #E6FF94 0%, #C8F541 100%);
+  --accent-glow: 0 8px 24px rgba(11,11,20,.28);
+  --green: #B8FFE9;
+  --red: #FFD0DB;
+}
+html[data-theme] body.capitalio-page .pulse-hero .pulse-net { background: none; -webkit-text-fill-color: #FFFFFF; color: #FFFFFF; }
+html[data-theme] body.capitalio-page .pulse-hero .pulse-net.neg { -webkit-text-fill-color: #FFD0DB; }
+html[data-theme] body.capitalio-page .pulse-hero .pulse-link { color: #FFFFFF !important; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,.45); }
+html[data-theme] body.capitalio-page .pulse-hero .pulse-link:hover { color: #E2FF8A !important; }
+
 html[data-theme]:root {
   /* Feed the accent into the tokens existing components already use. */
   --theme-accent: var(--accent);
@@ -192,3 +314,8 @@ html[data-theme] body.capitalio-page .ai-advisor-fab { border-color: var(--accen
 /* Summary rows on tool pages: text left, action right (cards default to a column). */
 .card.pg-hero { flex-direction: row !important; align-items: center !important; justify-content: space-between !important; }
 @media (max-width: 640px) { .card.pg-hero { flex-direction: column !important; align-items: stretch !important; } }
+
+/* Night Neon: the Finace Score ring is violet (teal when good, amber when low). */
+html[data-theme] body.capitalio-page :is(.score-fill, .score-fill.fair) { stroke: var(--ring); }
+html[data-theme] body.capitalio-page .score-fill.good { stroke: var(--green); }
+html[data-theme] body.capitalio-page .score-fill.low { stroke: var(--amber); }
