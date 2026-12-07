@@ -74,7 +74,7 @@ jobs:
           docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable             zap-baseline.py -t http://127.0.0.1:5517/auth.html -r zap-report.html -I
       - name: Keep the ZAP report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: zap-report
           path: zap/zap-report.html
