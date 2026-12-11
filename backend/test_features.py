@@ -186,6 +186,79 @@ class InsightTests(unittest.TestCase):
             {"month": "2026-05", "income": 0.0, "expense": 15000.0, "count": 1},
         ])
 
+    def test_statement_period_comes_from_its_transactions(self):
+        txns = [{"date": "15 Mar 2026"}, {"date": "02 Jan 2026"}, {"date": "bad"}, {"date": "28/02/26"}]
+        self.assertEqual(insights.statement_period(txns, datetime(2026, 12, 11)), (date(2026, 1, 2), date(2026, 3, 15)))
+        self.assertEqual(insights.statement_period([{"date": "?"}], datetime(2026, 12, 11)), (None, None))
+        # A misread date after the upload can't make an old statement look new.
+        self.assertEqual(insights.statement_period([{"date": "05 Jan 2026"}, {"date": "05 Jan 2031"}], datetime(2026, 12, 11)),
+                         (date(2026, 1, 5), date(2026, 1, 5)))
+
+    def test_dates_without_a_year_are_never_in_the_future(self):
+        # A December statement uploaded in January belongs to last December.
+        self.assertEqual(insights.statement_txn_date("20 Dec", datetime(2027, 1, 4)), date(2026, 12, 20))
+        self.assertEqual(insights.statement_txn_date("03 Jan", datetime(2027, 1, 4)), date(2027, 1, 3))
+        # A written year is kept as it is.
+        self.assertEqual(insights.statement_txn_date("20 Dec 2027", datetime(2027, 1, 4)), date(2027, 12, 20))
+
+    def test_saving_a_statement_records_its_period_and_keeps_the_newest_periods(self):
+        class Cursor:
+            def __init__(self):
+                self.calls, self.lastrowid, self.rowcount = [], 41, 1
+
+            def execute(self, sql, params=()):
+                self.calls.append((sql, params))
+
+            def fetchall(self):
+                return [{"id": 41}]
+
+        cur = Cursor()
+        txns = [{"date": "05 Mar 2026", "amount": -10}, {"date": "02 Jan 2026", "amount": 50}]
+        with patch.object(insights.crypto, "seal", side_effect=lambda s: "sealed"):
+            saved = insights.store_statement(cur, 7, label="Jan-Mar", total_income=50, total_expense=10,
+                                             transactions=txns, cat_totals_json="{}")
+        self.assertEqual(saved, {"id": 41, "kept": True, "period_start": date(2026, 1, 2), "period_end": date(2026, 3, 5)})
+        insert, delete = cur.calls[0], cur.calls[1]
+        self.assertIn("period_start, period_end", insert[0])
+        self.assertEqual(insert[1][-2:], (date(2026, 1, 2), date(2026, 3, 5)))
+        # Retention keeps the 12 newest by period, not by upload time.
+        self.assertIn(insights.LATEST_FIRST, delete[0])
+        self.assertEqual(delete[1], (7, 7, 12))
+
+    def test_latest_statement_means_newest_dates_not_newest_upload(self):
+        self.assertTrue(insights.LATEST_FIRST.startswith("ORDER BY COALESCE(period_end, DATE(uploaded_at)) DESC"))
+        seen = []
+        with patch.object(insights.db, "execute", side_effect=lambda sql, *a, **k: seen.append(sql) or []):
+            insights._statements(7, 1)
+        self.assertIn(insights.LATEST_FIRST, seen[0])
+
+    def test_statement_route_returns_the_newest_period(self):
+        april = {"id": 2, "period_label": "Apr-Jun", "total_income": 1, "total_expense": 1,
+                 "uploaded_at": datetime(2026, 7, 1), "period_start": date(2026, 4, 1), "period_end": date(2026, 6, 30),
+                 "transactions_json": "[]", "cat_totals_json": "{}"}
+        seen = []
+
+        def fake(sql, params=None, fetch=False):
+            seen.append(sql)
+            return [april]
+        with patch.object(main, "db_exec", side_effect=fake):
+            result = main.get_statement(7, current_user=USER_ROW)
+        self.assertIn(insights.LATEST_FIRST, seen[0])
+        self.assertEqual(result["statement"]["period_end"], "2026-06-30")
+
+    def test_old_statements_get_their_dates_filled_in(self):
+        rows = [{"id": 3, "uploaded_at": datetime(2026, 12, 1), "transactions_json": '[{"date":"10 Feb 2026"},{"date":"01 Jan 2026"}]'},
+                {"id": 4, "uploaded_at": datetime(2026, 12, 1), "transactions_json": '[{"date":"??"}]'}]
+        updates = []
+
+        def fake(sql, params=None, fetch=False):
+            if sql.startswith("SELECT"):
+                return rows if params[0] == 0 else []
+            updates.append(params)
+        with patch.object(insights.db, "execute", side_effect=fake):
+            self.assertEqual(insights.backfill_statement_periods(), 1)
+        self.assertEqual(updates, [(date(2026, 1, 1), date(2026, 2, 10), 3)])
+
     def test_category_rules_match_similar_merchants(self):
         self.assertEqual(features.merchant_key("UPI/DR/123456/SWIGGY BANGALORE/YESB"), "swiggy bangalore")
         with patch.object(features.db, "execute", return_value=[{"pattern": "swiggy bangalore", "category": "Food & Dining"}]):

@@ -319,13 +319,15 @@ def delete_conversation(conversation_id: int, current_user: dict = Depends(get_c
 @router.get("/statements/history")
 def statement_history(current_user: dict = Depends(get_current_user)):
     rows = db.execute(
-        "SELECT id, uploaded_at, period_label, total_income, total_expense FROM user_statements "
-        "WHERE user_id=%s ORDER BY uploaded_at DESC, id DESC LIMIT 12",
+        "SELECT id, uploaded_at, period_label, period_start, period_end, total_income, total_expense"
+        f" FROM user_statements WHERE user_id=%s {insights.LATEST_FIRST} LIMIT 12",
         (current_user["id"],), fetch=True,
     ) or []
     return {"statements": [{
         "id": r["id"], "period_label": r["period_label"] or "",
         "uploaded_at": r["uploaded_at"].isoformat() if r.get("uploaded_at") else None,
+        "period_start": r["period_start"].isoformat() if r.get("period_start") else None,
+        "period_end": r["period_end"].isoformat() if r.get("period_end") else None,
         "total_income": float(r["total_income"] or 0), "total_expense": float(r["total_expense"] or 0),
     } for r in rows]}
 
@@ -382,7 +384,7 @@ def fix_category(body: CategoryFix, current_user: dict = Depends(get_current_use
         )
     with db.transaction() as cur:
         cur.execute(
-            "SELECT id, transactions_json FROM user_statements WHERE user_id=%s ORDER BY uploaded_at DESC, id DESC LIMIT 1 FOR UPDATE",
+            f"SELECT id, transactions_json FROM user_statements WHERE user_id=%s {insights.LATEST_FIRST} LIMIT 1 FOR UPDATE",
             (user_id,),
         )
         row = cur.fetchone()
