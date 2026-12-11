@@ -102,6 +102,60 @@ def test_signed_in_journey(signed_in, web, tmp_path, console_errors):
     assert not [e for e in console_errors if e.startswith("page error")], console_errors
 
 
+NEWER_STATEMENT_CSV = """Date,Narration,Chq/Ref No,Withdrawal Amt,Deposit Amt,Closing Balance
+01/12/2026,SALARY BONUSCO DECEMBER,N222222222,,91000.00,99000.00
+04/12/2026,UPI-BLINKIT-712345678901,712345678901,310.00,,98690.00
+09/12/2026,UPI-RAPIDO RIDE-812345678901,812345678901,140.00,,98550.00
+"""
+
+OLDER_STATEMENT_CSV = """Date,Narration,Chq/Ref No,Withdrawal Amt,Deposit Amt,Closing Balance
+02/01/2026,SALARY OLDCO JANUARY,N111111111,,60000.00,70000.00
+14/02/2026,UPI-ZOMATO-612345678901,612345678901,480.00,,69520.00
+20/03/2026,ELECTRICITY BILL MARCH,000777,1900.00,,67620.00
+"""
+
+
+def test_an_older_statement_uploaded_later_goes_into_its_own_months(signed_in, web, tmp_path):
+    """A Jan–Mar statement uploaded after a December one must not become the
+    'recent' activity: it fills in Jan–Mar and the dashboard stays on December."""
+    page = signed_in
+    page.goto(f"{web}/dashboard.html")
+    count = page.locator("#transactions-count")
+    names = page.locator("#transactions-body .tx-name")
+
+    def upload(name, text, rows):
+        path = tmp_path / name
+        path.write_text(text, encoding="utf-8")
+        page.evaluate("openUploadModal()")
+        page.set_input_files("#stmt-file", str(path))
+        expect(page.locator("#pp-count")).to_contain_text(f"{rows} transactions", timeout=15000)
+        page.click("#apply-btn")
+
+    upload("december.csv", NEWER_STATEMENT_CSV, 3)
+    expect(page.locator("#toast-text")).to_contain_text("Saved", timeout=15000)
+    expect(page.locator("#spending-tag")).to_have_text("Dec 2026", timeout=15000)
+    expect(names.first).to_contain_text("RAPIDO", timeout=15000)
+    before = int(count.inner_text().split()[0])
+
+    upload("jan-mar.csv", OLDER_STATEMENT_CSV, 3)
+    expect(page.locator("#toast-text")).to_contain_text("Jan – Mar 2026", timeout=15000)
+    expect(count).to_have_text(f"{before + 3} total", timeout=15000)
+    # Still December on the cards, and the newest transactions are still first.
+    expect(page.locator("#spending-tag")).to_have_text("Dec 2026")
+    expect(page.locator("#sum-income")).to_contain_text("91,000")
+    expect(names.nth(0)).to_contain_text("RAPIDO")
+    expect(names.nth(1)).to_contain_text("BLINKIT")
+
+    # After a reload too, and the Jan–Mar rows sit in their own months on Transactions.
+    page.reload()
+    expect(page.locator("#spending-tag")).to_have_text("Dec 2026", timeout=15000)
+    expect(names.first).to_contain_text("RAPIDO", timeout=15000)
+    page.goto(f"{web}/transactions.html")
+    rows = page.locator(".tx-table-row")
+    expect(rows.first).to_contain_text("RAPIDO", timeout=15000)
+    expect(rows.last).to_contain_text("OLDCO")
+
+
 def test_ai_chat_streams_a_reply(signed_in, web):
     page = signed_in
 

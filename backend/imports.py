@@ -35,7 +35,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import crypto, db, insights, llm
+from . import db, insights, llm
 from .auth import get_current_user
 from .bank_parser import categorise, parse_bank_pdf_to_finace_format, parse_text_lines
 from .limits import WindowLimiter
@@ -459,16 +459,10 @@ def save_statement(user_id: int, parsed: dict, label: str, source: str) -> int:
         if t.get("amount", 0) < 0:
             totals[t.get("cat") or "Others"] = round(totals.get(t.get("cat") or "Others", 0) + abs(t["amount"]), 2)
     with db.transaction() as cur:
-        cur.execute(
-            "DELETE FROM user_statements WHERE user_id=%s AND id NOT IN ("
-            " SELECT id FROM (SELECT id FROM user_statements WHERE user_id=%s ORDER BY uploaded_at DESC, id DESC LIMIT 11) keep)",
-            (user_id, user_id))
-        cur.execute(
-            "INSERT INTO user_statements (user_id, period_label, total_income, total_expense, transactions_json, cat_totals_json, source) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s)",
-            (user_id, label[:100], parsed.get("total_income", 0), parsed.get("total_expense", 0),
-             crypto.seal(json.dumps(txns)), json.dumps(totals), source))
-        return cur.lastrowid
+        return insights.store_statement(
+            cur, user_id, label=label[:100], total_income=parsed.get("total_income", 0),
+            total_expense=parsed.get("total_expense", 0), transactions=txns,
+            cat_totals_json=json.dumps(totals), source=source)["id"]
 
 
 def _inbound_secret_ok(request: Request) -> bool:

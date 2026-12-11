@@ -179,6 +179,10 @@ def _initialise_database() -> None:
         crypto.encrypt_existing_chats()  # chat messages saved before encryption existed
     except Exception:
         logger.exception("Encrypting existing data failed; it stays readable and will be retried.")
+    try:
+        insights.backfill_statement_periods()  # statements saved before they had dates
+    except Exception:
+        logger.exception("Working out statement dates failed; it will be retried at the next start.")
 
 
 def _purge_expired_auth_rows() -> None:
@@ -1222,39 +1226,37 @@ def save_statement(
     if not isinstance(transactions, list) or not isinstance(categories, dict):
         raise HTTPException(400, detail="Statement data has an unexpected format.")
     transactions = features.apply_rules(user_id, [t for t in transactions if isinstance(t, dict)])
-    transactions_json = crypto.seal(json.dumps(transactions))
     admin.record_event(user_id, "statement_saved", str(len(transactions)))
     with db.transaction() as cursor:
-        # Keep the last 12 statements so monthly charts have history.
-        cursor.execute(
-            "DELETE FROM user_statements WHERE user_id=%s AND id NOT IN ("
-            " SELECT id FROM (SELECT id FROM user_statements WHERE user_id=%s"
-            " ORDER BY uploaded_at DESC, id DESC LIMIT 11) keep)",
-            (user_id, user_id),
+        # The 12 statements with the newest periods stay, so monthly charts have history.
+        saved = insights.store_statement(
+            cursor, user_id,
+            label=_clip(period_label, 100),
+            total_income=_amount(total_income, "Total income"),
+            total_expense=_amount(total_expense, "Total expense"),
+            transactions=transactions,
+            cat_totals_json=cat_totals_json,
         )
         cursor.execute(
-            """INSERT INTO user_statements
-                   (user_id, period_label, total_income, total_expense,
-                    transactions_json, cat_totals_json)
-               VALUES (%s,%s,%s,%s,%s,%s)""",
-            (
-                user_id,
-                _clip(period_label, 100),
-                _amount(total_income, "Total income"),
-                _amount(total_expense, "Total expense"),
-                transactions_json,
-                cat_totals_json,
-            ),
-        )
-    return {"message": "Statement saved"}
+            f"SELECT id FROM user_statements WHERE user_id=%s {insights.LATEST_FIRST} LIMIT 1", (user_id,))
+        newest = cursor.fetchall()
+    return {
+        "message": "Statement saved" if saved["kept"] else "Statement is older than your 12 saved statements",
+        "kept": saved["kept"],
+        # False when this statement covers older months than one already saved:
+        # its transactions go into those months, and the dashboard stays on the newest period.
+        "is_latest": bool(newest) and newest[0]["id"] == saved["id"],
+        "period_start": saved["period_start"].isoformat() if saved["period_start"] else None,
+        "period_end": saved["period_end"].isoformat() if saved["period_end"] else None,
+    }
 
 
 @app.get("/statement/{user_id}")
 def get_statement(user_id: int, current_user: dict = Depends(get_current_user)):
-    """Return the latest saved statement for a user."""
+    """Return the saved statement that covers the most recent dates."""
     require_user_id(user_id, current_user)
     rows = db_exec(
-        "SELECT * FROM user_statements WHERE user_id=%s ORDER BY uploaded_at DESC, id DESC LIMIT 1",
+        f"SELECT * FROM user_statements WHERE user_id=%s {insights.LATEST_FIRST} LIMIT 1",
         (user_id,), fetch=True,
     )
     if not rows:
@@ -1266,6 +1268,8 @@ def get_statement(user_id: int, current_user: dict = Depends(get_current_user)):
             "total_income": float(r["total_income"]) if r.get("total_income") else 0,
             "total_expense": float(r["total_expense"]) if r.get("total_expense") else 0,
             "uploaded_at": r["uploaded_at"].strftime("%d %b %Y") if r.get("uploaded_at") else "",
+            "period_start": r["period_start"].isoformat() if r.get("period_start") else None,
+            "period_end": r["period_end"].isoformat() if r.get("period_end") else None,
             "transactions_json": crypto.open_text(r.get("transactions_json"), "[]"),
             "cat_totals_json": r.get("cat_totals_json", "{}"),
         }

@@ -10,13 +10,23 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from . import crypto, db
 
+logger = logging.getLogger(__name__)
+
 MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
+
+# Saved statements, newest *period* first. A statement is as recent as the last
+# transaction on it, not as recent as its upload: an old January–March statement
+# uploaded today must not push April–June aside. Statements with no readable
+# dates fall back to the day they were uploaded.
+LATEST_FIRST = "ORDER BY COALESCE(period_end, DATE(uploaded_at)) DESC, uploaded_at DESC, id DESC"
+KEEP_STATEMENTS = 12
 
 
 def parse_txn_date(raw, fallback_year: int) -> date | None:
@@ -45,10 +55,89 @@ def parse_txn_date(raw, fallback_year: int) -> date | None:
         return None
 
 
-def _statements(user_id: int, limit: int = 12) -> list[dict]:
+def _upload_day(uploaded) -> date:
+    if isinstance(uploaded, datetime):
+        return uploaded.date()
+    if isinstance(uploaded, date):
+        return uploaded
+    return date.today()
+
+
+def statement_txn_date(raw, uploaded=None) -> date | None:
+    """The date of a statement row. A date written without a year ("05 Mar")
+    belongs to the latest such day on or before the upload, so a December
+    statement uploaded in January lands in December of the year before."""
+    day = _upload_day(uploaded)
+    when = parse_txn_date(raw, day.year)
+    if when and when > day + timedelta(days=1):
+        earlier = parse_txn_date(raw, day.year - 1)
+        if earlier and earlier != when:  # only years we guessed move back
+            when = earlier
+    return when
+
+
+def statement_period(transactions, uploaded=None) -> tuple[date | None, date | None]:
+    """First and last transaction day on a statement. Days after the upload
+    (misread dates) don't count: they would make an old statement look new."""
+    latest_possible = _upload_day(uploaded) + timedelta(days=1)
+    days = [d for d in (statement_txn_date(t.get("date"), uploaded) for t in transactions or [] if isinstance(t, dict))
+            if d and d <= latest_possible]
+    return (min(days), max(days)) if days else (None, None)
+
+
+def store_statement(cur, user_id: int, *, label: str, total_income, total_expense, transactions: list,
+                    cat_totals_json: str, source: str = "upload") -> dict:
+    """Insert a statement, then keep the KEEP_STATEMENTS with the newest
+    periods. Returns {id, kept, period_start, period_end}; kept is False when
+    the statement is older than every one already saved and the history is full."""
+    start, end = statement_period(transactions)
+    cur.execute(
+        "INSERT INTO user_statements (user_id, period_label, total_income, total_expense, transactions_json,"
+        " cat_totals_json, source, period_start, period_end) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (user_id, label, total_income, total_expense, crypto.seal(json.dumps(transactions)),
+         cat_totals_json, source, start, end),
+    )
+    new_id = cur.lastrowid
+    cur.execute(
+        "DELETE FROM user_statements WHERE user_id=%s AND id NOT IN ("
+        f" SELECT id FROM (SELECT id FROM user_statements WHERE user_id=%s {LATEST_FIRST} LIMIT %s) keep)",
+        (user_id, user_id, KEEP_STATEMENTS),
+    )
+    kept = True
+    if cur.rowcount:
+        cur.execute("SELECT id FROM user_statements WHERE id=%s", (new_id,))
+        kept = bool(cur.fetchall())
+    return {"id": new_id, "kept": kept, "period_start": start, "period_end": end}
+
+
+def backfill_statement_periods(batch: int = 200) -> int:
+    """Work out period_start/period_end for statements saved before those
+    columns existed. Safe to rerun; rows with no readable dates stay empty."""
+    done, last_id = 0, 0
+    while True:
+        rows = db.execute(
+            "SELECT id, uploaded_at, transactions_json FROM user_statements "
+            "WHERE period_end IS NULL AND id > %s ORDER BY id LIMIT %s",
+            (last_id, batch), fetch=True,
+        ) or []
+        if not rows:
+            break
+        for row in rows:
+            last_id = row["id"]
+            start, end = statement_period(_transactions(row), row.get("uploaded_at"))
+            if end:
+                db.execute("UPDATE user_statements SET period_start=%s, period_end=%s WHERE id=%s",
+                           (start, end, row["id"]))
+                done += 1
+    if done:
+        logger.info("Worked out the dates of %s saved statement(s).", done)
+    return done
+
+
+def _statements(user_id: int, limit: int = KEEP_STATEMENTS) -> list[dict]:
     return db.execute(
-        "SELECT id, uploaded_at, period_label, transactions_json, cat_totals_json, total_income, total_expense "
-        "FROM user_statements WHERE user_id=%s ORDER BY uploaded_at DESC, id DESC LIMIT %s",
+        "SELECT id, uploaded_at, period_label, period_start, period_end, transactions_json, cat_totals_json,"
+        f" total_income, total_expense FROM user_statements WHERE user_id=%s {LATEST_FIRST} LIMIT %s",
         (user_id, limit), fetch=True,
     ) or []
 
@@ -127,9 +216,12 @@ def financial_context(user_id: int) -> str:
     statements = _statements(user_id, limit=1)
     if statements:
         s = statements[0]
+        if s.get("period_end"):
+            when = f"{s['period_start'].strftime('%d %b %Y')} to {s['period_end'].strftime('%d %b %Y')}"
+        else:
+            when = f"uploaded {s['uploaded_at'].strftime('%d %b %Y')}" if s.get("uploaded_at") else "date unknown"
         lines.append(
-            f"Latest bank statement ({s.get('period_label') or 'uploaded'}, "
-            f"{s['uploaded_at'].strftime('%d %b %Y') if s.get('uploaded_at') else 'date unknown'}): "
+            f"Latest bank statement ({s.get('period_label') or 'uploaded'}, {when}): "
             f"credits {_inr(s.get('total_income'))}, debits {_inr(s.get('total_expense'))}."
         )
         top = sorted(latest_category_totals(user_id).items(), key=lambda kv: -kv[1])[:6]
@@ -179,9 +271,8 @@ def all_transactions(user_id: int) -> list[dict]:
     seen: set[tuple] = set()
     out: list[dict] = []
     for row in _statements(user_id):
-        fallback_year = (row.get("uploaded_at") or datetime.now()).year
         for txn in _transactions(row):
-            when = parse_txn_date(txn.get("date"), fallback_year)
+            when = statement_txn_date(txn.get("date"), row.get("uploaded_at"))
             if when is None:
                 continue
             amount = _signed_amount(txn)
