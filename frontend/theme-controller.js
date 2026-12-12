@@ -8,10 +8,30 @@
     var theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
     document.querySelectorAll('img[data-theme-logo]').forEach(function (logo) {
       var source = logo.getAttribute(theme === 'dark' ? 'data-logo-dark' : 'data-logo-light');
-      if (source && logo.getAttribute('src') !== source) {
-        logo.setAttribute('src', source);
-      }
+      if (!source || logo.getAttribute('src') === source) return;
+      if (!canFlip(logo)) { logo.setAttribute('src', source); return; }
+      flipLogo(logo);
     });
+  }
+
+  // Logos that are a single picture (the sign-in page) turn edge-on, change
+  // face, and turn back. The app's own card logo does this in CSS (layout.js).
+  function canFlip(logo) {
+    return !!(logo.getAttribute('src') && logo.animate && logo.getClientRects().length &&
+      !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches));
+  }
+  function flipLogo(logo) {
+    if (logo.finaceFlipping) return;
+    logo.finaceFlipping = true;
+    var front = 'perspective(260px) rotateY(0deg)';
+    function done() { logo.finaceFlipping = false; syncThemeLogos(); }
+    logo.animate([{ transform: front }, { transform: 'perspective(260px) rotateY(90deg)' }], { duration: 240, easing: 'ease-in' })
+      .finished.then(function () {
+        var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+        logo.setAttribute('src', logo.getAttribute(dark ? 'data-logo-dark' : 'data-logo-light'));
+        return logo.animate([{ transform: 'perspective(260px) rotateY(-90deg)' }, { transform: front }],
+          { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1.2)' }).finished;
+      }).then(done, done);
   }
 
   function readTheme() {

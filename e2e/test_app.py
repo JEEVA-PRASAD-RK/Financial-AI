@@ -36,9 +36,9 @@ def test_sign_in_page_and_dob_year_picker(page, web, console_errors):
 def test_every_page_loads_for_guests_without_script_errors(page, web, console_errors, name):
     page.goto(f"{web}/{name}")
     page.wait_for_load_state("networkidle")
-    expect(page.locator(".sb-nav .nav-item").first).to_be_hidden()  # the menu waits off-screen
+    expect(page.locator(".sb-nav .nav-row").first).to_be_hidden()  # the menu waits off-screen
     page.click(".nav-fab")
-    expect(page.locator(".sb-nav .nav-item").first).to_be_visible()
+    expect(page.locator(".sb-nav .nav-row").first).to_be_visible()
     assert not [e for e in console_errors if e.startswith("page error")], console_errors
 
 
@@ -55,8 +55,13 @@ def test_floating_menu_button_opens_and_closes_the_sidebar(page, web, size):
 
     fab.click()
     expect(fab).to_have_attribute("aria-expanded", "true")
-    expect(page.locator(".sb-nav .nav-item.active")).to_be_focused()
-    expect(page.locator(".sb-nav .nav-item")).to_have_count(11)
+    expect(page.locator(".sb-nav .nav-row.active")).to_be_focused()  # its group starts open
+    expect(page.locator(".nav-list > li")).to_have_count(5)
+    expect(page.locator(".nav-group[aria-expanded=true]")).to_have_text("My money")
+    page.click(".nav-group:has-text('Plan')")  # opening one group closes the other
+    expect(page.locator(".sb-nav .nav-row", has_text="Household")).to_be_visible()
+    expect(page.locator(".sb-nav .nav-row", has_text="Transactions")).to_be_hidden()
+    page.click(".nav-group:has-text('My money')")
     page.keyboard.press("Escape")
     expect(fab).to_have_attribute("aria-expanded", "false")
     expect(fab).to_be_focused()
@@ -68,8 +73,46 @@ def test_floating_menu_button_opens_and_closes_the_sidebar(page, web, size):
     page.click(".sb-close")
     expect(fab).to_have_attribute("aria-expanded", "false")
     fab.click()
-    page.locator(".sb-nav .nav-item", has_text="Transactions").click()
+    page.locator(".sb-nav .nav-row", has_text="Transactions").click()
     page.wait_for_url("**/transactions.html")
+
+
+def test_logo_flips_and_the_name_comes_out_of_it(page, web):
+    page.goto(f"{web}/dashboard.html")
+    box = page.locator(".nav-brand").bounding_box()
+    last_letter = page.locator(".nav-word-name span").last
+
+    def letter_shows():  # right of the logo, so no longer clipped behind it
+        return last_letter.bounding_box()["x"] > box["x"] + box["width"]
+
+    assert not letter_shows()
+    page.click(".nav-fab")
+    page.wait_for_timeout(1000)
+    assert letter_shows()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(1000)
+    assert not letter_shows()
+
+    turned = "new DOMMatrix(getComputedStyle(document.querySelector('.logo-flip')).transform).m11"
+    assert page.evaluate(turned) > 0.9  # dark face
+    page.click("#theme-toggle")
+    page.wait_for_timeout(250)
+    assert -0.99 < page.evaluate(turned) < 0.99  # on its way round
+    page.wait_for_timeout(1000)
+    assert page.evaluate(turned) < -0.9  # light face
+
+
+def test_home_score_card_opens_its_details(page, web):
+    page.goto(f"{web}/Home.html")  # a visitor sees sample numbers
+    expect(page.locator("#score-num")).to_have_text("742")  # counted up with the ring
+    card = page.locator("#score").bounding_box()
+    assert abs(card["width"] - card["height"]) < 2  # a square
+    expect(page.locator("#score-parts")).to_be_hidden()
+    page.click("#score")
+    expect(page.locator("#score-parts li")).to_have_count(5)
+    expect(page.locator("#score-parts")).to_be_visible()
+    page.click("#score")
+    expect(page.locator("#score-parts")).to_be_hidden()
 
 
 def test_signed_in_journey(signed_in, web, tmp_path, console_errors):

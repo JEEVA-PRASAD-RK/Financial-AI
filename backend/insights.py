@@ -463,6 +463,7 @@ def money_pulse(user_id: int, first_name: str = "") -> dict:
         "budget": {"limit": round(limit_total, 2), "spent": round(spent_total, 2),
                    "pct": round(spent_total / limit_total * 100) if limit_total else None},
         "forecast": forecast,
+        "festival": festival,
         "cards": cards[:3],
         "has_data": bool(txns),
     }
