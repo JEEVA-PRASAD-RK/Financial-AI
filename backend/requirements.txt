@@ -2,7 +2,7 @@ fastapi==0.143.0
 uvicorn==0.54.0
 python-dotenv==1.2.4
 python-multipart==0.0.32
-httpx==0.28.1
+httpx==0.29.0
 mysql-connector-python==26.7.0
 bcrypt==4.3.0
 PyJWT[crypto]==2.15.1
