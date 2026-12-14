@@ -344,7 +344,7 @@ def phone_sync(body: SyncIn, background: BackgroundTasks, device: dict = Depends
             continue
         if not r["ref"]:
             basis = f"{uid}|phone|{r['bank'] or ''}|{r['account'] or ''}|{r['amount']:.2f}|{r['at']:%Y%m%d%H%M}"
-            r["fingerprint"] = hashlib.sha1(basis.encode()).hexdigest()
+            r["fingerprint"] = hashlib.sha1(basis.encode(), usedforsecurity=False).hexdigest()  # duplicate check, not security
         result = save_manual(uid, [r], r["source"])
         added += result["added"]
         duplicates += result["skipped"]

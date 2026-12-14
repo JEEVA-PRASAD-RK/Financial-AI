@@ -245,7 +245,9 @@ def split_messages(text: str) -> list[str]:
 
 def _fingerprint(user_id: int, d: date, amount: float, description: str, ref: str = "") -> str:
     basis = f"{user_id}|{ref}" if ref else f"{user_id}|{d.isoformat()}|{amount:.2f}|{description.lower()[:60]}"
-    return hashlib.sha1(basis.encode()).hexdigest()
+    # Only finds a payment that is already saved; it protects nothing. Another hash
+    # would no longer match the rows people already have, and would add them twice.
+    return hashlib.sha1(basis.encode(), usedforsecurity=False).hexdigest()
 
 
 def save_manual(user_id: int, rows: list[dict], source: str) -> dict:
