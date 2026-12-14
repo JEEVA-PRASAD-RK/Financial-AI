@@ -40,7 +40,13 @@
       'Signed-in devices': 'साइन-इन डिवाइस', 'Your data': 'आपका डेटा', 'Get started': 'शुरू करें', 'Try sample data': 'नमूना डेटा आज़माएँ',
       'Remove sample data': 'नमूना डेटा हटाएँ', 'Invite': 'आमंत्रित करें', 'Share invite': 'आमंत्रण भेजें', 'Picked for you': 'आपके लिए चुनी गई',
       'Your challenges': 'आपकी चुनौतियाँ', 'History': 'इतिहास', 'Members': 'सदस्य', 'Shared budgets': 'साझा बजट',
-      'Excellent': 'उत्कृष्ट', 'Good': 'अच्छा', 'Fair': 'ठीक', 'Needs work': 'सुधार चाहिए'
+      'Excellent': 'उत्कृष्ट', 'Good': 'अच्छा', 'Fair': 'ठीक', 'Needs work': 'सुधार चाहिए',
+      'My money': 'मेरा पैसा', 'Grow': 'बढ़ाएँ', 'Plan': 'योजना', 'AI Advisor': 'AI सलाहकार', 'View profile': 'प्रोफ़ाइल देखें',
+      'Log out': 'लॉग आउट', 'Ask AI': 'AI से पूछें', 'Spent this month': 'इस महीने का खर्च', 'Due next': 'अगला भुगतान', 'None': 'कोई नहीं',
+      'left this month': 'इस महीने बचा', 'No money data yet this month': 'इस महीने का डेटा अभी नहीं है', 'No budget set': 'बजट तय नहीं',
+      'Nothing added yet': 'अभी कुछ नहीं जोड़ा', 'No bills found yet': 'अभी कोई बिल नहीं मिला', 'No streak yet': 'अभी कोई सिलसिला नहीं',
+      'Add a statement to start one': 'शुरू करने के लिए स्टेटमेंट जोड़ें', 'Add mine': 'अपना जोड़ें', 'Accept': 'स्वीकारें', 'Open': 'खोलें',
+      'Emergency fund': 'आपातकालीन फंड', 'Debt load': 'कर्ज का बोझ', 'Insurance': 'बीमा', 'Consistency': 'नियमितता'
     },
     ta: {
       'Menu': 'மெனு', 'Home': 'முகப்பு', 'Dashboard': 'டாஷ்போர்டு', 'Transactions': 'பரிவர்த்தனைகள்', 'Investments': 'முதலீடுகள்',
@@ -67,7 +73,13 @@
       'Signed-in devices': 'உள்நுழைந்த சாதனங்கள்', 'Your data': 'உங்கள் தரவு', 'Get started': 'தொடங்குங்கள்', 'Try sample data': 'மாதிரி தரவை முயற்சி',
       'Remove sample data': 'மாதிரி தரவை நீக்கு', 'Invite': 'அழை', 'Share invite': 'அழைப்பைப் பகிர்', 'Picked for you': 'உங்களுக்காகத் தேர்ந்தவை',
       'Your challenges': 'உங்கள் சவால்கள்', 'History': 'வரலாறு', 'Members': 'உறுப்பினர்கள்', 'Shared budgets': 'பகிர்ந்த பட்ஜெட்கள்',
-      'Excellent': 'மிகச் சிறந்தது', 'Good': 'நல்லது', 'Fair': 'சராசரி', 'Needs work': 'மேம்பாடு தேவை'
+      'Excellent': 'மிகச் சிறந்தது', 'Good': 'நல்லது', 'Fair': 'சராசரி', 'Needs work': 'மேம்பாடு தேவை',
+      'My money': 'என் பணம்', 'Grow': 'வளர்ச்சி', 'Plan': 'திட்டம்', 'AI Advisor': 'AI ஆலோசகர்', 'View profile': 'சுயவிவரம் காண்க',
+      'Log out': 'வெளியேறு', 'Ask AI': 'AI-யிடம் கேள்', 'Spent this month': 'இந்த மாத செலவு', 'Due next': 'அடுத்த கட்டணம்', 'None': 'இல்லை',
+      'left this month': 'இந்த மாதம் மீதம்', 'No money data yet this month': 'இந்த மாத தரவு இன்னும் இல்லை', 'No budget set': 'பட்ஜெட் இல்லை',
+      'Nothing added yet': 'இன்னும் எதுவும் சேர்க்கவில்லை', 'No bills found yet': 'பில்கள் இன்னும் இல்லை', 'No streak yet': 'தொடர் இன்னும் இல்லை',
+      'Add a statement to start one': 'தொடங்க அறிக்கையைச் சேர்', 'Add mine': 'என்னுடையதைச் சேர்', 'Accept': 'ஏற்கவும்', 'Open': 'திற',
+      'Emergency fund': 'அவசர நிதி', 'Debt load': 'கடன் சுமை', 'Insurance': 'காப்பீடு', 'Consistency': 'சீரான செலவு'
     }
   };
 
@@ -79,10 +91,38 @@
   var current = lang();
   var dict = T[current] || null;
 
+  // Icons and arrows around a phrase stay ("💾 Save goals →"), and numbers are
+  // matched as '#', so "In 3 days" finds "In # days".
+  var EDGES = /^([^\p{L}\p{N}₹#]*)([\s\S]*?)([^\p{L}\p{N})%?!.…]*)$/u;
+  var NUMBERS = /\d[\d,]*(?:\.\d+)?/g;
+
+  function phrase(text) {
+    if (!/[A-Za-z]{2}/.test(text)) return null;
+    if (dict[text]) return dict[text];
+    var numbers = text.match(NUMBERS);
+    if (!numbers) return null;
+    var found = dict[text.replace(NUMBERS, '#')];
+    if (!found) return null;
+    var i = 0; // '#' takes the numbers in order; {2} is the second one where the order differs
+    return found.replace(/#(?!#)|\{(\d)\}/g, function (_, n) { return numbers[n ? n - 1 : i++]; });
+  }
+
   function t(text) {
     if (!dict) return text;
-    var trimmed = String(text).trim();
-    return dict[trimmed] ? String(text).replace(trimmed, dict[trimmed]) : text;
+    var clean = String(text).trim().replace(/\s+/g, ' ');
+    if (!clean) return text;
+    var found = phrase(clean);
+    if (!found && clean.indexOf(' · ') > 0) { // "14 Dec · Shopping": each part by itself
+      var joined = clean.split(' · ').map(function (part) { return phrase(part) || part; }).join(' · ');
+      if (joined !== clean) found = joined;
+    }
+    if (!found) {
+      var parts = EDGES.exec(clean);
+      var inner = parts && (parts[1] || parts[3]) ? phrase(parts[2]) : null;
+      if (!inner) return text;
+      found = parts[1] + inner + parts[3];
+    }
+    return String(text).replace(/^(\s*)[\s\S]*?(\s*)$/, function (_, before, after) { return before + found + after; });
   }
 
   function translate(root) {
@@ -91,16 +131,22 @@
       acceptNode: function (n) {
         var p = n.parentNode;
         if (!p || /^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(p.nodeName) || p.closest('[data-no-i18n], .md, .msg')) return NodeFilter.FILTER_REJECT;
-        return dict[n.nodeValue.trim()] ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+        return t(n.nodeValue) !== n.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
       }
     });
     var nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
-    nodes.forEach(function (n) { n.nodeValue = t(n.nodeValue); });
+    nodes.forEach(function (n) {
+      var p = n.parentNode;
+      // A choice without its own value sends its text: keep sending the English one.
+      if (p.nodeName === 'OPTION' && !p.hasAttribute('value')) p.setAttribute('value', p.textContent.trim());
+      n.nodeValue = t(n.nodeValue);
+    });
     (root.querySelectorAll ? root.querySelectorAll('[placeholder],[aria-label],[title]') : []).forEach(function (el) {
       ['placeholder', 'aria-label', 'title'].forEach(function (a) {
         var v = el.getAttribute(a);
-        if (v && dict[v.trim()]) el.setAttribute(a, t(v));
+        var translated = v && t(v);
+        if (v && translated !== v) el.setAttribute(a, translated);
       });
     });
   }
@@ -111,7 +157,8 @@
     var save = window.FINACE_API_BASE && window.finaceAuth && window.finaceAuth.getUser()
       ? fetch(window.FINACE_API_BASE + '/prefs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: code }) }).catch(function () {})
       : Promise.resolve();
-    return save.then(function () { location.reload(); });
+    // Where the browser can't store the choice, reloading would change nothing (and could loop).
+    return save.then(function () { if (lang() === code) location.reload(); });
   }
 
   if (dict) {
@@ -126,5 +173,17 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }
 
-  window.finaceI18n = { lang: function () { return current; }, set: set, t: t, languages: { en: 'English', hi: 'हिन्दी', ta: 'தமிழ்' } };
+  function add(phrases) {
+    if (!dict) return;
+    Object.keys(phrases).forEach(function (key) { if (!dict[key]) dict[key] = phrases[key]; });
+    if (document.body) translate(document.body);
+  }
+
+  window.finaceI18n = { lang: function () { return current; }, set: set, t: t, add: add, languages: { en: 'English', hi: 'हिन्दी', ta: 'தமிழ்' } };
+
+  if (dict) {
+    var more = document.createElement('script');
+    more.src = 'lang-' + current + '.js';
+    document.head.appendChild(more);
+  }
 })();

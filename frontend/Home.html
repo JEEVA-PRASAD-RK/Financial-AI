@@ -12,6 +12,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <meta name="theme-color" content="#0B0B14" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="96x96" href="assets/brand/tab-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Home — Finace</title>
@@ -26,28 +28,17 @@
 </head>
 <body class="capitalio-page capitalio-home-page">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<symbol id="dash" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="9" rx="2"/><rect x="13.5" y="3.5" width="7" height="5" rx="2"/><rect x="13.5" y="11.5" width="7" height="9" rx="2"/><rect x="3.5" y="15.5" width="7" height="5" rx="2"/></symbol>
-<symbol id="inv" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></symbol>
-<symbol id="star" viewBox="0 0 24 24"><path d="M11 3c.7 5.3 2.7 7.3 8 8-5.3.7-7.3 2.7-8 8-.7-5.3-2.7-7.3-8-8 5.3-.7 7.3-2.7 8-8z"/><path d="M18.5 16c.2 1.8.7 2.3 2.5 2.5-1.8.2-2.3.7-2.5 2.5-.2-1.8-.7-2.3-2.5-2.5 1.8-.2 2.3-.7 2.5-2.5z"/></symbol>
 <symbol id="scale" viewBox="0 0 24 24"><path d="M12 4v16M6 20h12M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></symbol>
-<symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
 <symbol id="bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21h4"/></symbol>
-<symbol id="go" viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></symbol>
 <symbol id="coin" viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></symbol>
-<symbol id="sip" viewBox="0 0 24 24"><path d="M6 20v-6M12 20V6M18 20v-9"/></symbol>
 <symbol id="bank" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></symbol>
-<symbol id="shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
-<symbol id="stock" viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></symbol>
-<symbol id="btc" viewBox="0 0 24 24"><path d="M9 5v14M9 5h4a3 3 0 0 1 0 6H9m0 0h5a3 3 0 0 1 0 6H9M11 3v2M11 19v2"/></symbol>
-<symbol id="wallet" viewBox="0 0 24 24"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1z"/><path d="M4 7l11-3v3M16 13.5h.01"/></symbol>
-<symbol id="pie" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></symbol>
 </defs></svg>
 
 <div class="layout">
   <aside class="sidebar">
     <div class="sb-brand">
       <div class="sb-icon">
-        <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace" />
+        <img data-theme-logo alt="Finace" />
       </div>
       <div>
         <div class="sb-name">Finace</div>
@@ -55,14 +46,6 @@
       </div>
     </div>
     <nav class="sb-nav" aria-label="Main">
-      <div class="sb-section">Menu</div>
-      <a class="nav-item active" href="Home.html" aria-current="page"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 8 7-5 7 5v8a1 1 0 0 1-1 1h-4v-5H8v5H4a1 1 0 0 1-1-1z"/></svg>Home</a>
-      <a class="nav-item" href="dashboard.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></svg>Dashboard</a>
-      <a class="nav-item" href="investment.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15.5 7.2 11l3 2.5L17 6"/><path d="M12.5 6H17v4.5"/></svg>Investments</a>
-      <a class="nav-item" href="suggestions.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 1.7 5.3L17 9l-5.3 1.7L10 16l-1.7-5.3L3 9l5.3-1.7z"/><path d="m16 13 .8 2.2L19 16l-2.2.8L16 19l-.8-2.2L13 16l2.2-.8z"/></svg>Suggestions</a>
-      <a class="nav-item" href="networth.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 5h10M6 5l-3 6h6zM14 5l-3 6h6zM7 17h6"/></svg>Net Worth</a>
-      <a class="nav-item" href="Notifications.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0c0 6 2 6 2 7H3c0-1 2-1 2-7M8 17a2 2 0 0 0 4 0"/></svg>Notifications</a>
-      <a class="nav-item" href="index.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2h7A2.5 2.5 0 0 1 16 4.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.5a2.5 2.5 0 0 1-1-2z"/><path d="M7 6.5h6M7 9.5h4"/></svg>AI Chatbot</a>
     </nav>
     <div class="sb-user">
       <div class="sb-user-row">
@@ -78,10 +61,12 @@
 
   <div class="main">
     <div class="top-nav">
-      <div class="top-nav-title">
-        <h1>Home</h1>
-        <div class="tn-meta"><span>Smart Finance Assistant</span><i class="tn-dot"></i><span>All values in <b>INR</b></span></div>
-      </div>
+      <div class="top-nav-title"><h1>Home</h1></div>
+      <a class="rates" href="investment-detail.html?type=gold" aria-label="Gold and silver rates">
+        <span><i class="gold" aria-hidden="true"></i>Gold 22K <b id="gold-rate-value">—</b></span>
+        <span><i class="silver" aria-hidden="true"></i>Silver <b id="silver-rate-value">—</b></span>
+        <small id="rates-updated"></small>
+      </a>
       <div class="top-nav-right">
         <div class="notif-control" id="notif-control">
           <button class="notif-trigger" id="notif-trigger" type="button" aria-label="Alerts" aria-expanded="false" aria-controls="notif-popover">
@@ -99,668 +84,90 @@
             <div class="notif-pop-foot"><a class="notif-view-all" href="Notifications.html">View all alerts</a></div>
           </section>
         </div>
-        <div class="tn-date"><svg viewBox="0 0 15.4773 16.2273" fill="none" aria-hidden="true"><path d="M12.2386 0.613636V2.11364M3.23864 0.613636V2.11364M1.36364 5.11364H14.1136M0.613637 8.29589C0.613637 5.02814 0.613637 3.39389 1.55264 2.37839C2.49164 1.36364 4.00364 1.36364 7.02614 1.36364H8.45114C11.4736 1.36364 12.9856 1.36364 13.9246 2.37914C14.8636 3.39389 14.8636 5.02814 14.8636 8.29664V8.68139C14.8636 11.9491 14.8636 13.5834 13.9246 14.5989C12.9856 15.6136 11.4736 15.6136 8.45114 15.6136H7.02614C4.00364 15.6136 2.49164 15.6136 1.55264 14.5981C0.613637 13.5834 0.613637 11.9491 0.613637 8.68064V8.29589Z" stroke="currentColor" stroke-width="1.22727" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="top-date"></span></div>
         <div id="finace-theme-toggle" aria-label="Theme"></div>
       </div>
     </div>
 
-    <div class="ticker-strip" aria-label="Metal rates">
-      <div class="ticker-kicker"><span class="ticker-live-dot" aria-hidden="true"></span>Market rates</div>
-      <div class="ticker-items" aria-live="polite">
-        <div class="ticker-item"><span class="ticker-metal-dot" aria-hidden="true"></span>Gold 22K <strong id="gold-rate-value">—</strong></div>
-        <div class="ticker-item"><span class="ticker-metal-dot silver" aria-hidden="true"></span>Silver <strong id="silver-rate-value">—</strong></div>
-      </div>
-      <div class="ticker-updated" id="rates-updated">Loading rates…</div>
-    </div>
-
-    <div class="content">
+    <div class="content home">
       <div class="demo-banner" id="demo-banner" hidden>
-        <span>✨ You're looking at <b>sample data</b>. Add your own statement or bank SMS whenever you're ready.</span>
-        <span class="pg-row"><a class="edit-btn" href="transactions.html">Add mine</a><button class="edit-btn" type="button" id="demo-remove">Remove sample data</button></span>
+        <span>You're looking at <b>sample data</b>. Add your own statement or bank SMS whenever you're ready.</span>
+        <span class="demo-actions"><a class="h-plain" href="transactions.html">Add mine</a><button class="h-plain" type="button" id="demo-remove">Remove sample data</button></span>
       </div>
 
-      <section class="card firstrun" id="firstrun" hidden aria-labelledby="firstrun-title">
-        <div class="firstrun-head"><div><h2 id="firstrun-title">Get started</h2><p>Four quick steps and Finace starts working for you.</p></div>
-          <button class="firstrun-x" type="button" id="firstrun-hide" aria-label="Hide the checklist">✕</button></div>
-        <div class="firstrun-bar"><div class="firstrun-fill" id="firstrun-fill"></div></div>
-        <ol class="firstrun-steps" id="firstrun-steps"></ol>
+      <section class="hello" aria-labelledby="greet">
+        <div><h2 class="nn-display" id="greet">Hello</h2><p id="today-date"></p></div>
+        <div class="hello-m" id="hello-month"></div>
+        <div class="safe-more" id="safe-more"><div><dl id="safe-sum"></dl><p id="safe-note"></p></div></div>
       </section>
 
-      <section class="pulse-hero" aria-labelledby="greet">
-        <div class="pulse-main">
-          <div class="pulse-kicker"><span class="pulse-live" aria-hidden="true"></span><span id="today-date"></span></div>
-          <h1 id="greet">Hello</h1>
-          <div class="pulse-label" id="pulse-label">This month so far</div>
-          <div class="pulse-net" id="pulse-net" data-countup>—</div>
-          <div class="pulse-flow">
-            <span class="pulse-in"><i aria-hidden="true">↑</i> <b id="pulse-in" data-countup>—</b> in</span>
-            <span class="pulse-out"><i aria-hidden="true">↓</i> <b id="pulse-out" data-countup>—</b> out</span>
-            <span class="pulse-forecast" id="pulse-forecast" hidden></span>
-          </div>
-          <div class="pulse-actions">
-            <a class="upload-btn" href="index.html"><span aria-hidden="true">✦</span> Ask AI Advisor</a>
-            <a class="pulse-link" id="pulse-link" href="dashboard.html">Add a statement</a>
-          </div>
-        </div>
-        <a class="pulse-ring" id="pulse-ring" href="dashboard.html" aria-label="Budget used this month">
-          <svg viewBox="0 0 132 132" aria-hidden="true">
-            <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent-strong)"/><stop offset="1" stop-color="var(--accent)"/></linearGradient></defs>
-            <circle class="ring-track" cx="66" cy="66" r="54"/>
-            <circle class="ring-fill" id="ring-fill" cx="66" cy="66" r="54" stroke-dasharray="339.3" stroke-dashoffset="339.3"/>
-          </svg>
-          <div class="ring-center"><b id="ring-pct">—</b><small id="ring-sub">of budget used</small></div>
-        </a>
-      </section>
+      <a class="hc start checkin" id="checkin" href="checkin.html" hidden>
+        <span class="start-l"><b id="checkin-title">Daily check-in</b><span id="checkin-note"></span></span>
+        <span class="h-btn">Start</span>
+      </a>
 
-      <div class="smart-grid" id="smart-cards" aria-label="Smart insights"></div>
-
-      <section class="card score-card" id="score" hidden aria-labelledby="score-title">
-        <div class="score-ring" aria-hidden="true">
-          <svg viewBox="0 0 120 120"><circle class="score-track" cx="60" cy="60" r="50"/><circle class="score-fill" id="score-fill" cx="60" cy="60" r="50" stroke-dasharray="314.2" stroke-dashoffset="314.2"/></svg>
-          <div class="score-num"><b id="score-num" data-countup>—</b><small id="score-band"></small></div>
+      <section class="hc start" id="firstrun" hidden aria-labelledby="firstrun-title">
+        <div class="start-l">
+          <b id="firstrun-title">Get started</b>
+          <span class="segs" id="firstrun-segs" role="img"></span>
+          <span id="firstrun-next"></span>
         </div>
-        <div class="score-body">
-          <div class="score-head"><h2 id="score-title">Finace Score</h2><span class="pg-chip accent" id="score-change" hidden></span></div>
-          <div class="score-parts" id="score-parts"></div>
-          <div class="score-fix" id="score-fix" hidden></div>
-          <p class="pg-note" id="score-note"></p>
+        <div class="start-b">
+          <span class="start-act" id="firstrun-act"></span>
+          <button class="h-x" type="button" id="firstrun-hide" aria-label="Hide Get started"><svg class="hi" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg></button>
         </div>
       </section>
 
-      <section class="engage-row" id="engage-row" hidden aria-label="Streak and challenge">
-        <a class="card engage-streak" href="challenges.html" id="engage-streak"></a>
-        <div class="card engage-challenge" id="engage-challenge"></div>
+      <section class="deck no-festival" id="deck" aria-label="Highlights">
+        <button class="hc score" id="score" type="button" aria-expanded="false" aria-controls="score-more" disabled>
+          <svg class="hi chev" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg>
+          <span class="dial" aria-hidden="true">
+            <svg class="dial-ring" viewBox="0 0 88 88"><circle class="t" cx="44" cy="44" r="40"/><circle class="f" id="score-fill" cx="44" cy="44" r="40"/></svg>
+            <strong class="nn-num" id="score-num">—</strong>
+          </span>
+          <span class="score-name">Finace Score</span>
+          <small class="score-gain" id="score-gain"></small>
+        </button>
+
+        <a class="hc tile" href="dashboard.html"><small id="spent-label">Spent this month</small><strong class="nn-num" id="spent-val">—</strong><em id="spent-note"></em><span class="meter" id="spent-meter" hidden><i></i></span></a>
+        <a class="hc tile" href="networth.html"><small>Net worth</small><strong class="nn-num" id="nw-val">—</strong><em id="nw-note"></em></a>
+        <a class="hc tile due" href="Notifications.html"><small>Due next</small><strong class="nn-num" id="due-val">—</strong><em id="due-note"></em></a>
+
+        <div class="score-more" id="score-more"><div><div class="score-more-in"><div class="hc score-panel">
+          <ul class="score-parts" id="score-parts"></ul>
+          <div class="score-next"><b>What to do next</b><span id="score-change"></span></div>
+          <ul class="score-steps" id="score-steps"></ul>
+        </div></div></div></div>
+
+        <a class="hc mini streak" id="streak" href="challenges.html">
+          <span class="mini-ic flame" id="streak-flame" aria-hidden="true"><svg class="hi" viewBox="0 0 20 20"><path d="M10 2.2c.8 3 4.6 4.8 4.6 9.2A4.6 4.6 0 0 1 10 17.5a4.6 4.6 0 0 1-4.6-4.7c0-1.8.8-3 1.9-4.1.2 1.6 1.1 2.5 2 2.8C8.7 8.5 8.9 5.2 10 2.2z"/></svg></span>
+          <span class="mini-tx"><b id="streak-title">Streak</b><small id="streak-note"></small><span class="days" id="streak-days" hidden></span></span>
+        </a>
+        <div class="hc mini challenge" id="challenge">
+          <span class="mini-ic" aria-hidden="true"><svg class="hi" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3"/></svg></span>
+          <span class="mini-tx"><b id="challenge-title">Weekly challenge</b><small id="challenge-note"></small></span>
+          <span class="mini-act" id="challenge-act"></span>
+        </div>
+        <div class="hc mini festival" id="festival" hidden>
+          <span class="mini-ic" aria-hidden="true"><svg class="hi" viewBox="0 0 20 20"><path d="M3.5 8h13v3h-13zM4.5 11h11v6h-11zM10 8v9M10 8C7 8 5.8 6.9 5.8 5.5S7.2 3.2 8.2 4C9.3 4.9 10 8 10 8zM10 8c3 0 4.2-1.1 4.2-2.5S12.8 3.2 11.8 4C10.7 4.9 10 8 10 8z"/></svg></span>
+          <span class="mini-tx"><b id="festival-title"></b><small id="festival-note"></small></span>
+          <span class="mini-act"><a class="h-plain" href="dashboard.html">Plan</a></span>
+        </div>
       </section>
 
-      <div class="summary-strip">
-        <a class="sum-card" href="dashboard.html" style="text-decoration:none">
-          <div class="sum-icon"><svg class="ico" aria-hidden="true"><use href="#wallet"/></svg></div>
-          <div class="sum-label">Statement net</div>
-          <div class="sum-val" id="sum-balance">—</div>
-          <div class="sum-change" id="sum-balance-note">Income − expenses</div>
-        </a>
-        <a class="sum-card" href="dashboard.html" style="text-decoration:none">
-          <div class="sum-icon"><svg class="ico" aria-hidden="true"><use href="#pie"/></svg></div>
-          <div class="sum-label">Savings rate</div>
-          <div class="sum-val" id="sum-savings">—</div>
-          <div class="sum-change" id="sum-savings-note">Target 20%+</div>
-        </a>
-        <a class="sum-card" href="networth.html" style="text-decoration:none">
-          <div class="sum-icon"><svg class="ico" aria-hidden="true"><use href="#scale"/></svg></div>
-          <div class="sum-label">Net worth</div>
-          <div class="sum-val" id="sum-networth">—</div>
-          <div class="sum-change">Assets − liabilities</div>
-        </a>
-        <a class="sum-card" href="Notifications.html" style="text-decoration:none">
-          <div class="sum-icon"><svg class="ico" aria-hidden="true"><use href="#bell"/></svg></div>
-          <div class="sum-label">Open alerts</div>
-          <div class="sum-val" id="sum-alerts">—</div>
-          <div class="sum-change" id="sum-alerts-note">Payment reminders</div>
-        </a>
-      </div>
-
-      <div class="home-label">Quick access</div>
-      <nav class="quick-grid" id="quick" aria-label="Quick access"></nav>
-
-      <div class="home-label">Finance hub</div>
-      <section class="hub-grid">
-        <article class="card hub-card">
-          <div class="card-head">
-            <div class="hub-title"><span class="ib"><svg class="ico" aria-hidden="true"><use href="#dash"/></svg></span><div><h2>Dashboard</h2><p>Monthly income, expenses and spending categories.</p></div></div>
-            <a class="hub-go" href="dashboard.html" aria-label="Open dashboard"><svg class="ico" aria-hidden="true"><use href="#go"/></svg></a>
-          </div>
-          <div class="hub-boxes" id="trio"></div>
-          <div id="bars"></div>
-        </article>
-        <article class="card hub-card">
-          <div class="card-head">
-            <div class="hub-title"><span class="ib"><svg class="ico" aria-hidden="true"><use href="#scale"/></svg></span><div><h2>Net worth</h2><p>Full asset and liability breakdown.</p></div></div>
-            <a class="hub-go" href="networth.html" aria-label="Open net worth"><svg class="ico" aria-hidden="true"><use href="#go"/></svg></a>
-          </div>
-          <div><div class="hub-big" id="nw-big">—</div><div class="hub-big-label">Assets − liabilities</div></div>
-          <div class="hub-boxes two" id="duo"></div>
-          <div class="hub-rows" id="rows"></div>
-        </article>
-        <article class="card hub-card">
-          <div class="card-head">
-            <div class="hub-title"><span class="ib"><svg class="ico" aria-hidden="true"><use href="#inv"/></svg></span><div><h2>Investments</h2><p>Gold, SIPs, mutual funds, FDs and more.</p></div></div>
-            <a class="hub-go" href="investment.html" aria-label="Open investments"><svg class="ico" aria-hidden="true"><use href="#go"/></svg></a>
-          </div>
-          <div class="hub-chips" id="chips"></div>
-        </article>
-        <article class="card hub-card">
-          <div class="card-head">
-            <div class="hub-title"><span class="ib"><svg class="ico" aria-hidden="true"><use href="#star"/></svg></span><div><h2>Suggestions</h2><p>AI tips you've saved.</p></div></div>
-            <div style="display:flex;align-items:center;gap:8px"><span class="card-tag tag-slate" id="saved">0 saved</span><a class="hub-go" href="suggestions.html" aria-label="Open suggestions"><svg class="ico" aria-hidden="true"><use href="#go"/></svg></a></div>
-          </div>
-          <div class="hub-note" id="note"></div>
-        </article>
+      <section class="hc tip" id="tip" hidden>
+        <svg class="hi" viewBox="0 0 20 20" aria-hidden="true"><path id="tip-icon" d=""/></svg>
+        <p><b id="tip-title"></b> <span id="tip-body"></span></p>
+        <a class="h-plain" id="tip-link" href="transactions.html">See why</a>
       </section>
     </div>
   </div>
 </div>
 
 <div class="ai-advisor-wrap">
-  <a class="ai-advisor-fab" href="index.html" style="text-decoration:none"><span aria-hidden="true">✦</span> Ask AI Advisor</a>
+  <a class="ai-advisor-fab" href="index.html" style="text-decoration:none"><span aria-hidden="true">✦</span> Ask AI</a>
 </div>
 
-<script>
-var API = window.FINACE_API_BASE || 'http://127.0.0.1:8000';
-var currentUser = window.finaceAuth ? window.finaceAuth.getUser() : null;
-var DATA = { name: '', balance: null, credits: null, savings: null, networth: null, assets: null, liabilities: null, saved: 0, bars: [], holdings: [], tip: '' };
-var QUICK = [['Dashboard', 'dash', 'dashboard.html'], ['Investments', 'inv', 'investment.html'], ['Suggestions', 'star', 'suggestions.html'], ['Net Worth', 'scale', 'networth.html'], ['Profile', 'user', 'profile.html']];
-var CHIPS = [['Gold & Silver', 'coin', 'investment-detail.html?type=gold'], ['SIP / Mutual Funds', 'sip', 'investment-detail.html?type=sip'], ['Fixed Deposit', 'bank', 'investment-detail.html?type=fd'], ['Insurance', 'shield', 'investment-detail.html?type=insurance'], ['Mutual Funds', 'stock', 'investment-detail.html?type=mutual-funds'], ['Crypto', 'btc', 'investment-detail.html?type=bitcoin']];
-var $ = function (id) { return document.getElementById(id); };
-var esc = window.finaceUI ? window.finaceUI.escapeHtml : function (v) { return String(v == null ? '' : v); };
-function ic(name) { return '<svg class="ico" aria-hidden="true"><use href="#' + name + '"/></svg>'; }
-function numeric(value) { if (value === null || value === undefined || value === '') return null; var n = Number(value); return Number.isFinite(n) ? n : null; }
-function inr(value) { var n = numeric(value); return n === null ? '—' : (n < 0 ? '−' : '') + '₹' + Math.round(Math.abs(n)).toLocaleString('en-IN'); }
-function lakh(value) {
-  var n = numeric(value); if (n === null) return '—';
-  var a = Math.abs(n), sign = n < 0 ? '−' : '';
-  if (a >= 1e7) return sign + '₹' + (a / 1e7).toFixed(2) + 'Cr';
-  if (a >= 1e5) return sign + '₹' + (a / 1e5).toFixed(2) + 'L';
-  return sign + '₹' + Math.round(a).toLocaleString('en-IN');
-}
-function setTone(el, value, warnBelow) {
-  el.classList.remove('pos', 'neg', 'warn');
-  if (value === null) return;
-  if (value < 0) el.classList.add('neg');
-  else if (warnBelow !== undefined && value < warnBelow) el.classList.add('warn');
-  else el.classList.add('pos');
-}
-
-/* ── Money pulse ────────────────────────────────────── */
-var SAMPLE_PULSE = {
-  sample: true, month: null, income: 85000, spent: 52340, net: 32660,
-  budget: { limit: 60000, spent: 41800, pct: 70 },
-  forecast: { projected: 58900, complete: false },
-  cards: [
-    { kind: 'good', icon: '📉', title: '18% less on Food & Dining', body: '₹2,150 this week vs ₹2,620 the week before.' },
-    { kind: 'info', icon: '🔔', title: 'Netflix renews in 3 days', body: 'About ₹649. Finace spots bills and subscriptions from your statements.' },
-    { kind: 'festive', icon: '🎉', title: 'Christmas is 28 days away', body: 'Set a gift and party budget now. Try ₹800 a week.' }
-  ]
-};
-
-function renderPulse(p) {
-  var month = p.month ? new Date(p.month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }) : '';
-  $('pulse-label').textContent = p.sample ? 'Sample month · sign in to see yours' : (month ? month + ' so far' : 'This month so far');
-  $('pulse-net').textContent = p.has_data === false ? '₹0' : (p.net < 0 ? '−' : '') + '₹' + Math.round(Math.abs(p.net || 0)).toLocaleString('en-IN');
-  $('pulse-net').classList.toggle('neg', (p.net || 0) < 0);
-  $('pulse-in').textContent = inr(p.income || 0);
-  $('pulse-out').textContent = inr(p.spent || 0);
-  var f = p.forecast;
-  var fc = $('pulse-forecast');
-  if (f && !f.complete && f.projected) { fc.hidden = false; fc.textContent = 'On pace for ' + inr(f.projected); } else fc.hidden = true;
-  $('pulse-link').textContent = p.sample ? 'Sign in' : (p.has_data ? 'Open dashboard' : 'Add a statement');
-  $('pulse-link').href = p.sample ? 'auth.html' : 'dashboard.html';
-
-  var b = p.budget || {};
-  var ring = $('ring-fill'), C = 339.3;
-  var pct = b.pct === null || b.pct === undefined ? null : b.pct;
-  ring.classList.remove('warn', 'over');
-  if (pct === null) {
-    $('ring-pct').textContent = '—';
-    $('ring-sub').textContent = 'Set budgets to track';
-    ring.style.strokeDashoffset = C;
-  } else {
-    $('ring-pct').textContent = pct + '%';
-    $('ring-sub').textContent = inr(b.spent) + ' of ' + inr(b.limit);
-    if (pct >= 100) ring.classList.add('over'); else if (pct >= 85) ring.classList.add('warn');
-    requestAnimationFrame(function () { ring.style.strokeDashoffset = C * (1 - Math.min(100, pct) / 100); });
-  }
-
-  var cards = p.cards || [];
-  $('smart-cards').innerHTML = cards.map(function (c) {
-    return '<article class="smart-card ' + esc(c.kind || 'info') + '"><span class="smart-ic" aria-hidden="true">' + esc(c.icon || '✦') + '</span>' +
-      '<div><h3>' + esc(c.title) + '</h3><p>' + esc(c.body) + '</p></div></article>';
-  }).join('');
-}
-
-function renderEngage(streak, ch) {
-  var E = window.finaceEngage;
-  if (!E) return;
-  $('engage-row').hidden = false;
-  $('engage-streak').innerHTML = E.streakCard(streak, { compact: true });
-  var box = $('engage-challenge');
-  var active = (ch.active || [])[0];
-  var invite = (ch.invites || [])[0];
-  var pick = (ch.suggestions || [])[0];
-  var head = '<div class="engage-kicker">This week\'s challenge</div>';
-  if (invite) {
-    box.innerHTML = head + '<div class="ch-title">' + esc(invite.title) + ' <span class="ch-pill">Household</span></div>' +
-      '<p class="ch-detail">Your household started this one. Join in?</p><div class="ch-actions"><a class="upload-btn" href="challenges.html">See invitation</a></div>';
-  } else if (active) {
-    var pct = Math.round((active.progress || 0) * 100);
-    box.innerHTML = head + '<div class="ch-title">' + esc(active.title) + '</div>' +
-      '<div class="ch-track"><div class="ch-fill" style="width:' + pct + '%"></div></div>' +
-      '<p class="ch-detail">' + esc(active.note) + (active.saving ? ' · save ~' + E.inr(active.saving) : '') + '</p>' +
-      '<div class="ch-actions"><a class="edit-btn" href="challenges.html">All challenges</a></div>';
-  } else if (pick) {
-    box.innerHTML = head + '<div class="ch-title">' + esc(pick.title) + '</div><p class="ch-detail">' + esc(pick.detail) + '</p>' +
-      '<div class="ch-actions"><button class="upload-btn" type="button" id="engage-accept">Accept' + (pick.saving ? ' · save ~' + E.inr(pick.saving) : '') + '</button><a class="edit-btn" href="challenges.html">More</a></div>';
-    $('engage-accept').addEventListener('click', function () {
-      this.disabled = true;
-      fetch(API + '/challenges', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ template: pick.template }) })
-        .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
-        .then(function (next) { renderEngage(streak, next); if (window.finaceUI.celebrate) window.finaceUI.celebrate('Challenge accepted!'); })
-        .catch(function () { location.href = 'challenges.html'; });
-    });
-  }
-  if (window.finaceUI && window.finaceUI.watchCounters) window.finaceUI.watchCounters($('engage-row'));
-  E.celebrateNew(streak, ch);
-}
-
-/* ── Finace Score ──────────────────────────────────── */
-var SCORE_NAMES = { savings: 'Savings rate', emergency: 'Emergency fund', debt: 'Debt load', insurance: 'Insurance', consistency: 'Spending consistency' };
-function renderScore(sc) {
-  $('score').hidden = false;
-  $('score-num').textContent = sc.score;
-  $('score-band').textContent = sc.band;
-  var pct = (sc.score - 300) / 600;
-  requestAnimationFrame(function () { $('score-fill').style.strokeDashoffset = 314.2 * (1 - pct); });
-  $('score-fill').setAttribute('class', 'score-fill ' + (sc.score >= 700 ? 'good' : sc.score >= 580 ? 'fair' : 'low'));
-  if (sc.change !== null && sc.change !== undefined && sc.change !== 0) {
-    $('score-change').hidden = false;
-    $('score-change').textContent = (sc.change > 0 ? '+' : '') + sc.change + ' since last month';
-  }
-  $('score-parts').innerHTML = Object.keys(SCORE_NAMES).map(function (k) {
-    var p = sc.parts[k]; var w = Math.round(p.points / p.max * 100);
-    return '<div class="score-part"><div class="score-part-top"><span>' + SCORE_NAMES[k] + '</span><span>' + p.points + '/' + p.max + '</span></div>' +
-      '<div class="pg-track"><div class="pg-fill' + (w < 40 ? ' bad' : w < 70 ? ' warn' : '') + '" style="width:' + w + '%"></div></div>' +
-      '<small>' + esc(p.detail) + '</small></div>';
-  }).join('');
-  if (sc.fix_first) {
-    $('score-fix').hidden = false;
-    $('score-fix').innerHTML = '<b>Fix first: ' + SCORE_NAMES[sc.fix_first.part] + ' (up to +' + sc.fix_first.gain + ' points)</b>' + esc(sc.fix_first.action);
-  }
-  $('score-note').textContent = sc.data_complete ? 'Updated from your data each time you visit.' : 'Some parts use your profile answers. Add net worth and statements for a sharper score.';
-}
-
-/* ── First run: checklist and sample data ─────────── */
-function renderFirstRun(st) {
-  var hidden = false;
-  try { hidden = localStorage.getItem(window.finaceAuth.userKey('finace_firstrun_hidden')) === '1'; } catch (_) {}
-  var steps = [
-    { done: st.data, title: 'Add your money data', body: 'Upload a statement, paste a bank SMS, or try sample data first.',
-      action: st.data ? '' : '<a class="edit-btn" href="transactions.html">Add mine</a><button class="upload-btn" type="button" id="fr-demo">Try sample data</button>' },
-    { done: st.budgets, title: 'Set a budget', body: 'Pick limits for food, shopping and travel. Your daily streak uses them.',
-      action: st.budgets ? '' : '<a class="edit-btn" href="dashboard.html">Set budgets</a>' },
-    { done: st.challenge, title: 'Take a challenge', body: 'Small weekly goals picked from your own spending.',
-      action: st.challenge ? '' : '<a class="edit-btn" href="challenges.html">See challenges</a>' },
-    { done: st.notify, title: 'Turn on notifications', body: 'Bill and card reminders on your phone, never more than 3 a day.',
-      action: st.notify || !window.finaceNotify ? '' : '<button class="edit-btn" type="button" id="fr-notify">Turn on</button>' }
-  ];
-  var done = steps.filter(function (x) { return x.done; }).length;
-  if (hidden || done === steps.length) { $('firstrun').hidden = true; return; }
-  $('firstrun').hidden = false;
-  $('firstrun-fill').style.width = Math.round(done / steps.length * 100) + '%';
-  $('firstrun-steps').innerHTML = steps.map(function (x) {
-    return '<li class="' + (x.done ? 'done' : '') + '"><span class="fr-dot" aria-hidden="true">' + (x.done ? '✓' : '') + '</span><div><b>' + x.title + '</b><p>' + x.body + '</p>' +
-      (x.action ? '<div class="pg-row">' + x.action + '</div>' : '') + '</div></li>';
-  }).join('');
-  var demo = document.getElementById('fr-demo');
-  if (demo) demo.onclick = function () {
-    demo.disabled = true; demo.textContent = 'Loading…';
-    fetch(API + '/demo/load', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function () { location.reload(); });
-  };
-  var notify = document.getElementById('fr-notify');
-  if (notify) notify.onclick = function () {
-    window.finaceNotify.enable().then(function () { notify.textContent = 'On ✓'; loadFirstRun(); })
-      .catch(function (err) { alert(err.message); });
-  };
-}
-
-function loadFirstRun() {
-  if (!currentUser) return;
-  var get = function (p) { return fetch(API + p).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
-  Promise.all([get('/demo'), get('/budget-status'), get('/challenges'),
-    window.finaceNotify ? window.finaceNotify.state() : Promise.resolve('unsupported')]).then(function (res) {
-    var demo = res[0] || {}, budgets = res[1] || {}, ch = res[2] || {};
-    $('demo-banner').hidden = !demo.demo;
-    renderFirstRun({
-      data: !!(demo.has_real_data || demo.demo),
-      budgets: !!(budgets.budgets && budgets.budgets.length),
-      challenge: !!((ch.active && ch.active.length) || (ch.history && ch.history.length)),
-      notify: res[3] === 'on' || res[3] === 'unsupported' || res[3] === 'not-configured'
-    });
-  });
-}
-
-function loadScore() {
-  if (!currentUser) return;
-  fetch(API + '/score').then(function (r) { return r.ok ? r.json() : null; }).then(function (sc) { if (sc) renderScore(sc); }).catch(function () {});
-}
-
-function loadEngage() {
-  if (!currentUser) return;
-  Promise.all([
-    fetch(API + '/streak').then(function (r) { return r.ok ? r.json() : null; }),
-    fetch(API + '/challenges').then(function (r) { return r.ok ? r.json() : null; })
-  ]).then(function (res) { if (res[0] && res[1]) renderEngage(res[0], res[1]); }).catch(function () {});
-}
-
-function loadPulse() {
-  if (!currentUser) { renderPulse(SAMPLE_PULSE); return; }
-  fetch(API + '/insights/pulse').then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
-    if (p) renderPulse(p);
-  }).catch(function () {});
-}
-
-/* ── Header & sidebar ───────────────────────────────── */
-function renderHeader() {
-  var hour = new Date().getHours();
-  var first = (DATA.name || '').split(/\s+/)[0];
-  var hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  if (window.finaceI18n) hello = window.finaceI18n.t(hello);
-  $('greet').textContent = hello + (first ? ', ' + first : '');
-  var today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  $('today-date').textContent = today;
-  $('top-date').textContent = today;
-  $('sb-uname').textContent = currentUser ? (DATA.name || 'You') : 'Guest';
-  $('sb-uemail').textContent = currentUser ? (currentUser.email || '') : 'Not logged in';
-  $('sb-av').textContent = ((currentUser && (currentUser.initials || DATA.name)) || 'G').trim().charAt(0).toUpperCase() || 'G';
-  $('sb-logout-btn').hidden = !currentUser;
-}
-
-/* ── Page body ──────────────────────────────────────── */
-function renderDashboard() {
-  renderHeader();
-  $('sum-balance').textContent = inr(DATA.balance); setTone($('sum-balance'), DATA.balance);
-  $('sum-savings').textContent = DATA.savings === null ? '—' : DATA.savings + '%'; setTone($('sum-savings'), DATA.savings, 20);
-  $('sum-networth').textContent = lakh(DATA.networth); setTone($('sum-networth'), DATA.networth);
-  $('sum-balance-note').textContent = currentUser ? (DATA.balance === null ? 'Upload a statement to see this' : 'Income − expenses') : 'Sign in to see your numbers';
-  $('sum-savings-note').textContent = DATA.savings === null ? 'Target 20%+' : DATA.savings >= 20 ? 'On target (20%+)' : 'Below the 20% target';
-
-  $('quick').innerHTML = QUICK.map(function (item) {
-    return '<a class="quick-tile" href="' + item[2] + '"><span class="ib">' + ic(item[1]) + '</span><span>' + item[0] + '</span></a>';
-  }).join('');
-
-  $('trio').innerHTML = [['Net balance', inr(DATA.balance), DATA.balance], ['Credits', inr(DATA.credits), null], ['Savings', DATA.savings === null ? '—' : DATA.savings + '%', DATA.savings]].map(function (item) {
-    var tone = item[2] === null ? '' : item[2] < 0 ? ' class="neg"' : ' class="pos"';
-    return '<div class="hub-box"><small>' + item[0] + '</small><b' + tone + '>' + item[1] + '</b></div>';
-  }).join('');
-  $('bars').innerHTML = DATA.bars.length ? DATA.bars.map(function (item) {
-    var pct = Math.max(0, Math.min(100, item[1]));
-    return '<div class="bar-row"><div class="bar-meta"><div class="bar-label">' + esc(item[0]) + '</div><div class="bar-val">' + pct + '%</div></div><div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;background:var(--violet)"></div></div></div>';
-  }).join('') : '<p class="hub-empty">' + (currentUser ? 'Upload a bank statement on the Dashboard to see where your money goes.' : 'Sign in to see your top spending categories.') + '</p>';
-
-  $('nw-big').textContent = lakh(DATA.networth); setTone($('nw-big'), DATA.networth);
-  $('duo').innerHTML = '<div class="hub-box"><small>Assets</small><b class="pos">' + lakh(DATA.assets) + '</b></div><div class="hub-box"><small>Liabilities</small><b class="neg">' + lakh(DATA.liabilities) + '</b></div>';
-  $('rows').innerHTML = DATA.holdings.length ? DATA.holdings.map(function (item) {
-    return '<div class="hub-row"><span>' + esc(item[0]) + '</span><b class="' + (item[1] < 0 ? 'neg' : 'pos') + '">' + lakh(item[1]) + '</b></div>';
-  }).join('') : '<p class="hub-empty">' + (currentUser ? 'Add assets or liabilities to see your breakdown.' : 'Sign in to track what you own and owe.') + '</p>';
-
-  $('chips').innerHTML = CHIPS.map(function (item) { return '<a class="hub-chip" href="' + item[2] + '">' + ic(item[1]) + '<span>' + item[0] + '</span></a>'; }).join('');
-  $('saved').textContent = DATA.saved + ' saved';
-  $('note').textContent = DATA.tip || (currentUser ? 'Save tips from the AI Advisor and they will appear here.' : 'Sign in to see your saved financial suggestions.');
-}
-
-function displayUser() {
-  var name = currentUser && [currentUser.fullName, currentUser.name, currentUser.username, currentUser.email].find(function (v) { return typeof v === 'string' && v.trim(); });
-  DATA.name = name ? name.trim() : '';
-}
-
-/* ── Notifications popover ─────────────────────────── */
-var NOTIFICATION_STORAGE_KEY = 'finace_notifs';
-function readStoredNotifications() {
-  try { var records = JSON.parse(localStorage.getItem(NOTIFICATION_STORAGE_KEY) || '[]'); return Array.isArray(records) ? records : []; }
-  catch (error) { console.warn('[Home] Notifications could not be read.', error); return []; }
-}
-function isCurrentUsersNotification(n) { return String(n.userId || '') === String(currentUser && currentUser.id || ''); }
-function relativeNotificationTime(value) {
-  var t = Date.parse(value || ''); if (!Number.isFinite(t)) return 'Recently';
-  var minutes = Math.max(0, Math.floor((Date.now() - t) / 60000));
-  if (minutes < 1) return 'Just now';
-  if (minutes < 60) return minutes + ' min ago';
-  var hours = Math.floor(minutes / 60); if (hours < 24) return hours + ' hr' + (hours === 1 ? '' : 's') + ' ago';
-  var days = Math.floor(hours / 24); return days + ' day' + (days === 1 ? '' : 's') + ' ago';
-}
-function notificationDescription(n) {
-  if (n.type === 'nw_update') return n.label || 'Your net worth was updated.';
-  if (n.type === 'budget_alert') return (n.category || 'A category') + ' is at ' + Math.round(numeric(n.pct) || 0) + '% of its budget (' + inr(numeric(n.amount) || 0) + ' of ' + inr(numeric(n.limit) || 0) + ').';
-  var amount = numeric(n.amount), formatted = amount === null ? '' : (' · ' + inr(amount));
-  var event = n.status === 'paid' ? 'marked complete' : n.entryType === 'liability' ? 'due' : 'scheduled';
-  return (n.name || n.category || 'Financial reminder') + ' — ' + (n.label || 'reminder') + ' ' + event + formatted + '.';
-}
-function isLoanReminder(n) { return n.entryType === 'liability' && /(?:emi|loan|mortgage|card)/i.test([n.category, n.name, n.label].join(' ')); }
-function isNotYetSelected(n) { return n.status === 'snoozed' || n.status === 'warned' || (Number(n.snoozeCount) > 0 && n.status !== 'paid'); }
-function unreadCount(records) { return records.filter(function (n) { return isCurrentUsersNotification(n) && !n.isRead && n.status !== 'paid' && n.status !== 'dismissed'; }).length; }
-
-function refreshNotificationPopover() {
-  var records = readStoredNotifications().filter(isCurrentUsersNotification);
-  var visible = records.filter(function (n) { return n.status !== 'dismissed'; }).sort(function (a, b) { return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0); });
-  var unread = unreadCount(records);
-  var open = records.filter(function (n) { return n.type !== 'nw_update' && n.status !== 'paid' && n.status !== 'dismissed'; }).length;
-  var badge = $('notif-badge');
-  badge.hidden = unread === 0;
-  badge.textContent = unread > 99 ? '99+' : String(unread);
-  $('notif-trigger').setAttribute('aria-label', unread ? 'Alerts, ' + unread + ' unread' : 'Alerts');
-  $('notif-new').textContent = unread + ' new';
-  $('sum-alerts').textContent = currentUser ? String(open) : '—';
-  $('sum-alerts-note').textContent = currentUser ? (open ? 'Reminders waiting for you' : 'Nothing due right now') : 'Sign in to get reminders';
-
-  var list = $('notif-pop-list');
-  list.replaceChildren();
-  if (!visible.length) {
-    var empty = document.createElement('li');
-    empty.className = 'notif-pop-empty';
-    empty.textContent = currentUser ? 'No alerts yet. Open Notifications to generate this month’s reminders.' : 'Sign in to see your alerts.';
-    list.appendChild(empty);
-    return;
-  }
-  visible.slice(0, 20).forEach(function (n) {
-    var item = document.createElement('li');
-    var card = document.createElement('article');
-    card.className = 'notif-pop-item' + (!n.isRead ? ' unread' : '');
-    var link = document.createElement('a');
-    link.className = 'notif-pop-link';
-    link.href = 'Notifications.html';
-    var icon = document.createElement('span');
-    icon.className = 'notif-pop-icon';
-    icon.innerHTML = ic(n.type === 'nw_update' ? 'scale' : n.entryType === 'liability' ? 'bank' : 'coin');
-    var copy = document.createElement('span');
-    copy.className = 'notif-pop-copy';
-    var message = document.createElement('span');
-    message.className = 'notif-pop-message';
-    message.textContent = notificationDescription(n);
-    var meta = document.createElement('span');
-    meta.className = 'notif-pop-meta';
-    var category = document.createElement('span');
-    category.textContent = n.category || (n.type === 'nw_update' ? 'Net worth update' : 'Reminder');
-    var time = document.createElement('span');
-    time.textContent = relativeNotificationTime(n.createdAt);
-    meta.append(category, time);
-    copy.append(message, meta);
-    link.append(icon, copy);
-    if (!n.isRead) { var dot = document.createElement('span'); dot.className = 'notif-unread-dot'; dot.setAttribute('aria-hidden', 'true'); link.appendChild(dot); }
-    link.addEventListener('click', function (event) { event.preventDefault(); markNotificationRead(n.id); location.href = link.href; });
-    card.appendChild(link);
-    if (isLoanReminder(n)) {
-      var actions = document.createElement('div');
-      actions.className = 'notif-pop-actions';
-      var paid = document.createElement('button');
-      paid.type = 'button'; paid.className = 'notif-action';
-      paid.setAttribute('aria-pressed', String(n.status === 'paid'));
-      paid.disabled = n.status === 'paid';
-      paid.textContent = '✓ Paid';
-      paid.addEventListener('click', function (e) { handlePopoverReminderAction(n.id, 'paid', e); });
-      var notYet = document.createElement('button');
-      notYet.type = 'button'; notYet.className = 'notif-action';
-      notYet.setAttribute('aria-pressed', String(isNotYetSelected(n)));
-      notYet.disabled = n.status === 'paid';
-      notYet.textContent = 'Not yet';
-      notYet.addEventListener('click', function (e) { handlePopoverReminderAction(n.id, 'not-yet', e); });
-      actions.append(paid, notYet);
-      card.appendChild(actions);
-      var feedback = document.createElement('span');
-      feedback.className = 'notif-action-feedback'; feedback.setAttribute('role', 'status'); feedback.hidden = true;
-      card.appendChild(feedback);
-    }
-    item.appendChild(card);
-    list.appendChild(item);
-  });
-}
-function persistNotificationRecords(records) {
-  try { localStorage.setItem(NOTIFICATION_STORAGE_KEY, JSON.stringify(records)); }
-  catch (error) { console.warn('[Home] Notification changes could not be saved.', error); return false; }
-  try { localStorage.setItem('finace_notif_count', String(unreadCount(records))); } catch (_) {}
-  refreshNotificationPopover();
-  return true;
-}
-function markNotificationRead(id) {
-  var records = readStoredNotifications();
-  var index = records.findIndex(function (n) { return isCurrentUsersNotification(n) && String(n.id) === String(id); });
-  if (index < 0) return false;
-  records[index] = Object.assign({}, records[index], { isRead: true, updatedAt: new Date().toISOString() });
-  return persistNotificationRecords(records);
-}
-async function handlePopoverReminderAction(id, action, event) {
-  event.preventDefault(); event.stopPropagation();
-  var card = event.currentTarget.closest('.notif-pop-item');
-  var feedback = card && card.querySelector('.notif-action-feedback');
-  var buttons = card ? card.querySelectorAll('.notif-action') : [];
-  Array.prototype.forEach.call(buttons, function (b) { b.disabled = true; });
-  if (feedback) { feedback.hidden = true; feedback.textContent = ''; }
-  try {
-    if (!window.FinaceNotificationActions) throw new Error('Reminder actions are unavailable.');
-    var records = readStoredNotifications();
-    var index = records.findIndex(function (n) { return isCurrentUsersNotification(n) && String(n.id) === String(id); });
-    if (index < 0) throw new Error('This reminder could not be found.');
-    var updated = action === 'paid'
-      ? (await window.FinaceNotificationActions.markPaid(records[index], { apiBase: API, userId: currentUser && currentUser.id, allowLocalOnly: !(currentUser && currentUser.id) })).notification
-      : window.FinaceNotificationActions.markNotYet(records[index]).notification;
-    records[index] = updated;
-    if (!persistNotificationRecords(records)) throw new Error('The reminder status could not be saved in this browser.');
-    if (action === 'paid') loadNetWorth().then(renderDashboard);
-  } catch (error) {
-    if (feedback) { feedback.textContent = error.message || 'Reminder status could not be updated.'; feedback.hidden = false; }
-    Array.prototype.forEach.call(buttons, function (b) { b.disabled = false; });
-  }
-}
-function setPopoverOpen(open, restoreFocus) {
-  $('notif-popover').hidden = !open;
-  $('notif-trigger').setAttribute('aria-expanded', String(open));
-  if (restoreFocus) $('notif-trigger').focus();
-}
-$('notif-trigger').addEventListener('click', function () {
-  var open = $('notif-popover').hidden;
-  if (open) refreshNotificationPopover();
-  setPopoverOpen(open);
-});
-$('notif-mark-all').addEventListener('click', function () {
-  persistNotificationRecords(readStoredNotifications().map(function (n) {
-    return isCurrentUsersNotification(n) ? Object.assign({}, n, { isRead: true, updatedAt: new Date().toISOString() }) : n;
-  }));
-});
-document.addEventListener('pointerdown', function (event) {
-  if (!$('notif-popover').hidden && !$('notif-control').contains(event.target)) setPopoverOpen(false);
-});
-document.addEventListener('keydown', function (event) {
-  if (event.key === 'Escape' && !$('notif-popover').hidden) { event.stopPropagation(); setPopoverOpen(false, true); }
-});
-window.addEventListener('storage', function (event) {
-  if (event.key === NOTIFICATION_STORAGE_KEY || event.key === 'finace_notif_count') refreshNotificationPopover();
-});
-$('sb-logout-btn').addEventListener('click', function () { window.finaceAuth.logout(); });
-
-/* ── Data ───────────────────────────────────────────── */
-async function getJson(path) {
-  var response = await fetch(API + path);
-  if (!response.ok) throw new Error('Request failed (' + response.status + ') for ' + path);
-  return response.json();
-}
-async function loadStatement() {
-  try {
-    var statement = (await getJson('/statement/' + encodeURIComponent(currentUser.id))).statement;
-    if (!statement) return;
-    var income = numeric(statement.total_income) || 0, expense = numeric(statement.total_expense) || 0;
-    DATA.balance = income - expense; DATA.credits = income; DATA.savings = income > 0 ? Math.round((DATA.balance / income) * 100) : 0;
-    var categories = JSON.parse(statement.cat_totals_json || '{}');
-    if (categories && typeof categories === 'object' && !Array.isArray(categories)) {
-      DATA.bars = Object.entries(categories).filter(function (e) { return e[0] !== 'Income' && e[0] !== 'Salary / Income'; })
-        .map(function (e) { return [e[0], expense > 0 ? Math.round((Number(e[1]) || 0) / expense * 100) : 0]; })
-        .sort(function (a, b) { return b[1] - a[1]; }).slice(0, 4);
-    }
-  } catch (error) { console.warn('[Home] Statement data could not be loaded.', error); }
-}
-async function loadNetWorth() {
-  try {
-    var details = await getJson('/networth/all?user_id=' + encodeURIComponent(currentUser.id));
-    DATA.networth = numeric(details.net_worth); DATA.assets = numeric(details.total_assets); DATA.liabilities = numeric(details.total_liabilities);
-    DATA.holdings = (details.assets || []).slice(0, 3).map(function (i) { return [i.name, i.current_value]; })
-      .concat((details.liabilities || []).slice(0, 2).map(function (i) { return [i.name, -Math.abs(Number(i.current_value) || 0)]; }));
-  } catch (error) { console.warn('[Home] Net worth could not be loaded.', error); }
-}
-async function loadSuggestions() {
-  try {
-    var suggestions = (await getJson('/suggestions/' + encodeURIComponent(currentUser.id))).suggestions || [];
-    DATA.saved = suggestions.length;
-    if (suggestions.length) DATA.tip = String(suggestions[0].text || '').replace(/[#*_`>|]/g, '').replace(/\s+/g, ' ').trim();
-  } catch (error) { console.warn('[Home] Suggestions could not be loaded.', error); }
-}
-async function loadRates() {
-  var gold = null, silver = null, note = 'Live rates unavailable';
-  try {
-    var data = await getJson('/metal-rates');
-    var rates = data.rates || [];
-    var g = rates.find(function (r) { return r.metal === 'Gold' && r.karat === '22KT'; });
-    var s = rates.find(function (r) { return r.metal === 'Silver'; });
-    gold = g ? g.price : null; silver = s ? s.price : null;
-    if (gold || silver) {
-      try { if (gold) localStorage.setItem('lastGoldRate', gold); if (silver) localStorage.setItem('lastSilverRate', silver); } catch (_) {}
-      var today = new Date().toLocaleDateString('en-CA');
-      note = !data.date || data.date === today ? 'Updated today' : 'As of ' + new Date(data.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-    }
-  } catch (error) { console.warn('[Home] Market rates could not be loaded.', error); }
-  if (!gold && !silver) {
-    try { gold = localStorage.getItem('lastGoldRate'); silver = localStorage.getItem('lastSilverRate'); } catch (_) {}
-    if (gold || silver) note = 'Last saved rates';
-  }
-  $('gold-rate-value').textContent = gold ? inr(gold) + '/g' : 'Unavailable';
-  $('silver-rate-value').textContent = silver ? inr(silver) + '/g' : 'Unavailable';
-  $('rates-updated').textContent = note;
-}
-
-displayUser();
-renderDashboard();
-refreshNotificationPopover();
-syncNotificationsFromAccount();
-loadPulse();
-function loadHomeExtras() {
-  loadEngage(); loadScore(); loadFirstRun();
-  $('firstrun-hide').onclick = function () {
-    try { localStorage.setItem(window.finaceAuth.userKey('finace_firstrun_hidden'), '1'); } catch (_) {}
-    $('firstrun').hidden = true;
-  };
-  $('demo-remove').onclick = function () {
-    fetch(API + '/demo/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function () { location.reload(); });
-  };
-}
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', loadHomeExtras); else loadHomeExtras();
-
-// Pull the account's reminders and budget alerts so the bell is right on any device.
-function syncNotificationsFromAccount() {
-  if (!currentUser || currentUser.id == null) return;
-  fetch(API + '/notifications').then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
-    if (!data || !Array.isArray(data.records)) return;
-    var server = data.records.filter(function (n) { return n && n.id; });
-    var ids = {};
-    server.forEach(function (n) { ids[n.id] = true; });
-    var all = readStoredNotifications();
-    var others = all.filter(function (n) { return !isCurrentUsersNotification(n); });
-    var localOnly = all.filter(function (n) { return isCurrentUsersNotification(n) && !ids[n.id]; });
-    try { localStorage.setItem(NOTIFICATION_STORAGE_KEY, JSON.stringify(others.concat(server, localOnly))); } catch (_) {}
-    refreshNotificationPopover();
-  }).catch(function () {});
-}
-loadRates();
-if (currentUser && currentUser.id) {
-  Promise.all([loadStatement(), loadNetWorth(), loadSuggestions()]).then(renderDashboard);
-} else if (window.finaceUI) {
-  window.finaceUI.showGuestBanner('Sign in to see your own numbers, alerts and saved tips here.');
-}
-</script>
+<script src="home.js"></script>
 <script src="onboarding.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script src="theme-controller.js"></script>
+  <script src="finace-actions.js"></script>
+  <script src="auth-session.js"></script>
+  <script src="finace-i18n.js"></script>
+  <script src="layout.js" defer></script>
+  <script src="finace-motion.js" defer></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Daily check-in — Finace</title>
+  <meta name="theme-color" content="#0B0B14" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="96x96" href="assets/brand/tab-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app-shell.css" />
+  <link rel="stylesheet" href="theme-common.css" />
+  <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
+  <script src="cursor-light.js" defer></script>
+  <script type="module" src="theme-toggle-bundle/theme-toggle.js"></script>
+  <style>
+    .ck { display: flex; flex-direction: column; align-items: center; gap: 18px; max-width: 520px; margin: 0 auto; padding-bottom: 90px; }
+    .ck :is(.ck-card, h2):focus { outline: none !important; } /* focus is moved here for screen readers only */
+    .card.ck { padding-bottom: 0; }
+    .ck-dots { display: flex; gap: 6px; }
+    .ck-dots i { width: 26px; height: 5px; border-radius: 9px; background: var(--cap-edge, var(--border2)); transition: background .2s ease; }
+    .ck-dots i.on { background: var(--accent); }
+    .ck-stage { position: relative; width: 100%; }
+    .ck-card { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 30px 22px 26px; border: 1px solid var(--border2); border-radius: 24px; background: var(--cap-surface, var(--bg-card)); text-align: center; touch-action: pan-y; user-select: none; cursor: grab; will-change: transform; }
+    .ck-card.back { transition: transform .22s cubic-bezier(.2,.8,.2,1), opacity .22s ease; }
+    .ck-card:active { cursor: grabbing; }
+    .ck-amt { color: var(--tx-pri); font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 700; line-height: 1.15; }
+    .ck-name { max-width: 100%; overflow-wrap: anywhere; color: var(--tx-pri); font-size: 17px; font-weight: 600; }
+    .ck-sub { color: var(--tx-muted); font-size: 14px; }
+    .ck-ask { margin-top: 10px; color: var(--tx-sec); font-size: 15px; }
+    .ck-ask b { color: var(--tx-pri); font-weight: 600; }
+    .ck-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    html[data-theme] body .ck-chips button:not(#_) { min-height: 44px; padding: 0 14px; border: 1px solid var(--border2); border-radius: 12px; background: var(--bg-card); color: var(--tx-pri); font: inherit; font-size: 14px; cursor: pointer; }
+    html[data-theme] body .ck-chips button:not(#_):is(:hover, .on) { border-color: var(--accent); background: var(--accent-soft); }
+    .ck-foot { display: flex; gap: 10px; width: 100%; }
+    html[data-theme] body .ck-foot :is(button, a):not(#_) { display: grid; flex: 1; place-items: center; min-height: 50px; border: 1px solid var(--border2); border-radius: 14px; background: transparent; color: var(--tx-sec); font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; }
+    html[data-theme] body .ck-foot .main-act:not(#_) { border-color: transparent; background: var(--accent-grad); color: var(--accent-ink); }
+    .ck-foot button:disabled { opacity: .5; cursor: default; }
+    .ck-hint { margin: 0; min-height: 1.5em; color: var(--tx-muted); font-size: 13px; text-align: center; }
+    .ck-end { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 34px 22px; text-align: center; }
+    .ck-end h2 { margin: 0; color: var(--tx-pri); font-size: 22px; font-weight: 600; }
+    .ck-end p { margin: 0; color: var(--tx-sec); font-size: 15px; line-height: 1.5; }
+    .ck-end b { color: var(--tx-pri); }
+    @media (prefers-reduced-motion: reduce) { .ck-card.back { transition: none; } }
+  </style>
+  <link rel="stylesheet" href="finace-accent.css" />
+</head>
+<body class="capitalio-page capitalio-dashboard-page">
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sb-brand">
+        <div class="sb-icon">
+          <img data-theme-logo alt="Finace"
+            data-on-error="imageFallback(this,'💼')" />
+        </div>
+        <div><div class="sb-name">Finace</div><div class="sb-sub">Smart Finance Assistant</div></div>
+      </div>
+      <nav class="sb-nav" aria-label="Main"></nav>
+      <div class="sb-user">
+        <div class="sb-user-row">
+          <a class="sb-av" id="sb-av" href="profile.html" title="My Profile" aria-label="Open profile">G</a>
+          <div class="sb-profile-copy">
+            <a class="sb-uname" id="sb-uname" href="profile.html">Guest</a>
+            <div class="sb-uemail" id="sb-uemail">Not logged in</div>
+          </div>
+        </div>
+        <button class="sb-logout" id="sb-logout-btn" style="display:none">→ Logout</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="top-nav">
+        <div class="top-nav-title">
+          <h1>Daily check-in</h1>
+          <div class="tn-meta"><span>Sort your new payments</span></div>
+        </div>
+        <div class="top-nav-right"><div id="finace-theme-toggle" aria-label="Theme"></div></div>
+      </div>
+      <div class="content" id="page-content">
+        <div class="card"><div class="empty-state">Looking for new payments…</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status"><span id="toast-icon">✅</span><span id="toast-text">Done!</span></div>
+
+  <script src="checkin.js"></script>
+</body>
+</html>

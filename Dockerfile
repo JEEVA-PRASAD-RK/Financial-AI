@@ -12,7 +12,8 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY backend/requirements.txt backend/requirements-optional.txt backend/
-RUN pip install -r backend/requirements.txt -r backend/requirements-optional.txt
+# The server has no graphics card: PyTorch's CPU build saves several GB.
+RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt -r backend/requirements-optional.txt
 
 COPY backend backend
 COPY documents documents

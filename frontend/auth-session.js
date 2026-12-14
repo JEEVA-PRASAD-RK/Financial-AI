@@ -202,15 +202,34 @@
   var NO_REFRESH = /\/(login|register|verify-otp|resend-otp|forgot-password|verify-forgot-otp|reset-password|auth\/refresh|auth\/logout|auth\/google|auth\/config)$/;
   var refreshing = null;
 
+  // Tabs share the session cookies, so only one tab renews at a time; a tab
+  // that waited sees the renewal already happened and just retries its request.
+  var RENEWED_KEY = 'finace_session_renewed';
+
+  function renewedAt() {
+    try { return Number(localStorage.getItem(RENEWED_KEY)) || 0; } catch (_) { return 0; }
+  }
+
+  function renewOnce(askedAt) {
+    if (renewedAt() > askedAt) return Promise.resolve(true);
+    return nativeFetch(API_BASE + '/auth/refresh', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-Requested-With': 'fetch' }
+    }).then(function (response) {
+      if (response.ok) { try { localStorage.setItem(RENEWED_KEY, String(Date.now())); } catch (_) {} }
+      return response.ok;
+    }, function () { return false; });
+  }
+
   function refreshSession() {
     if (!refreshing) {
-      refreshing = nativeFetch(API_BASE + '/auth/refresh', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'X-Requested-With': 'fetch' }
-      }).then(function (response) {
-        return response.ok;
-      }, function () { return false; }).then(function (ok) {
+      var askedAt = Date.now();
+      var renew = function () { return renewOnce(askedAt); };
+      refreshing = (navigator.locks && navigator.locks.request
+        ? navigator.locks.request('finace-session', renew).catch(renew)
+        : renew()
+      ).then(function (ok) {
         setTimeout(function () { refreshing = null; }, 0);
         return ok;
       });
@@ -226,6 +245,28 @@
     return Object.assign({}, init, { headers: headers, credentials: 'include' });
   }
 
+  // A double click must not save the same thing twice: while a change is being
+  // sent, and for a moment after it succeeds, an identical one gets its answer.
+  var sending = new Map();
+  var REPEAT_MS = 600;
+
+  function shareRepeats(url, init, send) {
+    var method = String((init && init.method) || 'GET').toUpperCase();
+    var body = init && init.body;
+    if (method === 'GET' || method === 'HEAD' || /\/chat(\/|$)/.test(url.pathname) || (body != null && typeof body !== 'string')) return send();
+    var key = method + ' ' + url.href + ' ' + (body || '');
+    if (sending.has(key)) return sending.get(key).then(function (response) { return response.clone(); });
+    sending.forEach(function (done, other) { if (done.finished) sending.delete(other); });
+    var answer = send();
+    sending.set(key, answer);
+    answer.then(function (response) {
+      answer.finished = true;
+      if (!response.ok) sending.delete(key);
+      else setTimeout(function () { if (sending.get(key) === answer) sending.delete(key); }, REPEAT_MS);
+    }, function () { sending.delete(key); });
+    return answer.then(function (response) { return response.clone(); });
+  }
+
   window.fetch = function (input, init) {
     var requestUrl;
     try {
@@ -234,7 +275,10 @@
       return nativeFetch(input, init);
     }
     if (!isApiRequest(requestUrl)) return nativeFetch(input, init);
+    return shareRepeats(requestUrl, init, function () { return apiFetch(requestUrl, input, init); });
+  };
 
+  function apiFetch(requestUrl, input, init) {
     var user = getUser();
     var replayable = !(input instanceof Request);
     return nativeFetch(input, buildInit(input, init, user)).then(function (response) {
@@ -250,7 +294,7 @@
         });
       });
     });
-  };
+  }
 
   /* ── Security prompts ────────────────────────────────────
    * The API answers 403 with:

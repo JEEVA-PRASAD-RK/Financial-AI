@@ -1,6 +1,6 @@
 // dashboard.js — moved out of dashboard.html so it can be edited, linted and cached on its own.
 // Loaded from the same place in the page as before (end of <body>), so globals and
-// inline onclick handlers keep working.
+// the data-on-* actions (finace-actions.js) keep working.
 /* ════════════════════════════════════════════════
    THEME SYSTEM
 ════════════════════════════════════════════════ */
@@ -40,7 +40,9 @@ let statementSource = null; // {file} or {text}: what the AI check reads again
 let currentUser     = null;
 let currentCatTotals = {};
 let budgetEditSnapshot = {};
+let budgetSpent = {}; // this month from every source (statement, phone, SMS, cash), the same figure as Home and the phone alerts
 let txFilter = "all", txSearch = "", txPage = 1;
+let allTxns = null; // signed in: every saved transaction (statements, SMS, receipts, manual), newest first
 const TX_PER_PAGE = 15;
 
 const CAT_ICON = {
@@ -307,6 +309,7 @@ function loadSession() {
     if(logoutBtn) logoutBtn.style.display='flex';
     showLoadingState();
     loadStatementFromDB(currentUser.id);
+    loadRecentTransactions();
     loadBudgetFromDB(currentUser.id);
     loadSpendingTrend();
     loadGoalsFromDB();
@@ -345,7 +348,8 @@ function doLogout() {
 
 async function loadBudgetFromDB(userId) {
   try {
-    const response = await fetch(`${API}/budget/${userId}`);
+    const [response, status] = await Promise.all([fetch(`${API}/budget/${userId}`), fetch(`${API}/budget-status`)]);
+    if (status.ok) budgetSpent = Object.fromEntries((await status.json()).budgets.map(b => [b.category, b.spent]));
     if (!response.ok) throw new Error(`Budget request failed (${response.status})`);
     const data = await response.json();
     const saved = Array.isArray(data.budgets)
@@ -431,6 +435,19 @@ async function loadSpendingTrend() {
   }
 }
 
+// Every saved transaction, newest first by its own date, whichever statement
+// or import it came from. Recent Transactions and View All show these.
+async function loadRecentTransactions() {
+  try {
+    const res=await fetch(`${API}/transactions/all`);
+    if(!res.ok) throw new Error(`Transactions request failed (${res.status})`);
+    const rows=(await res.json()).transactions||[];
+    allTxns=rows.map(t=>normaliseTransaction({...t,date:showDate(t.date)}));
+    renderRecentTransactions(allTxns.slice(0,6));
+    document.getElementById("transactions-count").textContent=`${allTxns.length} total`;
+  } catch(e) { console.warn("loadRecentTransactions:",e.message); }
+}
+
 async function loadStatementFromDB(userId) {
   try {
     const res=await fetch(`${API}/statement/${userId}`);
@@ -438,9 +455,11 @@ async function loadStatementFromDB(userId) {
     const data=await res.json();
     if(data.statement){
       const s=data.statement;
-      const txns=JSON.parse(s.transactions_json||"[]").map(normaliseTransaction);
+      // The server sends the statement with the newest dates, not the newest upload.
+      const txns=newestFirst(JSON.parse(s.transactions_json||"[]").map(normaliseTransaction));
       const credits=txns.filter(t=>t.amount>0),debits=txns.filter(t=>t.amount<0);
-      parsedStatement={txns,totalIn:credits.reduce((a,t)=>a+t.raw_amount,0),totalOut:debits.reduce((a,t)=>a+t.raw_amount,0),credits,debits,source:s.period_label||"Saved Statement"};
+      const period=s.period_end?{start:parseTxnDate(s.period_start),end:parseTxnDate(s.period_end)}:txnPeriod(txns);
+      parsedStatement={txns,totalIn:credits.reduce((a,t)=>a+t.raw_amount,0),totalOut:debits.reduce((a,t)=>a+t.raw_amount,0),credits,debits,source:s.period_label||"Saved Statement",period};
       applyStatementToUI(parsedStatement);
       document.getElementById("stmt-badge").style.display="inline-flex";
     } else { showEmptyState(); }
@@ -453,12 +472,51 @@ function showEmptyState() {
   document.getElementById("sum-expense-change").textContent="No statement uploaded yet";
   document.getElementById("sum-savings-note").textContent="Upload a statement to begin";
   renderSpending({}, 0);
-  renderRecentTransactions([]);
+  // SMS, receipts and manual entries still count as recent transactions.
+  renderRecentTransactions((allTxns||[]).slice(0,6));
   renderBudgets(currentCatTotals);
-  document.getElementById("transactions-count").textContent="0 total";
+  document.getElementById("transactions-count").textContent=`${allTxns?allTxns.length:0} total`;
   const tag=document.getElementById("budgets-ok-tag");
   if(tag && !Object.values(getBudgetLimits()).some(value => Number(value) > 0)){tag.textContent="Not set";tag.className="card-tag tag-slate";}
   renderGoals(0);
+}
+
+/* ════════ DATES ════════ */
+// The formats the server reads (insights.parse_txn_date). A date with no year
+// ("05 Mar") is the latest such day that is not in the future.
+const MONTH_INDEX={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+function parseTxnDate(raw) {
+  const s=String(raw||"").trim(); let y,m,d,guessed=false,x;
+  if((x=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))){y=+x[1];m=+x[2]-1;d=+x[3];}
+  else if((x=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/))){d=+x[1];m=+x[2]-1;y=+x[3];if(y<100)y+=2000;}
+  else if((x=s.match(/^(\d{1,2})[\s\-]([A-Za-z]{3})[A-Za-z]*[\s\-,']*(\d{2,4})?/))&&MONTH_INDEX[x[2].toLowerCase()]!==undefined){
+    d=+x[1];m=MONTH_INDEX[x[2].toLowerCase()];
+    if(x[3]){y=+x[3];if(y<100)y+=2000;}else{y=new Date().getFullYear();guessed=true;}
+  } else return null;
+  let when=new Date(y,m,d);
+  if(when.getFullYear()!==y||when.getMonth()!==m||when.getDate()!==d) return null;
+  if(guessed&&when.getTime()>Date.now()+864e5) when=new Date(y-1,m,d);
+  return when;
+}
+function txnTime(t){const d=parseTxnDate(t.date);return d?d.getTime():-Infinity;}
+// Newest first by transaction date; rows without a readable date go last, in their own order.
+function newestFirst(txns){return txns.map((t,i)=>[t,i]).sort((a,b)=>(txnTime(b[0])-txnTime(a[0]))||(a[1]-b[1])).map(p=>p[0]);}
+// First and last day on a statement (days after today are misreads and don't count).
+function txnPeriod(txns){
+  const days=txns.map(t=>parseTxnDate(t.date)).filter(d=>d&&d.getTime()<=Date.now()+864e5);
+  return days.length?{start:new Date(Math.min(...days)),end:new Date(Math.max(...days))}:null;
+}
+function periodLabel(period){
+  if(!period||!period.start||!period.end) return "";
+  const {start,end}=period, mon=d=>MONTH_NAMES[d.getMonth()], full=d=>`${mon(d)} ${d.getFullYear()}`;
+  if(start.getFullYear()!==end.getFullYear()) return `${full(start)} – ${full(end)}`;
+  return start.getMonth()===end.getMonth()?full(end):`${mon(start)} – ${full(end)}`;
+}
+// "2026-03-05" (the server's format) reads as "05 Mar 2026"; other formats stay as written.
+function showDate(raw){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(raw||""))) return raw||"";
+  const d=parseTxnDate(raw);
+  return d?`${String(d.getDate()).padStart(2,"0")} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`:raw;
 }
 
 /* ════════ NORMALISE TX ════════ */
@@ -477,7 +535,7 @@ function normaliseTransaction(t) {
 }
 
 /* ════════ APPLY TO UI ════════ */
-function applyStatementToUI({txns,totalIn,totalOut,credits,debits,source}) {
+function applyStatementToUI({txns,totalIn,totalOut,credits,debits,source,period}) {
   const net=totalIn-totalOut;
   const savPct=totalIn>0?Math.round((net/totalIn)*100):0;
   document.getElementById("sum-income").textContent=fmt(totalIn);
@@ -495,10 +553,15 @@ function applyStatementToUI({txns,totalIn,totalOut,credits,debits,source}) {
   debits.forEach(t=>{catTotals[t.cat]=(catTotals[t.cat]||0)+t.raw_amount;});
   currentCatTotals=catTotals;
   renderSpending(catTotals,totalOut);
-  renderRecentTransactions(txns.slice(0,6));
+  // Which dates these totals cover: the statement's own period, not "this month".
+  const spendTag=document.getElementById("spending-tag");
+  if(spendTag) spendTag.textContent=periodLabel(period||txnPeriod(txns))||"This Month";
+  // Recent = newest by date across everything saved (signed in), else this statement newest first.
+  const recent=allTxns||newestFirst(txns);
+  renderRecentTransactions(recent.slice(0,6));
   renderBudgets(catTotals);
   renderGoals(Math.max(0,net));
-  document.getElementById("transactions-count").textContent=`${txns.length} total`;
+  document.getElementById("transactions-count").textContent=`${recent.length} total`;
   const badge=document.getElementById("stmt-badge");
   const isSample = source === "Sample Data";
   badge.textContent = isSample ? "Sample data" : "Statement loaded";
@@ -520,7 +583,8 @@ function renderRecentTransactions(txns) {
     :'<p style="color:var(--tx-sec);font-size:.8rem">No transactions.</p>';
 }
 
-function renderBudgets(catTotals) {
+function renderBudgets(statementTotals) {
+  const catTotals = { ...statementTotals, ...budgetSpent };
   const LIMITS=getBudgetLimits();
   const rows=Object.entries(LIMITS).filter(([category,limit])=>category!=="Income"&&category!=="Salary / Income"&&Number(limit)>0).sort((a,b)=>(catTotals[b[0]]||0)-(catTotals[a[0]]||0)).slice(0,8);
   let over=0;
@@ -559,7 +623,7 @@ function renderGoals(monthlySavings) {
     const plan=goalPlan(g);
     const status=target<=0?' · set a target':rem===0?' · reached 🎉':plan&&plan.overdue?' · past its date':plan?` · save ${inr(plan.monthly)}/mo to reach by ${plan.by}`:mo?` · ~${mo}mo left`:' · add a date for a plan';
     const color=esc(g.c||'var(--teal)');
-    return `<div class="goal-row"><div class="goal-top"><div class="goal-ic">${esc(g.i||'🎯')}</div><div class="goal-info"><div class="goal-name">${esc(g.n)}</div><div class="goal-sub">${inr(saved)} of ${inr(target)}${status}</div></div><div class="goal-pct" style="color:${color}">${pct}%</div></div><div class="goal-bar-track"><div class="goal-bar-fill" style="width:${pct}%;background:${color}"></div></div></div>`;
+    return `<div class="goal-row"><div class="goal-top"><div class="goal-pic${pct>=100?' full':''}" aria-hidden="true"><i>${esc(g.i||'🎯')}</i><i class="on" style="clip-path:inset(${100-pct}% 0 0 0)">${esc(g.i||'🎯')}</i></div><div class="goal-info"><div class="goal-name">${esc(g.n)}</div><div class="goal-sub">${inr(saved)} of ${inr(target)}${status}</div></div><div class="goal-pct" style="color:${color}">${pct}%</div></div><div class="goal-bar-track"><div class="goal-bar-fill" style="width:${pct}%;background:${color}"></div></div></div>`;
   }).join('');
 }
 
@@ -567,8 +631,9 @@ function renderGoals(monthlySavings) {
 function openBudgetEdit() {
   const limits=getBudgetLimits();
   budgetEditSnapshot = { ...limits };
+  const spentNow={...currentCatTotals,...budgetSpent};
   const cats=[...new Set([...Object.keys(limits),...Object.keys(currentCatTotals),...Object.keys(DEFAULT_LIMITS)])].filter(c=>c!=='Salary / Income'&&c!=='Income');
-  document.getElementById('budget-edit-fields').innerHTML=cats.map(cat=>{const spent=Math.round(currentCatTotals[cat]||0);const lim=limits[cat]??'';const isOver=Number(lim)>0&&spent/Number(lim)>.9;const spentHtml=spent>0?`<span style="color:${isOver?'var(--red)':'var(--tx-sec)'};font-weight:500;margin-left:auto">Spent: ₹${spent.toLocaleString('en-IN')}</span>`:'';return `<div class="be-row"><div class="be-label">${catIconMap(cat)} ${esc(cat)}${spentHtml}</div><input class="be-input" type="number" min="0" step="500" id="blimit_${cat.replace(/[^a-z0-9]/gi,'_')}" value="${esc(lim)}" placeholder="Monthly limit (₹)" /></div>`;}).join('');
+  document.getElementById('budget-edit-fields').innerHTML=cats.map(cat=>{const spent=Math.round(spentNow[cat]||0);const lim=limits[cat]??'';const isOver=Number(lim)>0&&spent/Number(lim)>.9;const spentHtml=spent>0?`<span style="color:${isOver?'var(--red)':'var(--tx-sec)'};font-weight:500;margin-left:auto">Spent: ₹${spent.toLocaleString('en-IN')}</span>`:'';return `<div class="be-row"><div class="be-label">${catIconMap(cat)} ${esc(cat)}${spentHtml}</div><input class="be-input" type="number" min="0" step="500" id="blimit_${cat.replace(/[^a-z0-9]/gi,'_')}" value="${esc(lim)}" placeholder="Monthly limit (₹)" /></div>`;}).join('');
   document.getElementById('budget-edit-modal').classList.add('open');
 }
 function closeBudgetEdit() { document.getElementById('budget-edit-modal').classList.remove('open'); }
@@ -580,7 +645,7 @@ function saveBudgetLimits() {
   const sync=saveBudgetToStorage(limits,changed);
   closeBudgetEdit();
   renderBudgets(currentCatTotals);
-  sync.then(ok=>showToast(ok?'✓':'!',ok?'Budget limits saved.':`Saved on this device; server sync failed.`)).catch(error=>{console.warn('saveBudgetLimits:',error.message);showToast('!',`Saved on this device; server sync failed.`);});
+  sync.then(ok=>{if(ok&&currentUser?.id)loadBudgetFromDB(currentUser.id);showToast(ok?'✓':'!',ok?'Budget limits saved.':`Saved on this device; server sync failed.`);}).catch(error=>{console.warn('saveBudgetLimits:',error.message);showToast('!',`Saved on this device; server sync failed.`);});
 }
 
 /* ════════ GOALS EDIT ════════ */
@@ -589,8 +654,14 @@ function openGoalsEdit() {
   document.getElementById('goals-edit-fields').innerHTML=goals.map((g,i)=>buildGoalField(g,i)).join('');
   document.getElementById('goals-edit-modal').classList.add('open');
 }
+const GOAL_PICTURES=['🎯','🏠','🚗','🛵','✈️','🎓','💍','👶','📱','💻','🛡️','🪔'];
+function pickGoalPicture(i,btn) {
+  document.getElementById('gi_'+i).value=btn.textContent;
+  document.getElementById('ge_'+i).textContent=btn.textContent;
+  btn.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+}
 function buildGoalField(g,i) {
-  return `<div class="goal-edit-row" id="gf_${i}"><div class="goal-edit-row-top"><span class="goal-edit-emoji">${esc(g.i||'🎯')}</span><input placeholder="Goal name" value="${esc(g.n)}" maxlength="60" id="gn_${i}" style="flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--bg-base);color:var(--tx-pri);font-size:.82rem;font-family:'Outfit',sans-serif;outline:none"/><button class="goal-del-btn" onclick="removeGoalField(${i})">🗑️</button></div><div class="goal-edit-inputs"><div><label>Emoji Icon</label><input value="${esc(g.i||'🎯')}" maxlength="4" id="gi_${i}" placeholder="🎯" style="text-align:center"/></div><div><label>Target (₹)</label><input type="number" value="${esc(g.target)}" id="gt_${i}" min="0"/></div><div><label>Saved So Far (₹)</label><input type="number" value="${esc(g.saved)}" id="gs_${i}" min="0"/></div><div><label>Reach by</label><input type="date" value="${esc(g.d||'')}" id="gd_${i}" min="${new Date().toISOString().slice(0,10)}"/></div></div></div>`;
+  return `<div class="goal-edit-row" id="gf_${i}"><div class="goal-edit-row-top"><span class="goal-edit-emoji" id="ge_${i}">${esc(g.i||'🎯')}</span><input placeholder="Goal name" value="${esc(g.n)}" maxlength="60" id="gn_${i}" style="flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--bg-base);color:var(--tx-pri);font-size:.82rem;font-family:'Outfit',sans-serif;outline:none"/><button class="goal-del-btn" data-on-click="removeGoalField(${i})">🗑️</button></div><div class="goal-edit-inputs"><div class="goal-pics" role="group" aria-label="Picture">${GOAL_PICTURES.map(p=>`<button type="button" aria-pressed="${p===(g.i||'🎯')}" data-on-click="pickGoalPicture('${i}',this)">${p}</button>`).join('')}<input value="${esc(g.i||'🎯')}" maxlength="4" id="gi_${i}" aria-label="Another picture (emoji)"/></div><div><label>Target (₹)</label><input type="number" value="${esc(g.target)}" id="gt_${i}" min="0"/></div><div><label>Saved So Far (₹)</label><input type="number" value="${esc(g.saved)}" id="gs_${i}" min="0"/></div><div><label>Reach by</label><input type="date" value="${esc(g.d||'')}" id="gd_${i}" min="${new Date().toISOString().slice(0,10)}"/></div></div></div>`;
 }
 function addGoalField() {
   const fields=document.getElementById('goals-edit-fields');
@@ -609,6 +680,7 @@ function saveGoals() {
   saveGoalsToStorage(goals);
   renderGoals(parsedStatement?Math.max(0,parsedStatement.totalIn-parsedStatement.totalOut):0);
   closeGoalsEdit();
+  window.finaceHaptics?.tap();
   pushGoalsToDB(goals).then(ok=>showToast(ok?'✅':'!',ok?'Goals saved!':'Saved on this device only. Could not reach your account; try saving again.'));
 }
 function closeGoalsEdit() { document.getElementById('goals-edit-modal').classList.remove('open'); }
@@ -642,8 +714,11 @@ function resetModal() {
   document.getElementById("parsed-preview").style.display="none";
   document.getElementById("apply-btn").style.display="none";
   document.getElementById("stmt-file").value="";
+  window.finaceStatement.hide();
+  readingNow++;
   document.getElementById("pp-ai").hidden=true;
   statementSource=null;
+  if(stopPasswordWait) stopPasswordWait();
 }
 function handleDragOver(e)  { e.preventDefault(); document.getElementById("drop-zone").classList.add("drag-over"); }
 function handleDragLeave()  { document.getElementById("drop-zone").classList.remove("drag-over"); }
@@ -651,30 +726,83 @@ function handleDrop(e) { e.preventDefault(); document.getElementById("drop-zone"
 function handleFileSelect(i) { const f=i.files[0]; if(f) processFile(f); }
 
 const PHOTO_TYPES=["png","jpg","jpeg","webp","heic","heif"];
-async function processFile(file) {
-  const ext=file.name.split(".").pop().toLowerCase();
-  if(![...PHOTO_TYPES,"pdf","csv","txt"].includes(ext)){showParseStatus("err","❌ Upload a PDF statement, a CSV/TXT export, or a photo of the statement.");return;}
+const FILE_TYPES=["pdf","xlsx","xls","csv","txt"];
+// Choosing another file while one is still being read makes the older one stop.
+let readingNow=0;
+async function processFile(file,columns=null,password="") {
+  const mine=++readingNow;
+  if(stopPasswordWait) stopPasswordWait();
+  window.finaceStatement.hide();
+  document.getElementById("parsed-preview").style.display="none";
+  document.getElementById("apply-btn").style.display="none";
+  const ext=file.name.split(".").pop().toLowerCase(), photo=PHOTO_TYPES.includes(ext);
+  if(!photo&&!FILE_TYPES.includes(ext)){showParseStatus("err","❌ Upload a PDF, Excel, CSV or TXT statement, or a photo of it.");return;}
   if(file.size>10*1024*1024){showParseStatus("err","❌ Statements can be up to 10 MB.");return;}
-  showParseStatus("loading",`Analysing ${esc(file.name)}…`);
-  if(ext!=="pdf"){
-    // /statement/parse-text expects the text itself, not a file upload.
-    const text=await file.text().catch(()=> "");
-    if(!text.trim()){showParseStatus("err","❌ That file is empty.");return;}
-    await parseAndPreview(text,file.name);
-    return;
-  }
-  const photo=PHOTO_TYPES.includes(ext);
-  if(photo&&!currentUser?.id){showParseStatus("err","❌ Sign in to read statement photos. PDFs and CSVs work without signing in.");return;}
-  if(photo) showParseStatus("loading",`Reading the photo ${esc(file.name)}… this can take a few seconds`);
-  const fd=new FormData(); fd.append("file",file);
+  if(!currentUser?.id&&(photo||ext.startsWith("xls"))){showParseStatus("err",`❌ Sign in to read ${photo?"statement photos":"Excel files"}. PDFs and CSVs work without signing in.`);return;}
+  showParseStatus("loading",photo?`Reading the photo ${esc(file.name)}… this can take a few seconds`:`Reading ${esc(file.name)}…`);
   try {
-    const res=await fetch(`${API}/statement/${photo?"parse-photo":"parse-ocr"}`,{method:"POST",body:fd});
-    if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.detail||`Server error ${res.status}`);}
-    statementSource={file};
-    handleParsedData(await res.json(),file.name);
+    if(!currentUser?.id&&ext!=="pdf"){
+      const text=await file.text().catch(()=>"");
+      if(!text.trim()) throw new Error("That file is empty.");
+      await parseAndPreview(text,file.name);
+      return;
+    }
+    const inSteps=!!currentUser?.id&&!photo;
+    const onProgress=job=>{if(mine===readingNow) showReadingProgress(job,file.name);};
+    let data;
+    for(;;){
+      data=inSteps?await window.finaceStatement.read(file,{password,columns,onProgress}):await readOnce(file,password,photo);
+      if(mine!==readingNow) return;
+      if(!data.locked) break;
+      password=await askPdfPassword(data.locked==="wrong");
+      if(!password) return; // another file was chosen or the window was closed
+      showParseStatus("loading",`Opening ${esc(file.name)}…`);
+    }
+    statementSource=ext.startsWith("xls")?null:{file,password}; // the AI check can't open Excel files
+    const found=!!data.transactions?.length;
+    if(found) handleParsedData(data,file.name);
+    else {
+      showParseStatus("err",`❌ ${esc(data.detail||"No payments found in this file.")}`);
+      document.getElementById("parsed-preview").classList.add("only-check");
+      document.getElementById("parsed-preview").style.display=data.layout?"block":"none";
+    }
+    if(inSteps) window.finaceStatement.showCheck(data,{rows:found?parsedStatement.txns:[],
+      onChange:rows=>{parsedStatement=statementOf(rows,parsedStatement.source);showParsedPreview(parsedStatement);},
+      onColumns:chosen=>processFile(file,chosen,password)});
   } catch(err) {
-    showParseStatus("err",`❌ ${esc(err.message==="Failed to fetch"?"Can't reach the server. Is the backend running?":err.message)}`);
+    if(mine===readingNow) showParseStatus("err",`❌ ${esc(err.message==="Failed to fetch"?"Can't reach the server. Is the backend running?":err.message)}`);
   }
+}
+async function readOnce(file,password,photo) {
+  const fd=new FormData(); fd.append("file",file);
+  if(password) fd.append("password",password);
+  const res=await fetch(`${API}/statement/${photo?"parse-photo":"parse-ocr"}`,{method:"POST",body:fd});
+  const locked=res.headers.get("X-Pdf-Password"); // "required" or "wrong"
+  if(locked) return {locked};
+  if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(typeof e.detail==="string"?e.detail:`Server error ${res.status}`);}
+  return res.json();
+}
+// Long statements are read in the background; this shows how far it is.
+function showReadingProgress(job,name) {
+  if(!job.pages) return showParseStatus("loading",`Reading ${esc(name)}…`);
+  const pct=Math.round(job.page/job.pages*100);
+  showParseStatus("loading",`<div class="sr-progress"><span>Reading page ${Math.min(job.page+1,job.pages)} of ${job.pages}</span><progress max="100" value="${pct}" aria-label="${esc(name)}"></progress></div>`);
+}
+
+// Most bank PDFs are locked (often with the date of birth or PAN). The password
+// opens the file for this upload only; it is never saved.
+let stopPasswordWait=null;
+function askPdfPassword(wrong) {
+  if(stopPasswordWait) stopPasswordWait();
+  return new Promise(resolve=>{
+    showParseStatus("err",`<form class="pdf-pass" id="pdf-pass"><label for="pdf-pass-input">${wrong?"That password didn't open it. Try again:":"This PDF is locked. Enter its password:"}</label>
+      <div><input class="be-input" type="password" id="pdf-pass-input" autocomplete="off" maxlength="128" required /><button class="upload-btn" type="submit">Open</button></div>
+      <small>Your bank's e-mail says what it is, often your date of birth or PAN. Finace uses it once and doesn't keep it.</small></form>`);
+    const form=document.getElementById("pdf-pass"),input=document.getElementById("pdf-pass-input");
+    stopPasswordWait=()=>{stopPasswordWait=null;resolve("");};
+    form.addEventListener("submit",e=>{e.preventDefault();stopPasswordWait=null;resolve(input.value);});
+    input.focus();
+  });
 }
 
 function handleParsedData(data,sourceName) {
@@ -688,21 +816,26 @@ function handleParsedData(data,sourceName) {
   parsedStatement={txns,totalIn,totalOut,credits,debits,source:sourceName||"Statement"};
   showParsedPreview(parsedStatement);
 }
+function statementOf(txns,source) {
+  const credits=txns.filter(t=>t.amount>0),debits=txns.filter(t=>t.amount<0),sum=list=>list.reduce((s,t)=>s+t.raw_amount,0);
+  return {txns,credits,debits,totalIn:sum(credits),totalOut:sum(debits),source};
+}
 
 // Offline fallback only (the server parser is better). Dates, times and
 // account/reference numbers are blanked out first so they can never be
 // read as amounts; an amount must look like money (e.g. 1,234.50).
 function parseTextFallback(text,sourceName) {
-  const DATE_RE=/(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}[\s-][A-Za-z]{3}[\s-]\d{2,4})/;
-  const MASKS=[/\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}/g,/\d{4}-\d{2}-\d{2}/g,/\d{1,2}[\s-][A-Za-z]{3}[\s-]\d{2,4}/g,/\b\d{1,2}:\d{2}(?::\d{2})?\b/g,/[A-Za-z]*\d[\dA-Za-z\/-]{7,}/g];
-  const MONEY=/(?<![\w\/.:-])(?:₹\s*)?(\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d{1,7})\.\d{2}(?:\s*(Cr|Dr)\b)?(?![\w\/:-])/gi;
+  const DATE_RE=/(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}[\s-][A-Za-z]{3}[\s-]'?\d{2,4})/;
+  const MASKS=[/\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}/g,/\d{4}-\d{2}-\d{2}/g,/\d{1,2}[\s-][A-Za-z]{3}[\s-]'?\d{2,4}/g,/\b\d{1,2}:\d{2}(?::\d{2})?\b/g,/[A-Za-z]*\d[\dA-Za-z\/-]{7,}/g];
+  // Paise are required, or any number would count, except after a ₹ sign: "₹379" is money.
+  const MONEY=/(?<![\w\/.:])(-?₹\s*\d[\d,]*(?:\.\d{1,2})?|(?<!-)(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d{1,7})\.\d{2})(?:\s*(Cr|Dr)\b)?(?![\w\/:-])/gi;
   const rows=[];
   for(const line of text.split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length>5)){
     if(/^(date|description|narration|particulars|opening|closing|total|statement|account)/i.test(line)) continue;
     const dateM=line.match(DATE_RE);
     if(!dateM) continue;
     let masked=line; MASKS.forEach(re=>{masked=masked.replace(re,m=>" ".repeat(m.length));});
-    const tokens=[...masked.matchAll(MONEY)].map(m=>({value:parseFloat(m[1].replace(/,/g,"")),mark:(m[2]||"").toLowerCase(),at:m.index})).filter(t=>t.value>0&&t.value<1e8);
+    const tokens=[...masked.matchAll(MONEY)].map(m=>({value:parseFloat(m[1].replace(/[^\d.]/g,"")),mark:(m[2]||"").toLowerCase(),at:m.index})).filter(t=>t.value>0&&t.value<1e8);
     if(!tokens.length) continue;
     const amount=tokens[0].value, balance=tokens.length>1?tokens[tokens.length-1].value:0;
     let isCredit=tokens[0].mark==="cr"||(!tokens[0].mark&&/\bcr\b|credit|deposit|received|salary|refund|cashback/i.test(line));
@@ -745,8 +878,9 @@ function showParsedPreview({txns,totalIn,totalOut,debits}) {
   document.getElementById("pp-expense").textContent=fmt(totalOut);
   document.getElementById("pp-count").textContent=`${txns.length} transactions`;
   document.getElementById("pp-largest").textContent=largest?`${(largest.desc||"").slice(0,22)} (${fmt(largest.raw_amount)})`:"—";
+  document.getElementById("parsed-preview").classList.remove("only-check");
   document.getElementById("parsed-preview").style.display="block";
-  document.getElementById("apply-btn").style.display="block";
+  document.getElementById("apply-btn").style.display=txns.length?"block":"none";
   showParseStatus("ok",`✓ Found ${txns.length} transactions (${credits.length} credits, ${dList.length} debits)`);
   document.getElementById("apply-btn").textContent = currentUser ? "✓ Save to Dashboard" : "✓ Preview on Dashboard";
   const ai=document.getElementById("pp-ai");
@@ -761,7 +895,7 @@ async function aiCheckStatement() {
   const btn=document.getElementById("ai-check-btn");
   btn.disabled=true; btn.textContent="Checking with AI…";
   const fd=new FormData();
-  if(statementSource.file) fd.append("file",statementSource.file); else fd.append("text",statementSource.text);
+  if(statementSource.file){fd.append("file",statementSource.file);if(statementSource.password) fd.append("password",statementSource.password);} else fd.append("text",statementSource.text);
   fd.append("rows_json",JSON.stringify(parsedStatement.txns.map(t=>({date:t.date,desc:t.desc,amount:t.amount,raw_amount:t.raw_amount,type:t.type}))));
   try{
     const res=await fetch(`${API}/statement/ai-check`,{method:"POST",body:fd});
@@ -775,6 +909,7 @@ async function aiCheckStatement() {
     parsedStatement={...parsedStatement,txns,credits,debits,
       totalIn:credits.reduce((s,t)=>s+t.raw_amount,0),totalOut:debits.reduce((s,t)=>s+t.raw_amount,0)};
     showParsedPreview(parsedStatement);
+    window.finaceStatement.hide(); // its row numbers no longer fit this longer list
     btn.textContent=`✓ AI added ${added.length} missed row${added.length===1?"":"s"}`;
     showParseStatus("ok",`✓ ${txns.length} transactions, including ${added.length} the AI found`);
   }catch(err){
@@ -785,34 +920,47 @@ async function aiCheckStatement() {
 
 async function applyStatement() {
   if(!parsedStatement) return;
-  applyStatementToUI(parsedStatement);
+  const uploaded=parsedStatement;
   closeUploadModal();
   if(!currentUser?.id){
-    showToast("✅",`Preview updated with ${parsedStatement.txns.length} transactions. Sign in to save it.`);
+    applyStatementToUI(uploaded);
+    showToast("✅",`Preview updated with ${uploaded.txns.length} transactions. Sign in to save it.`);
     return;
   }
   try{
     const catTotals={};
-    parsedStatement.debits.forEach(t=>{catTotals[t.cat]=(catTotals[t.cat]||0)+t.raw_amount;});
+    uploaded.debits.forEach(t=>{catTotals[t.cat]=(catTotals[t.cat]||0)+t.raw_amount;});
     const fd=new FormData();
-    fd.append("user_id",currentUser.id);fd.append("total_income",Math.round(parsedStatement.totalIn));
-    fd.append("total_expense",Math.round(parsedStatement.totalOut));fd.append("period_label",parsedStatement.source||"Uploaded Statement");
-    fd.append("transactions_json",JSON.stringify(parsedStatement.txns));fd.append("cat_totals_json",JSON.stringify(catTotals));
+    fd.append("user_id",currentUser.id);fd.append("total_income",Math.round(uploaded.totalIn));
+    fd.append("total_expense",Math.round(uploaded.totalOut));fd.append("period_label",uploaded.source||"Uploaded Statement");
+    fd.append("transactions_json",JSON.stringify(uploaded.txns));fd.append("cat_totals_json",JSON.stringify(catTotals));
     const res=await fetch(`${API}/statement/save`,{method:"POST",body:fd});
     if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.detail||`Server error ${res.status}`);}
-    showToast("✅",`Saved — ${parsedStatement.txns.length} transactions loaded.`);
+    const saved=await res.json().catch(()=>({}));
+    const n=uploaded.txns.length;
+    const span=periodLabel(saved.period_end?{start:parseTxnDate(saved.period_start),end:parseTxnDate(saved.period_end)}:txnPeriod(uploaded.txns));
+    window.finaceHaptics?.tap();
+    if(saved.kept===false) showToast("!",`Not kept: ${span||"this statement"} is older than your 12 saved statements.`);
+    else if(saved.is_latest===false) showToast("✅",`Saved — ${n} transactions from ${span||"an earlier period"} added to those months. The dashboard stays on your latest statement.`);
+    else showToast("✅",`Saved — ${n} transactions loaded.`);
+    // The server picks the latest statement by its dates, so an older upload
+    // fills in its own months instead of taking over the dashboard.
+    loadStatementFromDB(currentUser.id);
+    loadRecentTransactions();
     loadSpendingTrend();
-    loadBills();
+    loadBills(); loadBudgetFromDB(currentUser.id);
     loadForecast();
   }catch(e){
     console.warn("Statement save:",e.message);
+    allTxns=null; // show the unsaved upload itself
+    applyStatementToUI(uploaded);
     showToast("!",`Shown here, but not saved: ${e.message==="Failed to fetch"?"server unreachable":e.message}`);
   }
 }
 
 /* ════════ TX MODAL ════════ */
 function openTransactionsModal() {
-  if(!parsedStatement) return;
+  if(!parsedStatement&&!allTxns) return;
   txFilter="all"; txSearch=""; txPage=1;
   document.getElementById("tx-search").value="";
   document.querySelectorAll(".tx-filter-btn").forEach(b=>b.classList.toggle("active",b.dataset.filter==="all"));
@@ -823,8 +971,8 @@ function closeTxModal() { document.getElementById("tx-modal").classList.remove("
 function setTxFilter(f,btn) { txFilter=f; txPage=1; document.querySelectorAll(".tx-filter-btn").forEach(b=>b.classList.remove("active")); btn.classList.add("active"); renderTxModal(); }
 function filterTxSearch() { txSearch=document.getElementById("tx-search").value.toLowerCase(); txPage=1; renderTxModal(); }
 function getFilteredTxns() {
-  if(!parsedStatement) return [];
-  return parsedStatement.txns.filter(t=>{const mf=txFilter==="all"||(txFilter==="credit"&&t.amount>0)||(txFilter==="debit"&&t.amount<0);const ms=!txSearch||(t.desc||"").toLowerCase().includes(txSearch)||(t.cat||"").toLowerCase().includes(txSearch)||(t.date||"").toLowerCase().includes(txSearch);return mf&&ms;});
+  const list=allTxns||(parsedStatement?newestFirst(parsedStatement.txns):[]);
+  return list.filter(t=>{const mf=txFilter==="all"||(txFilter==="credit"&&t.amount>0)||(txFilter==="debit"&&t.amount<0);const ms=!txSearch||(t.desc||"").toLowerCase().includes(txSearch)||(t.cat||"").toLowerCase().includes(txSearch)||(t.date||"").toLowerCase().includes(txSearch);return mf&&ms;});
 }
 function renderTxModal() {
   const all=getFilteredTxns();
@@ -840,9 +988,9 @@ function renderTxModal() {
   document.getElementById("tx-summary-chips").innerHTML=`<span style="padding:3px 9px;border-radius:12px;font-size:.68rem;font-weight:700;background:var(--green-dim);color:var(--green);border:1px solid rgba(34,197,94,.25)">+${fmt(visIn)}</span><span style="padding:3px 9px;border-radius:12px;font-size:.68rem;font-weight:700;background:var(--red-dim);color:var(--red);border:1px solid rgba(239,68,68,.25);margin-left:5px">-${fmt(visOut)}</span><span style="font-size:.72rem;color:var(--tx-sec);margin-left:7px;align-self:center">Page ${txPage}/${totalPages}</span>`;
   const pgEl=document.getElementById("tx-pagination");
   if(totalPages<=1){pgEl.innerHTML="";return;}
-  let btns=`<button class="pg-btn" onclick="changeTxPage(${txPage-1})" ${txPage===1?"disabled":""}>‹</button>`;
-  for(let i=Math.max(1,txPage-2);i<=Math.min(totalPages,txPage+2);i++) btns+=`<button class="pg-btn ${i===txPage?'active':''}" onclick="changeTxPage(${i})">${i}</button>`;
-  btns+=`<button class="pg-btn" onclick="changeTxPage(${txPage+1})" ${txPage===totalPages?"disabled":""}>›</button>`;
+  let btns=`<button class="pg-btn" data-on-click="changeTxPage(${txPage-1})" ${txPage===1?"disabled":""}>‹</button>`;
+  for(let i=Math.max(1,txPage-2);i<=Math.min(totalPages,txPage+2);i++) btns+=`<button class="pg-btn ${i===txPage?'active':''}" data-on-click="changeTxPage(${i})">${i}</button>`;
+  btns+=`<button class="pg-btn" data-on-click="changeTxPage(${txPage+1})" ${txPage===totalPages?"disabled":""}>›</button>`;
   pgEl.innerHTML=btns;
 }
 function changeTxPage(p) { const max=Math.ceil(getFilteredTxns().length/TX_PER_PAGE); if(p<1||p>max) return; txPage=p; renderTxModal(); document.getElementById("tx-modal-body").scrollTop=0; }
@@ -853,10 +1001,38 @@ document.addEventListener("DOMContentLoaded",()=>{
   loadMetalRates();
   const ta=document.getElementById("stmt-text");
   if(ta){let timer;ta.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{if(ta.value.trim().length>20) parseAndPreview(ta.value.trim());},900);});}
+  takeSharedFile();
+  window.addEventListener("finace:saved",()=>{if(currentUser?.id){loadRecentTransactions();loadBills();loadBudgetFromDB(currentUser.id);}});
   document.getElementById("upload-modal")?.addEventListener("click",e=>{if(e.target.id==="upload-modal") closeUploadModal();});
   document.getElementById("tx-modal")?.addEventListener("click",e=>{if(e.target.id==="tx-modal") closeTxModal();});
   document.getElementById("budget-edit-modal")?.addEventListener("click",e=>{if(e.target.id==="budget-edit-modal") closeBudgetEdit();});
   document.getElementById("goals-edit-modal")?.addEventListener("click",e=>{if(e.target.id==="goals-edit-modal") closeGoalsEdit();});
   document.getElementById("spending-edit-modal")?.addEventListener("click",e=>{if(e.target.id==="spending-edit-modal") closeSpendingEdit();});
   document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeTxModal();closeUploadModal();closeBudgetEdit();closeGoalsEdit();closeSpendingEdit();}});
+});
+
+// "Open with Finace" on a computer, and "Share" on a phone (sw.js keeps the
+// shared file until this page takes it).
+function openWithFile(file) { if(!file) return; openUploadModal(); processFile(file); }
+async function takeSharedFile() {
+  if("launchQueue" in window) window.launchQueue.setConsumer(async params=>{
+    if(params.files?.length) openWithFile(await params.files[0].getFile().catch(()=>null));
+  });
+  if(new URLSearchParams(location.search).get("shared")!=="1"||!("caches" in window)) return;
+  history.replaceState(null,"","dashboard.html");
+  try{
+    const cache=await caches.open("finace-shared"), hit=await cache.match("shared-file");
+    if(!hit) return;
+    await cache.delete("shared-file");
+    openWithFile(new File([await hit.blob()],decodeURIComponent(hit.headers.get("X-File-Name")||"statement.pdf"),{type:hit.headers.get("Content-Type")||""}));
+  }catch(e){console.warn("Shared file:",e.message);}
+}
+
+// What the page's data-on-* attributes may call.
+FinaceActions.expose({
+  addGoalField, aiCheckStatement, animateCard, applyStatement, changeTxPage, closeBudgetEdit,
+  closeGoalsEdit, closeSpendingEdit, closeTxModal, closeUploadModal, doLogout, filterTxSearch,
+  handleDragLeave, handleDragOver, handleDrop, handleFileSelect, openBudgetEdit, openGoalsEdit,
+  openSpendingEdit, openTransactionsModal, openUploadModal, pickGoalPicture, removeGoalField, saveBudgetLimits,
+  saveGoals, saveSpendingColors, setTxFilter
 });

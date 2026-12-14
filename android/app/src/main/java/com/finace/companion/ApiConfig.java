@@ -38,5 +38,9 @@ public final class ApiConfig {
 
     public static String sync(String server) { return server + "/phone/sync"; }
 
+    public static String summary(String server) { return server + "/phone/summary"; }
+
+    public static String receipt(String server) { return server + "/phone/receipt"; }
+
     public static String unlink(String server) { return server + "/phone/unlink"; }
 }

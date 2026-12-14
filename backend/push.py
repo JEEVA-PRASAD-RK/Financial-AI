@@ -6,10 +6,11 @@ which prints FIN_AI_VAPID_PUBLIC_KEY / FIN_AI_VAPID_PRIVATE_KEY lines.
 FIN_AI_VAPID_SUBJECT should be a contact, e.g. mailto:support@yourdomain.
 
 What gets sent (at most 3 a day, between 9:00 and 21:00 server time, each
-only once): bills due tomorrow, card payments due in 3 days and tomorrow,
-challenges ending tomorrow, a paused streak (weekly), Wrapped ready (start
-of month), advance-tax dates (if switched on), and, right away, household
-challenge invitations.
+only once): a budget at 100% or 80%, a free trial about to end, a
+subscription that costs more, bills due tomorrow, card payments due in 3 days
+and tomorrow, challenges ending tomorrow, a paused streak (weekly), Wrapped
+ready (start of month), advance-tax dates (if switched on), and, right away,
+household challenge invitations and a budget that a new payment has just used up.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import logging
 import os
 import sys
 from datetime import date, datetime, timedelta
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -28,6 +30,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import db
 from .auth import get_current_user
+from .rupees import inr
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -72,6 +75,8 @@ def send_to_user(user_id: int, title: str, body: str, url: str = "Home.html", ta
     payload = json.dumps({"title": title[:80], "body": body[:180], "url": url, "tag": tag})
     reached = 0
     for s in subs:
+        if not allowed_endpoint(s["endpoint"]):
+            continue
         try:
             webpush(subscription_info={"endpoint": s["endpoint"], "keys": {"p256dh": s["p256dh"], "auth": s["auth"]}},
                     data=payload, vapid_private_key=os.getenv("FIN_AI_VAPID_PRIVATE_KEY", "").strip(),
@@ -98,23 +103,26 @@ def notify_users(user_ids: list[int], title: str, body: str, url: str, key: str)
 
 # ── What's worth a notification today ───────────────────────────────────────
 def candidates(user_id: int, today: date) -> list[dict]:
-    from . import engage, insights, tax, tools
-    out: list[dict] = []
+    from . import engage, insights, spend, tax, tools
+    budgets = spend.budget_alerts(user_id, today)
+    # First come, first served (3 a day), so what costs money soonest comes first.
+    out: list[dict] = [a for a in budgets if a["step"] == 100] + spend.subscription_alerts(user_id, today)
     for b in insights.recurring_bills(user_id, today):
         if b["days_left"] == 1:
             out.append({"key": f"bill:{b['key'][:40]}:{b['next_date']}", "title": f"{b['name']} renews tomorrow",
-                        "body": f"About ₹{b['amount']:,.0f}. Keep it in the account, or cancel first if you don't use it.",
+                        "body": f"About {inr(b['amount'])}. Keep it in the account, or cancel first if you don't use it.",
                         "url": "dashboard.html"})
     for c in tools.cards(user_id, today):
         if not c["paid"] and c["days_left"] in (3, 1) and c["current_due"] > 0:
             out.append({"key": f"card:{c['id']}:{c['cycle']}:{c['days_left']}",
                         "title": f"{c['name']} bill due {'tomorrow' if c['days_left'] == 1 else 'in 3 days'}",
-                        "body": f"Pay ₹{c['current_due']:,.0f} in full to avoid about ₹{c['interest_if_min']:,.0f} interest.",
+                        "body": f"Pay {inr(c['current_due'])} in full to avoid about {inr(c['interest_if_min'])} interest.",
                         "url": "cards.html"})
     for c in engage.challenges(user_id, today)["active"]:
         if c["end_date"] == (today + timedelta(days=1)).isoformat():
             out.append({"key": f"ch_end:{c['id']}", "title": "Last day tomorrow", "body": f"{c['title']}. {c['note']}.",
                         "url": "challenges.html"})
+    out += [a for a in budgets if a["step"] != 100]
     s = engage.streak(user_id, today)
     if s.get("has_data") and s["current"] >= 3 and s.get("lag_days", 0) >= 4:
         week = today.isocalendar()
@@ -135,6 +143,31 @@ def candidates(user_id: int, today: date) -> list[dict]:
     return out
 
 
+def _room_today(user_id: int) -> int:
+    rows = db.execute("SELECT COUNT(*) AS n FROM push_log WHERE user_id=%s AND DATE(sent_at)=CURDATE()", (user_id,), fetch=True)
+    return DAILY_CAP - int((rows[0]["n"] if rows else 0) or 0)
+
+
+def after_new_payment(user_id: int) -> int:
+    """Right after a payment is saved: say so if it used up a budget (or 80% of one)."""
+    if not configured():
+        return 0
+    from . import spend
+    try:
+        if not db.execute("SELECT id FROM push_subscriptions WHERE user_id=%s LIMIT 1", (user_id,), fetch=True):
+            return 0
+        sent, room = 0, _room_today(user_id)
+        for a in sorted(spend.budget_alerts(user_id), key=lambda a: -a["step"]):
+            if sent >= room:
+                break
+            if send_to_user(user_id, a["title"], a["body"], a["url"], tag="budget", key=a["key"]):
+                sent += 1
+        return sent
+    except Exception:
+        logger.warning("Budget alert skipped.", exc_info=True)
+        return 0
+
+
 def run_once(today: date | None = None) -> int:
     today = today or date.today()
     with db.connection() as conn:
@@ -151,9 +184,7 @@ def run_once(today: date | None = None) -> int:
     sent = 0
     for uid in users:
         try:
-            today_count = db.execute("SELECT COUNT(*) AS n FROM push_log WHERE user_id=%s AND DATE(sent_at)=CURDATE()",
-                                     (uid,), fetch=True)[0]["n"]
-            room = DAILY_CAP - int(today_count or 0)
+            room = _room_today(uid)
             for c in candidates(uid, today):
                 if room <= 0:
                     break
@@ -191,6 +222,23 @@ class SubscriptionIn(BaseModel):
     keys: Keys
 
 
+# Browsers hand out addresses at these push services only. Anything else could
+# point our server at a machine on its own network.
+PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "jmt17.google.com", "push.services.mozilla.com",
+              "push.apple.com", "notify.windows.com")
+
+
+def allowed_endpoint(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return False
+    host = (parts.hostname or "").lower()
+    return (parts.scheme == "https" and port in (None, 443) and not parts.username and not parts.password
+            and any(host == h or host.endswith("." + h) for h in PUSH_HOSTS))
+
+
 class EndpointIn(BaseModel):
     endpoint: str = Field(min_length=20, max_length=2000)
 
@@ -210,6 +258,8 @@ def status(current_user: dict = Depends(get_current_user)):
 def subscribe(body: SubscriptionIn, current_user: dict = Depends(get_current_user)):
     if not configured():
         raise HTTPException(503, detail="Notifications aren't set up on the server yet.")
+    if not allowed_endpoint(body.endpoint):
+        raise HTTPException(400, detail="This browser's notification service isn't supported.")
     h = hashlib.sha256(body.endpoint.encode()).hexdigest()
     db.execute("INSERT INTO push_subscriptions (user_id, endpoint_hash, endpoint, p256dh, auth) VALUES (%s,%s,%s,%s,%s) "
                "ON DUPLICATE KEY UPDATE user_id=VALUES(user_id), p256dh=VALUES(p256dh), auth=VALUES(auth)",
@@ -229,7 +279,7 @@ def unsubscribe(body: EndpointIn, current_user: dict = Depends(get_current_user)
 @router.post("/push/test")
 def test(current_user: dict = Depends(get_current_user)):
     reached = send_to_user(current_user["id"], "Finace notifications are on 🎉",
-                           "You'll hear about bills, card dues, streaks and challenges here.", "Home.html", tag="test")
+                           "You'll hear about budgets, bills, card dues and challenges here.", "Home.html", tag="test")
     if not reached:
         raise HTTPException(409, detail="No device is subscribed yet. Turn notifications on in this browser first.")
     return {"sent": reached}

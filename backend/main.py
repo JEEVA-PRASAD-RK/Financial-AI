@@ -46,22 +46,25 @@ from fastapi import (
     Response,
     UploadFile,
 )
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
-from fastapi_mail import ConnectionConfig, FastMail, MessageSchema, MessageType
-from jose import JWTError, jwt
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi_mail import FastMail, MessageSchema, MessageType, MultipartSubtypeEnum
+import jwt
+from jwt import PyJWTError as JWTError
 from pypdf import PdfReader
 from starlette.concurrency import run_in_threadpool
 
 from pydantic import BaseModel, Field
 
-from . import admin, cache, crypto, db, images, engage, extras, features, ibja, imports, insights, limits, llm, migrations, phone, push, score, security, sessions, statements, tax, tools, twofactor
+from . import admin, cache, checkin, checks, crypto, db, images, engage, extras, features, ibja, imports, insights, jobs, limits, llm, migrations, passkeys, phone, push, repairs, score, security, sessions, spend, statement_jobs, statements, tax, tools, twofactor
 from .auth import get_current_user, get_optional_current_user, require_user_id
 from .bank_parser import get_fastapi_router
-from .config import get_jwt_secret_key, get_mail_config
+from .config import create_mailer, get_jwt_secret_key
 from .networth import router as networth_router
 from .observability import RequestContextMiddleware, configure_logging
 from .rag import add_document, build_index, search_many
+from .rupees import inr
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -71,10 +74,11 @@ logger = logging.getLogger(__name__)
 # ─────────────────────────────────────────────────────────
 ALGORITHM = "HS256"
 OTP_EXPIRE_MINUTES = 10
+MINIMUM_AGE = 18
 MONTHLY_AI_TOKENS = int(os.getenv("FIN_AI_MONTHLY_TOKENS", "500000") or 0)
 MAX_SAVED_SUGGESTIONS = 5
 MAX_PASSWORD_CHARS = 128
-PRIVACY_VERSION = "2026-12"  # bump when privacy.html changes; stored with each consent
+PRIVACY_VERSION = "2026-12-14"  # bump when privacy.html changes; stored with each consent
 CHAT_MAX_MESSAGE_CHARS = 4000
 CHAT_HISTORY_CHAR_BUDGET = 24000
 CHAT_MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -119,7 +123,7 @@ def _format_optional_financial_amount(value: object) -> str:
         return "Not provided"
     if not amount.is_finite():
         return "Not provided"
-    return f"₹{amount:,.2f}"
+    return inr(amount, 2)
 
 
 def _mask_email(email: str) -> str:
@@ -136,19 +140,7 @@ MAILER_UNAVAILABLE_DETAIL = (
 )
 
 
-def _create_mailer() -> FastMail | None:
-    try:
-        mail_config = get_mail_config()
-        if mail_config is None:
-            logger.warning("Mail service unavailable: required mail settings are missing.")
-            return None
-        return FastMail(ConnectionConfig(**mail_config))
-    except ValueError:
-        logger.warning("Mail service unavailable: mail settings are invalid.")
-        return None
-
-
-mailer = _create_mailer()
+mailer = create_mailer()
 
 
 def _require_mailer() -> FastMail:
@@ -179,6 +171,14 @@ def _initialise_database() -> None:
         crypto.encrypt_existing_chats()  # chat messages saved before encryption existed
     except Exception:
         logger.exception("Encrypting existing data failed; it stays readable and will be retried.")
+    try:
+        insights.backfill_statement_periods()  # statements saved before they had dates
+    except Exception:
+        logger.exception("Working out statement dates failed; it will be retried at the next start.")
+    try:
+        repairs.fix_slice_statements()  # balances that were saved as payments
+    except Exception:
+        logger.exception("Correcting saved statements failed; it will be retried at the next start.")
 
 
 def _purge_expired_auth_rows() -> None:
@@ -243,17 +243,16 @@ async def lifespan(_app: FastAPI):
     await run_in_threadpool(_initialise_database)
     await run_in_threadpool(_load_knowledge_base)
     stop = asyncio.Event()
-    weekly = None
-    if os.getenv("FIN_AI_WEEKLY_EMAILS", "true").lower() not in {"0", "false", "no", "off"}:
-        weekly = asyncio.create_task(extras.weekly_loop(stop))
-    pushes = asyncio.create_task(push.push_loop(stop))
+    # Weekly e-mails and alerts: here, or in their own process (python -m backend.jobs).
+    work = jobs.start(stop) if jobs.mode() == "inline" else []
+    if not work:
+        logger.info("FIN_AI_JOBS=separate: start \"python -m backend.jobs\" for e-mails and alerts.")
     try:
         yield
     finally:
         stop.set()
-        if weekly is not None:
-            weekly.cancel()
-        pushes.cancel()
+        for task in work:
+            task.cancel()
         await llm.aclose()
 
 
@@ -283,6 +282,13 @@ def _allowed_cors_origins() -> list[str]:
 
 CORS_ALLOWED_ORIGINS = _allowed_cors_origins()
 
+@app.exception_handler(RequestValidationError)
+async def _explain_bad_input(_request: Request, exc: RequestValidationError):
+    """One plain sentence the page can show, instead of a list of field errors."""
+    errors = exc.errors()
+    return JSONResponse({"detail": checks.friendly(errors[0]) if errors else "Please check what you entered."}, status_code=422)
+
+
 _bp_router = get_fastapi_router()
 if _bp_router:
     app.include_router(_bp_router)
@@ -293,7 +299,7 @@ app.include_router(features.router)
 app.include_router(extras.router)
 app.include_router(twofactor.router)
 app.include_router(engage.router)
-for _router in (imports.router, phone.router, statements.router, admin.router, score.router, tax.router, tools.router, push.router, security.router):
+for _router in (imports.router, phone.router, statements.router, admin.router, score.router, tax.router, tools.router, push.router, security.router, spend.router, checkin.router, statement_jobs.router, passkeys.router):
     app.include_router(_router)
 
 
@@ -329,6 +335,7 @@ def make_token(
     *,
     token_id: str | None = None,
     expires_at: datetime | None = None,
+    family_id: str | None = None,
 ) -> str:
     return jwt.encode(
         {
@@ -337,6 +344,7 @@ def make_token(
             "iat": int(time.time()),
             **({"purpose": purpose} if purpose else {}),
             **({"jti": token_id} if token_id else {}),
+            **({"sid": family_id} if family_id else {}),
             "exp": expires_at or utcnow() + (
                 timedelta(minutes=OTP_EXPIRE_MINUTES)
                 if purpose == "password_reset"
@@ -345,6 +353,17 @@ def make_token(
         },
         get_jwt_secret_key(), algorithm=ALGORITHM,
     )
+
+
+def _start_session(response: Response, user_id: int, email: str, request: Request) -> str:
+    """Sign this browser in: cookies, a session that can be ended, and a known-device mark."""
+    family_id = sessions.new_family()
+    token = make_token(user_id, email, family_id=family_id)
+    if not sessions.start(response, user_id, token, request.headers.get("user-agent"), family_id):
+        token = make_token(user_id, email)  # no session row to check against
+        sessions.set_cookies(response, token, None)
+    security.remember_device(response, email)
+    return token
 
 
 def gen_otp() -> str:
@@ -379,8 +398,12 @@ def _validate_dob(dob: str) -> date_type:
         parsed = date_type.fromisoformat((dob or "").strip())
     except ValueError:
         raise HTTPException(400, detail="Please enter a valid date of birth.") from None
-    if parsed > date_type.today() or parsed.year < 1900:
+    today = date_type.today()
+    if parsed > today or parsed.year < 1900:
         raise HTTPException(400, detail="Please enter a valid date of birth.")
+    # Under 18, Indian privacy law (DPDP Act) needs a parent's verified consent.
+    if today.year - parsed.year - ((today.month, today.day) < (parsed.month, parsed.day)) < MINIMUM_AGE:
+        raise HTTPException(400, detail=f"You need to be {MINIMUM_AGE} or older to use Finace.")
     return parsed
 
 
@@ -399,8 +422,10 @@ def _clip(value: str | None, limit: int) -> str:
 
 
 def _amount(value: float, label: str) -> float:
-    if not math.isfinite(value) or value < 0 or value > 1e13:
+    if not math.isfinite(value) or value < 0:
         raise HTTPException(400, detail=f"{label} must be a positive amount.")
+    if value > db.MAX_AMOUNT:  # the database columns hold up to this
+        raise HTTPException(400, detail=f"{label} is too large.")
     return round(value, 2)
 
 
@@ -413,11 +438,15 @@ def _client_ip(request: Request) -> str | None:
 # ─────────────────────────────────────────────────────────
 AUTH_RATE_POLICIES = {
     # action: (per-email limit, window, per-IP limit, window)
+    # A wrong password counts against this visitor's address for this account,
+    # so a stranger elsewhere can't lock the owner out; login_account caps
+    # guessing from many addresses and skips browsers that signed in before.
     "login": (10, timedelta(minutes=15), 300, timedelta(minutes=15)),
+    "login_account": (60, timedelta(minutes=15), 300, timedelta(minutes=15)),
     "register": (5, timedelta(hours=1), 20, timedelta(hours=1)),
-    "resend_otp": (3, timedelta(minutes=15), 15, timedelta(hours=1)),
+    "resend_otp": (5, timedelta(minutes=15), 15, timedelta(hours=1)),
     "verify_otp": (10, timedelta(minutes=15), 30, timedelta(hours=1)),
-    "forgot_password": (3, timedelta(hours=1), 15, timedelta(hours=1)),
+    "forgot_password": (5, timedelta(hours=1), 15, timedelta(hours=1)),
     "verify_forgot_otp": (10, timedelta(minutes=15), 30, timedelta(hours=1)),
     "update_email": (5, timedelta(minutes=15), 30, timedelta(hours=1)),
 }
@@ -507,7 +536,7 @@ def _consume_otp(cursor, email: str, otp: str, *, purpose: str) -> dict:
         raise HTTPException(400, detail="Invalid OTP.")
 
     cursor.execute(
-        "SELECT id, full_name, email, dob, created_at, is_verified "
+        "SELECT id, full_name, email, dob, created_at, is_verified, password_hash "
         "FROM users WHERE email=%s FOR UPDATE",
         (email,),
     )
@@ -602,10 +631,17 @@ async def email_otp(email: str, otp: str, first_name: str):
     </div>"""
     try:
         msg = MessageSchema(
-            subject="Your Finace verification code",
+            # The code in the subject: it shows in the notification, and mail apps
+            # don't hide a newer code inside the older one's conversation.
+            subject=f"{otp} is your Finace code",
             recipients=[email],
-            body=body,
-            subtype=MessageType.html,
+            # Plain text first, then the designed version. Mail without a text part
+            # is more likely to be held back as spam.
+            body=f"Hi {first_name or 'there'},\n\nYour Finace code is {otp}. It expires in {OTP_EXPIRE_MINUTES} minutes.\n\n"
+                 "If you didn't request this code, you can ignore this email.\n",
+            subtype=MessageType.plain,
+            alternative_body=body,
+            multipart_subtype=MultipartSubtypeEnum.alternative,
         )
         await active_mailer.send_message(msg)
         logger.info("OTP email sent to %s.", _mask_email(email))
@@ -676,6 +712,8 @@ REGISTER_MESSAGE = "If this address can be registered, a verification code will 
 @app.post("/register")
 async def register(
     request: Request,
+    response: Response,
+    background_tasks: BackgroundTasks,
     full_name: str = Form(...),
     email: str = Form(...),
     dob: str = Form(...),
@@ -694,30 +732,28 @@ async def register(
     await security.require_human(cf_turnstile_response, request)
     await run_in_threadpool(lambda: _validate_new_password(password, email=email, name=full_name))
     _require_mailer()
-    existing = await run_in_threadpool(
-        db_exec, "SELECT is_verified FROM users WHERE email=%s", (email,), True
-    )
-    if existing and existing[0]["is_verified"]:
-        return {"message": REGISTER_MESSAGE, "email": email}
     # bcrypt is deliberately slow (~0.25 s); keep it off the event loop.
     password_hash = await run_in_threadpool(hash_password, password)
+    # The lookup, the saving and the e-mail all happen after this reply, so how
+    # long it takes never shows whether the address already has an account.
+    background_tasks.add_task(_finish_registration, email=email, full_name=full_name, dob=dob_value,
+                              password_hash=password_hash, referrer=referrer)
+    security.remember_signup(response, email, password_hash)
+    return {"message": REGISTER_MESSAGE, "email": email}
+
+
+async def _finish_registration(*, email: str, full_name: str, dob: date_type, password_hash: str, referrer) -> None:
     otp = gen_otp()
-    # Send first, write after: no database connection is held while SMTP
-    # runs, and a failed send leaves nothing behind.
-    await email_otp(email, otp, full_name.split()[0])
     async with db.async_transaction() as cursor:
-        cursor.execute(
-            "SELECT id, is_verified FROM users WHERE email=%s FOR UPDATE",
-            (email,),
-        )
+        cursor.execute("SELECT id, is_verified FROM users WHERE email=%s FOR UPDATE", (email,))
         current = cursor.fetchone()
         if current and current["is_verified"]:
-            return {"message": REGISTER_MESSAGE, "email": email}
+            return
         if current is None:
             cursor.execute(
                 "INSERT INTO users (full_name, email, dob, password_hash, is_verified, referred_by, consent_at, privacy_version) "
                 "VALUES (%s,%s,%s,%s,0,%s,%s,%s)",
-                (full_name, email, dob_value, password_hash, referrer, utcnow(), PRIVACY_VERSION),
+                (full_name, email, dob, password_hash, referrer, utcnow(), PRIVACY_VERSION),
             )
         else:
             # The unverified account may have been created by someone else.
@@ -726,30 +762,43 @@ async def register(
             cursor.execute(
                 "UPDATE users SET full_name=%s, dob=%s, password_hash=%s, referred_by=COALESCE(referred_by, %s), "
                 "consent_at=%s, privacy_version=%s WHERE id=%s AND is_verified=0",
-                (full_name, dob_value, password_hash, referrer, utcnow(), PRIVACY_VERSION, current["id"]),
+                (full_name, dob, password_hash, referrer, utcnow(), PRIVACY_VERSION, current["id"]),
             )
         _replace_active_otp(cursor, email, otp)
-    return {"message": REGISTER_MESSAGE, "email": email}
+    await _deliver_otp(email, otp, full_name.split()[0])
+
+
+async def _deliver_otp(email: str, otp: str, first_name: str) -> None:
+    """Send a code after the reply, trying again by itself when the mail server hiccups."""
+    for wait in (2, 5, 0):
+        try:
+            return await email_otp(email, otp, first_name)
+        except HTTPException:
+            await asyncio.sleep(wait)
+    logger.error("A code could not be delivered to %s; they can press Resend.", _mask_email(email))
+
+
+async def _send_code_if(email: str, *, verified: bool) -> None:
+    """Make and send a new code when the account exists in the given state."""
+    otp = gen_otp()
+    async with db.async_transaction() as cursor:
+        cursor.execute("SELECT full_name FROM users WHERE email=%s AND is_verified=%s FOR UPDATE", (email, 1 if verified else 0))
+        row = cursor.fetchone()
+        if row is None:
+            logger.info("No code sent to %s: no %s account with that address.", _mask_email(email),
+                        "verified" if verified else "waiting")
+            return
+        _replace_active_otp(cursor, email, otp)
+    await _deliver_otp(email, otp, ((row["full_name"] or "there").split() or ["there"])[0])
 
 
 @app.post("/resend-otp")
-async def resend_otp(request: Request, email: str = Form(...)):
+async def resend_otp(request: Request, background_tasks: BackgroundTasks, email: str = Form(...)):
     email = _normalize_email(email)
     await run_in_threadpool(_enforce_auth_rate_limit, "resend_otp", email, _client_ip(request))
     _require_mailer()
-    message = {"message": "If an eligible account exists, a new code will be sent."}
-    rows = await run_in_threadpool(
-        db_exec, "SELECT full_name FROM users WHERE email=%s AND is_verified=0", (email,), True
-    )
-    if not rows:
-        return message
-    otp = gen_otp()
-    await email_otp(email, otp, rows[0]["full_name"].split()[0])
-    async with db.async_transaction() as cursor:
-        cursor.execute("SELECT full_name FROM users WHERE email=%s AND is_verified=0 FOR UPDATE", (email,))
-        if cursor.fetchone() is not None:
-            _replace_active_otp(cursor, email, otp)
-    return message
+    background_tasks.add_task(_send_code_if, email, verified=False)
+    return {"message": "If an eligible account exists, a new code will be sent."}
 
 
 @app.post("/verify-otp")
@@ -764,9 +813,12 @@ def verify_otp(
     _enforce_auth_rate_limit("verify_otp", email, _client_ip(request))
     with db.transaction() as cursor:
         user = _consume_otp(cursor, email, otp.strip(), purpose="registration")
-    token = make_token(user["id"], user["email"])
-    if response is not None:
-        sessions.start(response, user["id"], token, request.headers.get("user-agent"))
+        if not security.signup_matches(request, email, user.get("password_hash")):
+            # Someone else signed up with this address after this visitor did, so
+            # the account now holds their password. Nobody gets in with it.
+            raise HTTPException(409, detail="This sign-up was started again somewhere else. Please sign up once more.")
+    token = (_start_session(response, user["id"], user["email"], request) if response is not None
+             else make_token(user["id"], user["email"]))
     # Send the welcome email after responding so sign-up isn't slowed by SMTP.
     background_tasks.add_task(send_welcome_email, user["email"], user["full_name"])
     admin.record_event(user["id"], "signup")
@@ -780,7 +832,9 @@ def verify_otp(
 @app.post("/login")
 def login(request: Request, email: str = Form(...), password: str = Form(...), response: Response = None):
     email = _normalize_email(email)
-    _enforce_auth_rate_limit("login", email, _client_ip(request))
+    _enforce_auth_rate_limit("login", f"{email}|{_client_ip(request) or 'unknown'}", _client_ip(request))
+    if not security.is_known_device(request, email):
+        _enforce_auth_rate_limit("login_account", email, _client_ip(request))
     rows = db_exec(
         "SELECT id, full_name, email, dob, created_at, password_hash, is_verified, totp_enabled "
         "FROM users WHERE email=%s",
@@ -798,9 +852,8 @@ def login(request: Request, email: str = Form(...), password: str = Form(...), r
         # Password is right; the session starts only after the app code.
         return {"two_factor_required": True, "challenge": twofactor.make_challenge(user["id"])}
     security.after_sign_in(user["id"], request, "login")
-    token = make_token(user["id"], user["email"])
-    if response is not None:
-        sessions.start(response, user["id"], token, request.headers.get("user-agent"))
+    token = (_start_session(response, user["id"], user["email"], request) if response is not None
+             else make_token(user["id"], user["email"]))
     profile_rows = db_exec("SELECT * FROM user_profiles WHERE user_id=%s", (user["id"],), fetch=True)
     return {
         "message": "Login successful.",
@@ -811,24 +864,13 @@ def login(request: Request, email: str = Form(...), password: str = Form(...), r
 
 
 @app.post("/forgot-password")
-async def forgot_password(request: Request, email: str = Form(...), cf_turnstile_response: str = Form("")):
+async def forgot_password(request: Request, background_tasks: BackgroundTasks, email: str = Form(...), cf_turnstile_response: str = Form("")):
     email = _normalize_email(email)
     await run_in_threadpool(_enforce_auth_rate_limit, "forgot_password", email, _client_ip(request))
     await security.require_human(cf_turnstile_response, request)
     _require_mailer()
-    message = {"message": "If an eligible account exists, a code will be sent."}
-    rows = await run_in_threadpool(
-        db_exec, "SELECT full_name FROM users WHERE email=%s AND is_verified=1", (email,), True
-    )
-    if not rows:
-        return message
-    otp = gen_otp()
-    await email_otp(email, otp, rows[0]["full_name"].split()[0])
-    async with db.async_transaction() as cursor:
-        cursor.execute("SELECT id FROM users WHERE email=%s AND is_verified=1 FOR UPDATE", (email,))
-        if cursor.fetchone() is not None:
-            _replace_active_otp(cursor, email, otp)
-    return message
+    background_tasks.add_task(_send_code_if, email, verified=True)
+    return {"message": "If an eligible account exists, a code will be sent."}
 
 
 @app.post("/verify-forgot-otp")
@@ -913,6 +955,8 @@ def reset_password(
             raise HTTPException(404, detail="User not found.")
         try:
             sessions.revoke_all(cursor, user_id)
+            # A forgotten password may mean somebody else got in: their passkey must not stay behind.
+            cursor.execute("DELETE FROM user_passkeys WHERE user_id=%s", (user_id,))
         except mysql.connector.Error:
             logger.warning("Could not revoke refresh tokens after a password reset.")
     security.log_event(user_id, "password_reset", request)
@@ -946,8 +990,8 @@ def auth_me(current_user: dict = Depends(get_current_user)):
 @app.post("/auth/refresh")
 def auth_refresh(request: Request, response: Response):
     """Swap the refresh cookie for a new access cookie (and a rotated refresh cookie)."""
-    user, new_refresh = sessions.rotate(request.cookies.get(sessions.REFRESH_COOKIE), request.headers.get("user-agent"))
-    sessions.set_cookies(response, make_token(user["id"], user["email"]), new_refresh)
+    user, new_refresh, family_id = sessions.rotate(request.cookies.get(sessions.REFRESH_COOKIE), request.headers.get("user-agent"))
+    sessions.set_cookies(response, make_token(user["id"], user["email"], family_id=family_id), new_refresh)
     return _session_user(user["id"])
 
 
@@ -970,9 +1014,8 @@ def two_factor_verify(body: TwoFactorIn, request: Request, response: Response):
         security.record_failed_2fa(user_id, request)
         raise HTTPException(400, detail="That code didn't match. Try the newest code from your app.")
     payload = _session_user(user_id)
-    token = make_token(user_id, payload["user"]["email"])
     security.after_sign_in(user_id, request, "login_2fa")
-    sessions.start(response, user_id, token, request.headers.get("user-agent"))
+    token = _start_session(response, user_id, payload["user"]["email"], request)
     return {**payload, "token": token, "message": "Login successful."}
 
 
@@ -986,12 +1029,30 @@ async def auth_google(body: GoogleCredential, request: Request, response: Respon
     claims = await sessions.verify_google_credential(body.credential)
     referrer = await run_in_threadpool(engage.referrer_for, body.ref) if body.ref else None
     email = _normalize_email(claims["email"])
-    name = _validate_full_name(claims.get("name") or email.split("@")[0])
+    name = _validate_full_name((claims.get("name") or email.split("@")[0])[:120])
+
+    unusable_password = await run_in_threadpool(hash_password, secrets.token_urlsafe(32))
 
     def upsert() -> tuple[dict, bool]:
         with db.transaction() as cur:
-            cur.execute("SELECT id, google_sub FROM users WHERE google_sub=%s OR email=%s FOR UPDATE", (claims["sub"], email))
-            row = cur.fetchone()
+            cur.execute("SELECT id, google_sub, is_verified FROM users WHERE google_sub=%s OR email=%s "
+                        "ORDER BY google_sub=%s DESC FOR UPDATE", (claims["sub"], email, claims["sub"]))
+            rows = cur.fetchall()
+            row = rows[0] if rows else None
+            if row and not row["is_verified"]:
+                # Someone typed this email into the sign-up form but never proved
+                # it was theirs. Google just proved it belongs to this visitor, so
+                # start clean: the other person's password, name, date of birth and
+                # waiting codes must not carry over into this account.
+                cur.execute(
+                    "UPDATE users SET google_sub=%s, is_verified=1, full_name=%s, dob=NULL, password_hash=%s, "
+                    "auth_provider='google', referred_by=%s, consent_at=%s, privacy_version=%s, "
+                    "password_changed_at=%s WHERE id=%s",
+                    (claims["sub"], name, unusable_password, referrer, utcnow(), PRIVACY_VERSION,
+                     utcnow().replace(microsecond=0), row["id"]),
+                )
+                cur.execute("UPDATE otp_tokens SET used=1 WHERE email=%s AND used=0", (email,))
+                return {"id": row["id"]}, True
             if row:
                 # Google has verified this inbox, so linking is safe.
                 cur.execute("UPDATE users SET google_sub=%s, is_verified=1 WHERE id=%s", (claims["sub"], row["id"]))
@@ -1000,7 +1061,7 @@ async def auth_google(body: GoogleCredential, request: Request, response: Respon
             cur.execute(
                 "INSERT INTO users (full_name, email, dob, password_hash, is_verified, google_sub, auth_provider, referred_by, "
                 "consent_at, privacy_version) VALUES (%s,%s,NULL,%s,1,%s,'google',%s,%s,%s)",
-                (name, email, hash_password(secrets.token_urlsafe(32)), claims["sub"], referrer, utcnow(), PRIVACY_VERSION),
+                (name, email, unusable_password, claims["sub"], referrer, utcnow(), PRIVACY_VERSION),
             )
             return {"id": cur.lastrowid}, True
 
@@ -1017,8 +1078,7 @@ async def auth_google(body: GoogleCredential, request: Request, response: Respon
         await run_in_threadpool(admin.record_event, user["id"], "signup")
     else:
         await run_in_threadpool(security.after_sign_in, user["id"], request, "login_google")
-    token = make_token(user["id"], email)
-    await run_in_threadpool(sessions.start, response, user["id"], token, request.headers.get("user-agent"))
+    token = await run_in_threadpool(_start_session, response, user["id"], email, request)
     return {**payload, "token": token, "is_new": created}
 
 
@@ -1188,8 +1248,7 @@ def change_password(body: ChangePasswordIn, request: Request, response: Response
                        (hash_password(body.new_password), now, user_id))
         sessions.revoke_all(cursor, user_id)
     # This device stays signed in with a fresh session; tokens issued before now stop working.
-    token = make_token(user_id, row["email"])
-    sessions.start(response, user_id, token, request.headers.get("user-agent"))
+    token = _start_session(response, user_id, row["email"], request)
     security.grant_reauth(response, user_id)
     security.log_event(user_id, "password_changed", request)
     security.notify(user_id, "password_changed", request)
@@ -1221,40 +1280,40 @@ def save_statement(
         raise HTTPException(400, detail="Statement data is not valid JSON.") from None
     if not isinstance(transactions, list) or not isinstance(categories, dict):
         raise HTTPException(400, detail="Statement data has an unexpected format.")
+    for value in categories.values():
+        checks.number(value, "A category total", most=db.MAX_AMOUNT, least=-db.MAX_AMOUNT)
     transactions = features.apply_rules(user_id, [t for t in transactions if isinstance(t, dict)])
-    transactions_json = crypto.seal(json.dumps(transactions))
     admin.record_event(user_id, "statement_saved", str(len(transactions)))
     with db.transaction() as cursor:
-        # Keep the last 12 statements so monthly charts have history.
-        cursor.execute(
-            "DELETE FROM user_statements WHERE user_id=%s AND id NOT IN ("
-            " SELECT id FROM (SELECT id FROM user_statements WHERE user_id=%s"
-            " ORDER BY uploaded_at DESC, id DESC LIMIT 11) keep)",
-            (user_id, user_id),
+        # The 12 statements with the newest periods stay, so monthly charts have history.
+        saved = insights.store_statement(
+            cursor, user_id,
+            label=_clip(period_label, 100),
+            total_income=_amount(total_income, "Total income"),
+            total_expense=_amount(total_expense, "Total expense"),
+            transactions=transactions,
+            cat_totals_json=cat_totals_json,
         )
         cursor.execute(
-            """INSERT INTO user_statements
-                   (user_id, period_label, total_income, total_expense,
-                    transactions_json, cat_totals_json)
-               VALUES (%s,%s,%s,%s,%s,%s)""",
-            (
-                user_id,
-                _clip(period_label, 100),
-                _amount(total_income, "Total income"),
-                _amount(total_expense, "Total expense"),
-                transactions_json,
-                cat_totals_json,
-            ),
-        )
-    return {"message": "Statement saved"}
+            f"SELECT id FROM user_statements WHERE user_id=%s {insights.LATEST_FIRST} LIMIT 1", (user_id,))
+        newest = cursor.fetchall()
+    return {
+        "message": "Statement saved" if saved["kept"] else "Statement is older than your 12 saved statements",
+        "kept": saved["kept"],
+        # False when this statement covers older months than one already saved:
+        # its transactions go into those months, and the dashboard stays on the newest period.
+        "is_latest": bool(newest) and newest[0]["id"] == saved["id"],
+        "period_start": saved["period_start"].isoformat() if saved["period_start"] else None,
+        "period_end": saved["period_end"].isoformat() if saved["period_end"] else None,
+    }
 
 
 @app.get("/statement/{user_id}")
 def get_statement(user_id: int, current_user: dict = Depends(get_current_user)):
-    """Return the latest saved statement for a user."""
+    """Return the saved statement that covers the most recent dates."""
     require_user_id(user_id, current_user)
     rows = db_exec(
-        "SELECT * FROM user_statements WHERE user_id=%s ORDER BY uploaded_at DESC, id DESC LIMIT 1",
+        f"SELECT * FROM user_statements WHERE user_id=%s {insights.LATEST_FIRST} LIMIT 1",
         (user_id,), fetch=True,
     )
     if not rows:
@@ -1266,6 +1325,8 @@ def get_statement(user_id: int, current_user: dict = Depends(get_current_user)):
             "total_income": float(r["total_income"]) if r.get("total_income") else 0,
             "total_expense": float(r["total_expense"]) if r.get("total_expense") else 0,
             "uploaded_at": r["uploaded_at"].strftime("%d %b %Y") if r.get("uploaded_at") else "",
+            "period_start": r["period_start"].isoformat() if r.get("period_start") else None,
+            "period_end": r["period_end"].isoformat() if r.get("period_end") else None,
             "transactions_json": crypto.open_text(r.get("transactions_json"), "[]"),
             "cat_totals_json": r.get("cat_totals_json", "{}"),
         }
@@ -1334,6 +1395,8 @@ def delete_income_source(
     current_user: dict = Depends(get_current_user),
 ):
     require_user_id(user_id, current_user)
+    if not db_exec("SELECT id FROM user_income_sources WHERE id=%s AND user_id=%s", (source_id, user_id), fetch=True):
+        raise HTTPException(404, detail="That income source isn't there any more.")
     db_exec("DELETE FROM user_income_sources WHERE id=%s AND user_id=%s", (source_id, user_id))
     return {"message": "Income source deleted"}
 
@@ -1938,7 +2001,7 @@ app = CORSMiddleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Accept", "Authorization", "Content-Type", "X-Requested-With", "X-Request-ID"],
-    expose_headers=["Retry-After", "X-Request-ID", "X-Reauth-Required", "X-Human-Check-Required"],
+    expose_headers=["Retry-After", "X-Request-ID", "X-Reauth-Required", "X-Human-Check-Required", "X-Pdf-Password"],
 )
 app = security.SecurityHeadersMiddleware(app)
 app = RequestContextMiddleware(app)

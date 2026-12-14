@@ -43,22 +43,22 @@ public class FinaceSmsReceiver extends BroadcastReceiver {
                 parsed.amount, parsed.type, parsed.accountLast4, parsed.reference,
                 parsed.counterparty, "ANDROID_SMS:" + from, key, timestamp);
         Context appContext = context.getApplicationContext();
+        // Android may stop the app as soon as onReceive returns; this keeps it
+        // alive until the payment is saved.
+        PendingResult pending = goAsync();
         DATABASE_EXECUTOR.execute(() -> {
             try {
-                long id = FinaceDatabase.getDatabase(appContext).transactionDao().insert(entity);
-                if (id != -1) {
-                    Log.d(TAG, "Transaction saved locally; queuing sync.");
-                    SyncScheduler.enqueue(appContext);
-                } else {
-                    Log.d(TAG, "Duplicate SMS transaction ignored.");
-                }
+                boolean added = PaymentStore.save(appContext, entity);
+                Log.d(TAG, added ? "Transaction saved locally; queuing sync." : "Duplicate SMS transaction ignored.");
             } catch (Exception e) {
                 Log.e(TAG, "Could not save a parsed bank message", e);
+            } finally {
+                pending.finish();
             }
         });
     }
 
-    private static String digest(String value) {
+    static String digest(String value) {
         try {
             byte[] bytes = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
             StringBuilder result = new StringBuilder();

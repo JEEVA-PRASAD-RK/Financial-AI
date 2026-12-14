@@ -79,6 +79,25 @@ def get_mail_config() -> dict[str, Any] | None:
         "MAIL_SERVER": os.getenv("FIN_AI_MAIL_SERVER", "smtp.gmail.com"),
         "MAIL_STARTTLS": _boolean_setting("FIN_AI_MAIL_STARTTLS", True),
         "MAIL_SSL_TLS": _boolean_setting("FIN_AI_MAIL_SSL_TLS", False),
+        "MAIL_FROM_NAME": "Finace",
+        "TIMEOUT": 20,  # a stuck connection is dropped and tried again
         "USE_CREDENTIALS": True,
         "VALIDATE_CERTS": True,
     }
+
+
+def create_mailer():
+    """The mail sender from the settings above, or None when e-mail isn't set up."""
+    import logging
+
+    from fastapi_mail import ConnectionConfig, FastMail
+    log = logging.getLogger(__name__)
+    try:
+        mail_config = get_mail_config()
+        if mail_config is None:
+            log.warning("Mail service unavailable: required mail settings are missing.")
+            return None
+        return FastMail(ConnectionConfig(**mail_config))
+    except ValueError:
+        log.warning("Mail service unavailable: mail settings are invalid.")
+        return None

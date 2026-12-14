@@ -29,7 +29,7 @@ router = APIRouter()
 SECURITY_EVENTS = ("login", "login_google", "login_2fa", "signup", "password_reset", "password_changed",
                    "email_changed", "2fa_on", "2fa_off", "signed_out_others", "session_revoked", "session_reuse",
                    "login_failed", "2fa_failed", "failed_login_alert", "failed_2fa_alert", "new_device", "upi_changed",
-                   "data_export", "phone_linked", "phone_removed")
+                   "data_export", "phone_linked", "phone_removed", "login_passkey", "passkey_added", "passkey_removed")
 # Not product usage: kept out of the "features used" table.
 NOT_FEATURES = SECURITY_EVENTS + ("reauth", "reauth_failed", "admin_view")
 _active_seen: set[tuple[int, str]] = set()
@@ -191,6 +191,12 @@ def admin_metrics(days: int = Query(30, ge=7, le=90), _: dict = Depends(require_
         data["security"] = security_overview()
     except Exception:
         logger.warning("Security overview unavailable.", exc_info=True)
+    try:
+        from . import jobs, statement_jobs
+        data["statements"] = statement_jobs.reading_stats(days)
+        data["jobs"] = {"mode": jobs.mode(), "running": jobs.running() if jobs.mode() == "separate" else True}
+    except Exception:
+        logger.warning("Statement counts unavailable.", exc_info=True)
     return data
 
 

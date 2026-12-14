@@ -1,4 +1,5 @@
 """Bank statement parser: numbers that are not money must never become money."""
+from backend import no_real_db  # noqa: F401  (must come first)
 import unittest
 
 from backend import bank_parser as bp

@@ -108,7 +108,7 @@
   /* ── Staggered entrance ─────────────────────────────────── */
   function rise() {
     if (reduce) return;
-    var items = document.querySelectorAll('.content .sum-card, .content .card, .content .pulse-hero, .content .smart-card, .chat-prompt');
+    var items = document.querySelectorAll('.content .sum-card, .content .card, .content .hc, .content .hello, .content .pulse-hero, .content .smart-card, .chat-prompt');
     Array.prototype.slice.call(items, 0, 16).forEach(function (el, i) {
       el.style.setProperty('--fa-i', i);
       el.classList.add('fa-rise');
@@ -118,6 +118,7 @@
 
   /* ── Celebration ────────────────────────────────────────── */
   function celebrate(message) {
+    if (window.finaceHaptics) window.finaceHaptics.double();
     if (message) {
       var cheer = document.createElement('div');
       cheer.className = 'fa-cheer';

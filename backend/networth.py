@@ -15,7 +15,7 @@ from datetime import datetime, date
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Form, Query, Depends
 
-from . import db, limits, llm
+from . import checks, db, limits, llm
 from .auth import get_current_user, require_user_id
 
 logger = logging.getLogger(__name__)
@@ -554,13 +554,57 @@ _DETAIL_TABLES = {
 }
 
 
+MAX_VALUE = 99_999_999_999.99  # ₹10,000 crore; the detail columns hold a little more
+# What each saved detail may hold. Everything else in raw_meta is kept as typed.
+_MONEY_FIELDS = {
+    "rate_per_g", "purchase_price", "current_price", "computed_value", "principal", "maturity_value", "invested_amount",
+    "current_value", "principal_original", "principal_paid", "principal_outstanding", "emi_amount", "outstanding",
+    "min_due", "total_amount", "paid_amount", "collateral_value", "loan_amount", "loan_pending_amount",
+    "loan_total_amount", "loan_paid_amount", "loan_emi", "current_balance",
+}
+_OTHER_NUMBERS = {"rate_per_g": 99_999_999, "weight_g": 9_999_999, "area_sqft": 999_999_999, "interest_rate": 200,
+                  "loan_interest_rate": 200, "depreciation_rate": 100, "expected_return": 200, "months_total": 1200,
+                  "months_paid": 1200}
+_DATE_FIELDS = {"purchase_date", "start_date", "maturity_date", "end_date", "due_date", "loan_start_date", "loan_end_date"}
+_TEXT_FIELDS = {"metal_type": 20, "karat": 10, "property_type": 60, "vehicle_type": 60, "make_model": 120,
+                "deposit_type": 20, "compounding": 20, "inv_type": 40, "fund_name": 180, "payment_mode": 20,
+                "loan_type": 60, "loan_category": 60, "rate_period": 10, "loan_rate_period": 10, "interest_type": 10,
+                "loan_interest_type": 10, "loan_status": 10, "bank_name": 80, "provider": 80, "item_name": 120,
+                "collateral_type": 80, "lender_name": 120}
+
+
+def _label(field: str) -> str:
+    return field.replace("_", " ").capitalize()
+
+
+def _clean_meta(meta: dict) -> dict:
+    clean = dict(meta)
+    for field, value in meta.items():
+        if field in _DATE_FIELDS:
+            clean[field] = checks.day(value, _label(field)) or ""
+        elif field in _TEXT_FIELDS:
+            clean[field] = str(value if value is not None else "").strip()[:_TEXT_FIELDS[field]]
+        elif field in _MONEY_FIELDS or field in _OTHER_NUMBERS:
+            number = checks.number(value, _label(field), most=_OTHER_NUMBERS.get(field, MAX_VALUE))
+            clean[field] = int(number) if field.startswith("months_") else number
+    for first, last in (("start_date", "maturity_date"), ("start_date", "end_date"), ("loan_start_date", "loan_end_date")):
+        if clean.get(first) and clean.get(last) and clean[last] < clean[first]:
+            raise HTTPException(400, detail=f"{_label(last)} can't be before {_label(first).lower()}.")
+    if clean.get("outstanding") and clean.get("min_due", 0) > clean["outstanding"]:
+        raise HTTPException(400, detail="The minimum due can't be more than the total due.")
+    return clean
+
+
+def _no_constant(_name):
+    raise ValueError("not a number")
+
+
 def _validated_entry(entry_type: str, category: str, name: str, current_value: float,
                      raw_meta: str) -> tuple[str, str, str, float, dict]:
     entry_type = entry_type.strip().lower()
     if entry_type not in ENTRY_TYPES:
         raise HTTPException(400, detail="'entry_type' must be 'asset' or 'liability'.")
-    if not math.isfinite(current_value) or current_value < 0:
-        raise HTTPException(400, detail="'current_value' cannot be negative.")
+    current_value = checks.number(current_value, "The value", most=MAX_VALUE)
     name, category = name.strip()[:180], category.strip()[:80]
     if not name:
         raise HTTPException(400, detail="'name' is required.")
@@ -569,22 +613,19 @@ def _validated_entry(entry_type: str, category: str, name: str, current_value: f
     if len(raw_meta) > MAX_META_CHARS:
         raise HTTPException(413, detail="Entry details are too large.")
     try:
-        meta = json.loads(raw_meta or "{}")
+        meta = json.loads(raw_meta or "{}", parse_constant=_no_constant)
     except ValueError:
         raise HTTPException(400, detail="Entry details are not valid JSON.") from None
     if not isinstance(meta, dict):
         raise HTTPException(400, detail="Entry details must be a JSON object.")
-    return entry_type, category, name, round(current_value, 2), meta
+    return entry_type, category, name, round(current_value, 2), _clean_meta(meta)
 
 
 def _save_details(user_id: int, entry_id: int, entry_type: str, category: str,
                   name: str, meta: dict, *, is_update: bool) -> None:
     saver = _DETAIL_SAVERS.get(category)
-    try:
-        if saver:
-            saver(entry_id, meta)
-    except Exception:
-        logger.exception("Saving net worth details failed for entry %s.", entry_id)
+    if saver:
+        saver(entry_id, meta)
     if entry_type != "asset":
         return
     # Loans attached to an asset (gold loan, home loan, mortgage asset, …) are
@@ -596,6 +637,13 @@ def _save_details(user_id: int, entry_id: int, entry_type: str, category: str,
         _sync_attached_loan(user_id, entry_id, name, meta)
     elif is_update:
         _remove_linked_liability(entry_id, user_id)
+
+
+def _entry_dates(start_date: str, end_date: str) -> tuple[Optional[str], Optional[str]]:
+    starts, ends = checks.day(start_date, "Start date"), checks.day(end_date, "End date")
+    if starts and ends and ends < starts:
+        raise HTTPException(400, detail="End date can't be before the start date.")
+    return starts, ends
 
 
 @router.post("/add")
@@ -614,13 +662,14 @@ def add_entry(
     entry_type, category, name, value, meta = _validated_entry(
         entry_type, category, name, current_value, raw_meta)
 
-    entry_id = db_exec(
-        """INSERT INTO assets_liabilities
-        (user_id,entry_type,category,name,current_value,raw_meta,start_date,end_date)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
-        (user_id, entry_type, category, name, value, json.dumps(meta),
-         start_date or None, end_date or None))
-    _save_details(user_id, entry_id, entry_type, category, name, meta, is_update=False)
+    starts, ends = _entry_dates(start_date, end_date)
+    with db.all_or_nothing():  # a half-saved entry would count in the totals
+        entry_id = db_exec(
+            """INSERT INTO assets_liabilities
+            (user_id,entry_type,category,name,current_value,raw_meta,start_date,end_date)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (user_id, entry_type, category, name, value, json.dumps(meta), starts, ends))
+        _save_details(user_id, entry_id, entry_type, category, name, meta, is_update=False)
     return {"message": "Entry added", **_build_summary(user_id)}
 
 
@@ -645,17 +694,17 @@ def update_entry(
     if not existing:
         raise HTTPException(404, "Entry not found.")
 
+    starts, ends = _entry_dates(start_date, end_date)
     old_table = _DETAIL_TABLES.get(existing[0]["category"])
-    if old_table and old_table != _DETAIL_TABLES.get(category):
-        db_exec(f"DELETE FROM {old_table} WHERE entry_id=%s", (entry_id,))  # table name from a fixed map
-
-    db_exec("""UPDATE assets_liabilities
-    SET entry_type=%s,category=%s,name=%s,current_value=%s,
-    raw_meta=%s,start_date=%s,end_date=%s
-    WHERE id=%s AND user_id=%s""",
-    (entry_type, category, name, value, json.dumps(meta),
-     start_date or None, end_date or None, entry_id, user_id))
-    _save_details(user_id, entry_id, entry_type, category, name, meta, is_update=True)
+    with db.all_or_nothing():
+        if old_table and old_table != _DETAIL_TABLES.get(category):
+            db_exec(f"DELETE FROM {old_table} WHERE entry_id=%s", (entry_id,))  # table name from a fixed map
+        db_exec("""UPDATE assets_liabilities
+        SET entry_type=%s,category=%s,name=%s,current_value=%s,
+        raw_meta=%s,start_date=%s,end_date=%s
+        WHERE id=%s AND user_id=%s""",
+        (entry_type, category, name, value, json.dumps(meta), starts, ends, entry_id, user_id))
+        _save_details(user_id, entry_id, entry_type, category, name, meta, is_update=True)
     return {"message": "Entry updated", **_build_summary(user_id)}
 
 
@@ -698,10 +747,11 @@ def compute_vehicle(
 ):
     rates = {"Car": 15, "Bike": 20, "Scooter": 20, "Truck": 15, "Van": 15, "Other": 15}
     dep   = rates.get(vehicle_type, 15)
-    try:
-        cv = calc_vehicle_depreciation(purchase_price, date.fromisoformat(purchase_date), dep)
-    except Exception:
-        cv = purchase_price
+    purchase_price = checks.number(purchase_price, "Purchase price", most=MAX_VALUE)
+    bought = date.fromisoformat(checks.day(purchase_date, "Purchase date") or date.today().isoformat())
+    if bought > date.today():
+        raise HTTPException(400, detail="The purchase date is in the future.")
+    cv = calc_vehicle_depreciation(purchase_price, bought, dep)
     return {"current_value": cv, "depreciation_rate": dep}
 
 
@@ -713,10 +763,12 @@ def compute_fd(
     start_date:    str   = Form(...),
     maturity_date: str   = Form(...),
 ):
-    try:
-        sd, md = date.fromisoformat(start_date), date.fromisoformat(maturity_date)
-    except ValueError:
-        raise HTTPException(400, "Dates must be YYYY-MM-DD.") from None
+    principal = checks.number(principal, "The deposit", most=MAX_VALUE)
+    interest_rate = checks.number(interest_rate, "The interest rate", most=50)
+    starts, matures = checks.day(start_date, "Start date"), checks.day(maturity_date, "Maturity date")
+    if not starts or not matures:
+        raise HTTPException(400, "Enter the start and maturity dates.")
+    sd, md = date.fromisoformat(starts), date.fromisoformat(matures)
     if md <= sd:
         raise HTTPException(400, "Maturity date must be after the start date.")
     mv = calc_fd_maturity(principal, interest_rate, sd, md, compounding)
@@ -739,6 +791,10 @@ def compute_loan(
     interest_type:  str   = Form("reducing"),
     tenure_months:  int   = Form(0),
 ):
+    principal = checks.number(principal, "The loan amount", most=MAX_VALUE)
+    principal_paid = checks.number(principal_paid, "The amount repaid", most=MAX_VALUE)
+    interest_rate = checks.number(interest_rate, "The interest rate", most=200)
+    tenure_months = int(checks.number(tenure_months, "The number of months", most=600))
     result = calc_loan_outstanding(principal, interest_rate, rate_period, interest_type, principal_paid)
     annual = interest_rate if rate_period == "annual" else interest_rate * 12
     result["emi_amount"] = calc_emi(principal, annual, tenure_months) if tenure_months > 0 else 0
@@ -753,6 +809,27 @@ def _totals(cursor, user_id: int) -> tuple[float, float]:
     )
     row = cursor.fetchone() or {}
     return float(row.get("total_assets") or 0), float(row.get("total_liabilities") or 0)
+
+
+def _interest_due(meta: dict, outstanding: float, today: date) -> float:
+    """Interest in this month's instalment, so only the rest reduces the loan.
+
+    A second payment in the same month (a part-prepayment) owes interest only
+    for the days since the last one."""
+    try:
+        rate = float(meta.get("interest_rate") or meta.get("loan_interest_rate") or 0)
+        original = float(meta.get("principal_original") or meta.get("loan_amount") or outstanding)
+    except (TypeError, ValueError):
+        return 0.0
+    period = meta.get("rate_period") or meta.get("loan_rate_period") or "annual"
+    flat = (meta.get("interest_type") or meta.get("loan_interest_type")) == "flat"
+    month = (original if flat else outstanding) * rate / 100 / (12 if period == "annual" else 1)
+    share = 1.0
+    try:
+        share = min(1.0, max(0, (today - date.fromisoformat(str(meta.get("last_payment_on")))).days) / 30)
+    except ValueError:
+        pass  # first payment recorded here: a full month's interest
+    return round(max(0.0, month * share), 2)
 
 
 def _adjust(meta: dict, key: str, delta: float) -> None:
@@ -773,6 +850,8 @@ def record_payment(
     """Record this month's payment against an entry.
 
     * Liability (EMI, card bill, loan): the outstanding balance goes **down**.
+      For a loan with an interest rate, this month's interest comes out of the
+      payment first and only the rest reduces the loan, as a bank does it.
     * Asset (SIP instalment, EPF/PPF contribution): the holding goes **up**.
       This used to subtract contributions from assets, shrinking net worth.
 
@@ -799,15 +878,21 @@ def record_payment(
 
         is_liability = item["entry_type"] == "liability"
         old_value = float(item["current_value"] or 0)
-        new_value = round(max(0.0, old_value - amount), 2) if is_liability else round(old_value + amount, 2)
-        applied = old_value - new_value if is_liability else amount  # never "pay" below zero
-
         try:
             meta = json.loads(item.get("raw_meta") or "{}")
             if not isinstance(meta, dict):
                 meta = {}
         except ValueError:
             meta = {}
+        table = _DETAIL_TABLES.get(item["category"])
+        interest = 0.0
+        if is_liability and table in ("nw_loan", "nw_mortgage"):
+            interest = min(amount, _interest_due(meta, old_value, date.today()))
+            meta["last_payment_on"] = date.today().isoformat()
+        new_value = round(max(0.0, old_value - (amount - interest)), 2) if is_liability else round(old_value + amount, 2)
+        if new_value > MAX_VALUE:
+            raise HTTPException(400, detail="That amount is too large.")
+        applied = round(old_value - new_value, 2) if is_liability else amount  # never "pay" below zero
         if is_liability:
             for key in ("principal_outstanding", "outstanding", "current_balance"):
                 _adjust(meta, key, -applied)
@@ -823,8 +908,6 @@ def record_payment(
         )
 
         # Keep the per-category detail rows in step so the detail view matches.
-        category = item["category"]
-        table = _DETAIL_TABLES.get(category)
         if is_liability and table in ("nw_loan", "nw_mortgage"):
             cur.execute(
                 f"UPDATE {table} SET principal_outstanding=%s, "
@@ -877,6 +960,7 @@ def record_payment(
         "message": "Payment recorded" if is_liability else "Contribution recorded",
         "item_id": item_id,
         "entry_type": item["entry_type"],
+        "interest_part": interest,
         "previous_value": old_value,
         "new_value": new_value,
         "amount_paid": applied,

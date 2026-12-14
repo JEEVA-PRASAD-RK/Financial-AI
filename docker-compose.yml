@@ -32,6 +32,7 @@ services:
       FIN_AI_REDIS_URL: redis://redis:6379/0
       # Only the website container may tell the API a visitor's real address.
       FORWARDED_ALLOW_IPS: 172.30.0.10
+      FIN_AI_JOBS: separate  # the "jobs" container sends e-mails and alerts
     depends_on:
       db:
         condition: service_healthy
@@ -40,6 +41,23 @@ services:
     ports:
       # Local machine only; in production expose just the website (80/443).
       - "127.0.0.1:8000:8000"
+
+  # Weekly e-mails, phone alerts and tidying up, apart from the website's work.
+  jobs:
+    build: .
+    command: ["python", "-m", "backend.jobs"]
+    env_file: backend/.env
+    environment:
+      FIN_AI_DB_HOST: db
+      FIN_AI_DB_USER: root
+      FIN_AI_DB_PASSWORD: ${FINACE_DB_ROOT_PASSWORD:-finace-local-root}
+      FIN_AI_DB_NAME: finance_ai
+      FIN_AI_REDIS_URL: redis://redis:6379/0
+    healthcheck:
+      disable: true  # the image's check asks the API, which doesn't run here
+    restart: unless-stopped
+    depends_on:
+      - backend
 
   redis:
     image: redis:7-alpine

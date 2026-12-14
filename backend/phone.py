@@ -8,7 +8,10 @@ Linking, so the phone never needs the user's password or two-step code:
   1. Signed in on the website, Profile > Phone app > "Link a phone" asks for
      "confirm it's you", then shows a code like K7PM-W2QX for 10 minutes.
   2. The app sends the code to POST /phone/link and gets its own phone key.
-     The key can only add transactions; it can't read anything or sign in.
+     The key can add transactions and read a few totals for the phone's own
+     notifications and widget (what's left in a budget, safe to spend today).
+     It can't read transactions or sign in, and "Show amounts on the phone" in
+     Profile turns the totals off.
   3. Profile lists linked phones; removing one stops its key at once.
 
 Rows go into manual_transactions (source phone_sms / phone_alert), so every
@@ -26,14 +29,15 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
-from . import db, security
+from . import db, insights, push, security, spend
 from .auth import get_current_user
 from .bank_parser import categorise
-from .imports import _fingerprint, bank_of, log_import, save_manual
+from .imports import _fingerprint, bank_of, log_import, payment_key, save_manual
 from .limits import WindowLimiter
+from .rupees import inr
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -206,13 +210,123 @@ def _same_payment(uid: int, r: dict) -> Optional[dict]:
     return None
 
 
+# ── What the phone may show ─────────────────────────────────────────────────
+SHORT_NAMES = {"Food & Dining": "food", "Shopping": "shopping", "Transport": "travel", "Entertainment": "fun",
+               "Fuel & Energy": "fuel", "Healthcare": "health"}
+MAX_MESSAGES = 5
+
+
+def amounts_allowed(user_id: int) -> bool:
+    rows = db.execute("SELECT phone_amounts FROM user_settings WHERE user_id=%s", (user_id,), fetch=True)
+    return bool(rows[0].get("phone_amounts", 1)) if rows else True
+
+
+def payment_messages(user_id: int, rows: list[dict], today: date, amounts: bool = True) -> list[dict]:
+    """One short line per payment: "₹240 at Swiggy" / "₹1,160 left for food this month".
+
+    With amounts turned off in Profile it says only that the payment arrived."""
+    month = insights.month_key(today)
+    budgets = {b["category"]: b for b in insights.budget_status(user_id) if b["month"] == month} if amounts else {}
+    safe = None
+    out = []
+    for r in rows[-MAX_MESSAGES:]:
+        name = re.sub(r" \(ref \w+\)$", "", r["description"])
+        amount = inr(abs(r["amount"]))
+        if r["amount"] > 0:
+            out.append({"ref": r.get("client"), "title": f"{amount} received", "body": f"From {name}" if name != "Bank credit" else "",
+                        "level": "good"})
+            continue
+        title = f"{amount} at {name}" if name not in ("Bank debit", "") else f"{amount} paid"
+        if not amounts:
+            out.append({"ref": r.get("client"), "title": title, "body": "Added to Finace", "level": "ok"})
+            continue
+        b = budgets.get(r["category"])
+        if b and r["date"].strftime("%Y-%m") == month:
+            left = b["limit"] - b["spent"]
+            what = SHORT_NAMES.get(b["category"], b["category"])
+            body = f"{inr(left)} left for {what} this month" if left > 0 else f"{inr(-left)} over your {what} budget"
+            level = "over" if left <= 0 else "near" if b["pct"] >= 80 else "ok"
+        else:
+            if safe is None:
+                safe = spend.safe_to_spend(user_id, today)
+            if not safe["ready"]:
+                body, level = "Added to Finace", "ok"
+            elif safe["state"] == "over":
+                body, level = "Nothing left to spend safely this month", "over"
+            else:
+                body = f"{inr(safe['today'])} safe to spend today" if safe["today"] else "That's today's safe amount used up"
+                level = "ok" if safe["today"] else "near"
+        out.append({"ref": r.get("client"), "title": title, "body": body, "level": level})
+    return out
+
+
+def phone_totals(user_id: int, today: date) -> dict:
+    safe = spend.safe_to_spend(user_id, today)
+    month = insights.month_key(today)
+    spent = -sum(t["amount"] for t in insights.all_transactions(user_id)
+                 if t["amount"] < 0 and insights.month_key(t["date"]) == month)
+    budgets = [b for b in insights.budget_status(user_id) if b["month"] == month]
+    limit = sum(b["limit"] for b in budgets)
+    return {"ready": safe["ready"], "safe_today": safe.get("today"), "state": safe.get("state"), "spent_month": round(spent),
+            "budget_pct": round(sum(b["spent"] for b in budgets) / limit * 100) if limit else None,
+            "updated": datetime.now(IST).replace(tzinfo=None).isoformat(timespec="minutes")}
+
+
+@router.get("/phone/summary")
+def phone_summary(device: dict = Depends(current_phone)):
+    """For the home screen widget."""
+    uid = device["user_id"]
+    SYNC_LIMIT.hit(f"user:{uid}")
+    if not amounts_allowed(uid):
+        return {"allowed": False}
+    return {"allowed": True, **phone_totals(uid, datetime.now(IST).date())}
+
+
+class AmountsIn(BaseModel):
+    on: bool
+
+
+@router.get("/phone/amounts")
+def get_phone_amounts(current_user: dict = Depends(get_current_user)):
+    return {"on": amounts_allowed(current_user["id"])}
+
+
+@router.put("/phone/amounts")
+def set_phone_amounts(body: AmountsIn, current_user: dict = Depends(get_current_user)):
+    db.execute("INSERT INTO user_settings (user_id, phone_amounts) VALUES (%s,%s) "
+               "ON DUPLICATE KEY UPDATE phone_amounts=VALUES(phone_amounts)", (current_user["id"], int(body.on)))
+    return {"on": body.on}
+
+
+@router.post("/phone/receipt")
+async def phone_receipt(file: UploadFile = File(...), device: dict = Depends(current_phone)):
+    """A receipt photo shared to the app. Read and saved like one added on the website."""
+    from starlette.concurrency import run_in_threadpool
+
+    from . import images, imports
+    uid = device["user_id"]
+    found = await imports.read_receipt(await file.read(images.MAX_IMAGE_BYTES + 1), uid)
+    if not found.get("amount"):
+        raise HTTPException(422, detail="We couldn't read the total on that receipt. Try a sharper photo.")
+    today = datetime.now(IST).date()
+    row = {"date": date.fromisoformat(found["date"]), "description": found["merchant"], "amount": -found["amount"],
+           "category": found["category"]}
+    result = await run_in_threadpool(save_manual, uid, [row], "receipt")
+    if not result["added"]:
+        return {"added": 0, "message": {"title": "Already in Finace", "body": f"{inr(-row['amount'])} at {row['description']}", "level": "ok"}}
+    amounts = await run_in_threadpool(amounts_allowed, uid)
+    message = (await run_in_threadpool(payment_messages, uid, [row], today, amounts))[0]
+    return {"added": 1, "message": message}
+
+
 @router.post("/phone/sync")
-def phone_sync(body: SyncIn, device: dict = Depends(current_phone)):
+def phone_sync(body: SyncIn, background: BackgroundTasks, device: dict = Depends(current_phone)):
     uid = device["user_id"]
     SYNC_LIMIT.hit(f"user:{uid}")
     today = datetime.now(IST).date()
     added = duplicates = skipped = 0
-    for t in body.transactions:
+    fresh: list[dict] = []
+    for index, t in enumerate(body.transactions):
         # A failed or reversed payment didn't move money; a date far off is a misread.
         if t.status in ("FAILED", "REVERSED") or not (today - timedelta(days=400) <= t.txn_date.date() <= today + timedelta(days=1)):
             skipped += 1
@@ -230,13 +344,23 @@ def phone_sync(body: SyncIn, device: dict = Depends(current_phone)):
             continue
         if not r["ref"]:
             basis = f"{uid}|phone|{r['bank'] or ''}|{r['account'] or ''}|{r['amount']:.2f}|{r['at']:%Y%m%d%H%M}"
-            r["fingerprint"] = hashlib.sha1(basis.encode()).hexdigest()
+            r["fingerprint"] = payment_key(basis)
         result = save_manual(uid, [r], r["source"])
         added += result["added"]
         duplicates += result["skipped"]
+        if result["added"]:
+            fresh.append({**r, "client": index})
+    answer = {"received": len(body.transactions), "added": added, "duplicates": duplicates, "skipped": skipped}
     if added:
         log_import(uid, "phone", "ok", f"{added} added, {duplicates} already there")
-    return {"received": len(body.transactions), "added": added, "duplicates": duplicates, "skipped": skipped}
+        background.add_task(push.after_new_payment, uid)
+        try:
+            amounts = amounts_allowed(uid)
+            answer["messages"] = payment_messages(uid, fresh, today, amounts)
+            answer["summary"] = phone_totals(uid, today) if amounts else {"allowed": False}
+        except Exception:  # the payments are saved; a missing message must not make the phone send them again
+            logger.warning("Payment message skipped.", exc_info=True)
+    return answer
 
 
 @router.get("/phone/ping")

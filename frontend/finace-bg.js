@@ -117,8 +117,8 @@
     ctx.stroke();
   }
 
-  var TICK = ['NIFTY 50 \u25B2 0.82%', 'SENSEX \u25B2 0.64%', 'GOLD 22K \u25B2 0.31%', 'SILVER \u25BC 0.12%',
-    'USD/INR \u25BC 0.05%', 'BANKNIFTY \u25B2 1.10%', 'SAVINGS RATE \u25B2', 'NET WORTH \u25B2', 'BUDGET ON TRACK'];
+  // Only words here: real prices belong on the Dashboard, never made-up ones.
+  var TICK = ['SPENDING', 'BUDGETS', 'SAVINGS GOALS', 'BILLS', 'NET WORTH', 'INVESTMENTS', 'FINACE SCORE', 'TAX', 'SPLIT BILLS'];
   var tx = 0, tw = 0;
   function drawTicker() {
     ctx.font = '500 12px Outfit, system-ui, sans-serif'; ctx.textBaseline = 'middle';

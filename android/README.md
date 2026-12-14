@@ -12,13 +12,25 @@ The phone sends only the amount, debit or credit, who, the time, the reference a
 It never sends the message itself. Payments wait in a small queue on the phone until they are sent, and are
 deleted from the phone 30 days after that.
 
+## What it does on the phone
+
+- **Payment alert:** a soft buzz and "₹240 at Swiggy" the moment the message arrives. When the server answers, the
+  same alert quietly adds "₹1,160 left for food this month". A payment that goes over a budget buzzes longer. A
+  locked screen shows no amounts.
+- **Widget:** what is safe to spend today. It keeps only the last totals, never a list of payments.
+- **Share → Finace:** a receipt photo (made smaller, and without its location details, before it is sent) or a bank
+  message the app didn't catch.
+- **Lock:** open the app with the phone's own fingerprint, face or PIN.
+
+Amounts on the phone can be turned off on the website: Profile → Phone app.
+
 ## Linking a phone (no password on the phone)
 
 1. On the website: **Profile → Phone app (Android) → Link a phone**. After "Confirm it's you", it shows a code
    like `K7PM-W2QX` for 10 minutes.
 2. In the app: type the Finace address (for example `finace.example.com`) and the code, then tap **Link this phone**.
-3. The app gets its own phone key, kept encrypted on the phone. The key can only add transactions; it can't sign in
-   or read anything. Removing the phone in Profile stops it at once, and the account owner gets an e-mail when a
+3. The app gets its own phone key, kept encrypted on the phone. The key can add transactions and read a few
+   totals for the alert and the widget; it can't sign in or read transactions. Removing the phone in Profile stops it at once, and the account owner gets an e-mail when a
    phone is linked.
 
 This works for accounts with two-step sign-in and for Google sign-in, and the phone never sees the password.
@@ -46,6 +58,7 @@ There is no server address built into the app. For a local test server on your c
 ## Server side
 
 `backend/phone.py`: `POST /phone/link-code` (website), `POST /phone/link`, `POST /phone/sync`, `POST /phone/unlink`,
+`GET /phone/summary`, `POST /phone/receipt`, `GET` and `PUT /phone/amounts` (website),
 `GET /phone/devices`, `DELETE /phone/devices/{id}`. Payments are stored with bank SMS and other manual rows, so every
 insight, the score and the Transactions page include them. The same payment seen as both a bank SMS and a UPI app
 notification is kept once.

@@ -12,10 +12,11 @@ import re
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import db, insights
 from .auth import get_current_user
+from .checks import Words
 
 router = APIRouter()
 
@@ -26,7 +27,7 @@ LANGUAGES = {"en": "English", "hi": "हिन्दी", "ta": "தமிழ்
 
 # ── Credit cards ────────────────────────────────────────────────────────────
 class CardIn(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+    name: Words = Field(min_length=1, max_length=60)
     last4: str = Field(default="", max_length=4)
     statement_day: int = Field(ge=1, le=31)
     due_day: int = Field(ge=1, le=31)
@@ -41,6 +42,12 @@ class CardIn(BaseModel):
         if v and not re.fullmatch(r"\d{4}", v):
             raise ValueError("Last 4 digits only.")
         return v
+
+    @model_validator(mode="after")
+    def sensible_dues(self):
+        if self.min_due > self.current_due:
+            raise ValueError("The minimum due can't be more than the total due.")
+        return self
 
 
 def _on_day(year: int, month: int, day: int) -> date:
@@ -90,6 +97,11 @@ def cards(user_id: int, today: date | None = None) -> list[dict]:
     return sorted((card_view(r, txns, today) for r in rows), key=lambda c: (c["paid"], c["days_left"]))
 
 
+def _own(table: str, row_id: int, user_id: int, what: str) -> None:
+    if not db.execute(f"SELECT id FROM {table} WHERE id=%s AND user_id=%s", (row_id, user_id), fetch=True):
+        raise HTTPException(404, detail=f"{what} not found. It may already be deleted.")
+
+
 @router.get("/cards")
 def list_cards(current_user: dict = Depends(get_current_user)):
     return {"cards": cards(current_user["id"])}
@@ -111,6 +123,7 @@ def add_card(body: CardIn, current_user: dict = Depends(get_current_user)):
 
 @router.put("/cards/{card_id}")
 def update_card(card_id: int, body: CardIn, current_user: dict = Depends(get_current_user)):
+    _own("user_cards", card_id, current_user["id"], "Card")
     db.execute("UPDATE user_cards SET name=%s, last4=%s, statement_day=%s, due_day=%s, card_limit=%s, current_due=%s, "
                "min_due=%s WHERE id=%s AND user_id=%s",
                (body.name.strip(), body.last4 or None, body.statement_day, body.due_day, body.card_limit,
@@ -130,19 +143,20 @@ def mark_paid(card_id: int, current_user: dict = Depends(get_current_user)):
 
 @router.delete("/cards/{card_id}")
 def delete_card(card_id: int, current_user: dict = Depends(get_current_user)):
+    _own("user_cards", card_id, current_user["id"], "Card")
     db.execute("DELETE FROM user_cards WHERE id=%s AND user_id=%s", (card_id, current_user["id"]))
     return list_cards(current_user)
 
 
 # ── Bill splitting ──────────────────────────────────────────────────────────
 class ShareIn(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+    name: Words = Field(min_length=1, max_length=60)
     amount: float = Field(ge=0, le=1e8)
     is_me: bool = False
 
 
 class SplitIn(BaseModel):
-    title: str = Field(min_length=1, max_length=80)
+    title: Words = Field(min_length=1, max_length=80)
     total: float = Field(gt=0, le=1e8)
     shares: list[ShareIn] = Field(min_length=2, max_length=20)
 
@@ -215,6 +229,7 @@ def settle_share(share_id: int, current_user: dict = Depends(get_current_user)):
 
 @router.delete("/splits/{split_id}")
 def delete_split(split_id: int, current_user: dict = Depends(get_current_user)):
+    _own("splits", split_id, current_user["id"], "Split")
     db.execute("DELETE FROM splits WHERE id=%s AND user_id=%s", (split_id, current_user["id"]))
     return list_splits(current_user)
 

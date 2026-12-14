@@ -9,3 +9,7 @@ frontend
 backend/.env
 *.log
 AUDIT_REPORT.pdf
+android
+backups
+design
+*.db

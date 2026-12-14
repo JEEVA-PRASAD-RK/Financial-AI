@@ -1,4 +1,5 @@
 """SMS import, receipts, tax, cards, score, encryption, push keys, admin helpers."""
+from backend import no_real_db  # noqa: F401  (must come first)
 import json
 import unittest
 from datetime import date
@@ -73,7 +74,7 @@ class TaxTests(unittest.TestCase):
     def test_compare_picks_cheaper(self):
         result = tax.compare({"gross_income": 1_800_000, "salaried": True, "home_loan_interest": 200_000},
                              {"80C": 150_000, "80CCD1B": 50_000, "80D": 25_000}, "2026-27")
-        self.assertEqual(result["rules_year"], "2025-26")
+        self.assertEqual(result["rules_year"], "2026-27")
         self.assertEqual(result["better"], "new" if result["new"]["total"] <= result["old"]["total"] else "old")
         self.assertEqual(result["deductions"]["80C"], 150_000)
 
@@ -123,17 +124,49 @@ class CardTests(unittest.TestCase):
 
 
 class ScoreTests(unittest.TestCase):
-    def test_score_range_and_fix_first(self):
-        parts = {k: {"value": v, "detail": "", "action": f"do {k}", "known": True}
-                 for k, v in {"savings": 1, "emergency": 0.2, "debt": 1, "insurance": 0.6, "consistency": 0.8}.items()}
-        with mock.patch.object(score, "components", return_value=parts), \
+    def parts(self, **known):
+        values = {"savings": 1, "emergency": 0.2, "debt": 1, "insurance": 0.6, "consistency": 0.8}
+        return {k: {"value": v, "detail": "", "known": known.get(k, True)} for k, v in values.items()}
+
+    def test_score_counts_every_part(self):
+        with mock.patch.object(score, "components", return_value=self.parts(insurance=False)), \
              mock.patch.object(score.db, "execute", return_value=[]):
             r = score.compute(1, TODAY)
         expected = round(300 + 600 * (0.25 + 0.2 * 0.2 + 0.2 + 0.15 * 0.6 + 0.2 * 0.8))
-        self.assertEqual(r["score"], expected)
-        self.assertEqual(r["fix_first"]["part"], "emergency")
-        self.assertEqual(r["band"], score.band(expected))
-        self.assertTrue(300 <= r["score"] <= 900)
+        self.assertEqual((r["score"], r["band"]), (expected, score.band(expected)))
+        self.assertAlmostEqual(300 + sum(p["points"] for p in r["parts"].values()), expected, delta=2)
+
+    def test_no_income_or_spending_gives_no_score(self):
+        with mock.patch.object(score, "components", return_value=self.parts(savings=False)):
+            self.assertIsNone(score.compute(1, TODAY)["score"])
+
+    def real_parts(self, profile, entries=(), txns=()):
+        months = [{"month": "2020-01", "income": 50000, "expense": 48000}]
+        with mock.patch.object(score, "_profile", return_value=profile), mock.patch.object(score.db, "execute", return_value=list(entries)), \
+             mock.patch.object(score.insights, "all_transactions", return_value=list(txns)), \
+             mock.patch.object(score.insights, "monthly_totals", return_value=months), \
+             mock.patch.object(score.engage, "streak", return_value={}):
+            return score.components(1, TODAY)
+
+    def test_insurance_and_savings_are_the_first_steps(self):
+        steps = score.next_steps(self.real_parts({}))
+        self.assertEqual([s["title"] for s in steps], ["Get health cover", "Put aside ₹1,900 a week", "Get term life cover", "Save ₹3,000 more a month"])
+        self.assertEqual([s["gain"] for s in steps], [54, 20, 36, 30])
+        self.assertIn("₹60 lakh", steps[2]["detail"])
+
+    def test_cover_that_is_there_is_not_asked_for(self):
+        self.assertEqual(self.real_parts({"has_insurance": "Both"})["insurance"]["steps"], [])
+        paid = [{"date": TODAY, "desc": "STAR HEALTH PREMIUM", "amount": -900, "cat": "Insurance"}]
+        titles = [s["title"] for s in self.real_parts({"has_insurance": "No"}, txns=paid)["insurance"]["steps"]]
+        self.assertEqual(titles, ["Get term life cover"])
+        single = self.real_parts({"has_insurance": "Yes — Health", "needs_life_cover": 0})["insurance"]
+        self.assertEqual((single["value"], single["steps"]), (1.0, []))
+
+    def test_an_answer_keeps_the_other_one(self):
+        with mock.patch.object(score, "_profile", return_value={"has_insurance": "Yes — Life", "needs_life_cover": 1}), \
+             mock.patch.object(score, "compute", return_value={}), mock.patch.object(score.db, "execute") as execute:
+            score.set_cover(score.CoverIn(health=True), {"id": 1})
+        self.assertEqual(execute.call_args.args[1], (1, "Both", True))
 
 
 class CryptoTests(unittest.TestCase):
@@ -158,6 +191,21 @@ class PushAndAdminTests(unittest.TestCase):
         self.assertEqual(admin.device_label("Mozilla/5.0 (Windows NT 10.0) Chrome/130.0 Safari/537.36 Edg/130.0"), "Edge on Windows")
         self.assertEqual(admin.device_label("Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile Safari/537.36"), "Chrome on Android")
         self.assertEqual(admin.device_label(None), "Browser")
+
+
+class PaymentKeyTests(unittest.TestCase):
+    def test_the_key_never_changes_without_a_migration(self):
+        # People's saved payments are found by this key; see PAYMENT_KEYS_2027_09.
+        self.assertEqual(imports._fingerprint(1, date(2026, 12, 14), -240.0, "Swiggy"),
+                         "b52fd9cd2a10426afafddeea0a5b18f662058283")
+
+
+class RupeeTests(unittest.TestCase):
+    def test_amounts_are_grouped_the_indian_way(self):
+        from backend.rupees import inr
+        for value, places, text in [(240, 0, "₹240"), (1160, 0, "₹1,160"), (123456, 0, "₹1,23,456"), (12345678, 0, "₹1,23,45,678"),
+                                    (-99999.5, 2, "-₹99,999.50"), (None, 0, "₹0"), (-0.2, 0, "₹0"), (999.999, 2, "₹1,000.00")]:
+            self.assertEqual(inr(value, places), text)
 
 
 if __name__ == "__main__":

@@ -35,13 +35,15 @@ import hmac
 import html
 import logging
 import os
+import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 from pydantic import BaseModel, Field
 from starlette.datastructures import MutableHeaders
 
@@ -131,7 +133,7 @@ API_HEADERS = (
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "DENY"),
     ("Referrer-Policy", "no-referrer"),
-    ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+    ("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"),
     ("Cross-Origin-Opener-Policy", "same-origin"),
 )
 
@@ -201,7 +203,9 @@ def breach_count(password: str) -> int:
     """How often a password appears in known breaches (0 if unknown or the check is unavailable)."""
     if not pwned_check_enabled():
         return 0
-    digest = hashlib.sha1(password.encode("utf-8")).hexdigest().upper()
+    # SHA-1 is what the lookup service files breaches under, and only 5 of its 40 letters are sent.
+    # It protects nothing here: saved passwords are bcrypt.
+    digest = hashlib.sha1(password.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
     prefix, suffix = digest[:5], digest[5:]
     try:
         response = httpx.get(PWNED_URL + prefix, timeout=3.0,
@@ -233,6 +237,15 @@ def password_problem(password: str, *, email: str = "", name: str = "") -> str |
     local = (email or "").split("@")[0].lower()
     if len(local) >= 4 and local in lowered:
         return "Your password shouldn't contain your email address."
+    if len(local) >= 4 and re.sub(r"[^a-z0-9]", "", local) in simple and len(simple) - len(local) < 6:
+        return "Your password shouldn't contain your email address."
+    # First and last name joined, in either order, with a few digits: "ashaverma12".
+    left = simple
+    for part in sorted((re.sub(r"[^a-z0-9]", "", p) for p in (name or "").lower().split()), key=len, reverse=True):
+        if len(part) >= 3:
+            left = left.replace(part, "", 1)
+    if len(left) < 5 and left != simple:
+        return "Your password shouldn't be mostly your name."
     for part in (name or "").lower().split():
         if len(part) >= 4 and part in lowered and len(lowered) - len(part) < 4:
             return "Your password shouldn't be mostly your name."
@@ -417,6 +430,57 @@ async def prove_human(body: HumanIn, request: Request, response: Response):
     return {"ok": True}
 
 
+# ── Known devices and pending sign-ups ──────────────────────────────────────
+DEVICE_COOKIE, SIGNUP_COOKIE = "finace_device", "finace_signup"
+DEVICE_DAYS = 180
+
+
+def _signed_cookie(response: Response | None, name: str, claims: dict, seconds: int) -> None:
+    if response is None:
+        return
+    now = int(time.time())
+    token = jwt.encode({**claims, "typ": name, "iat": now, "exp": now + seconds}, get_jwt_secret_key() + ":" + name, algorithm="HS256")
+    response.set_cookie(name, token, max_age=seconds, path="/", httponly=True,
+                        secure=sessions.cookie_secure(), samesite=sessions.cookie_samesite())
+
+
+def _read_cookie(request: Request | None, name: str) -> dict | None:
+    token = request.cookies.get(name) if request is not None else None
+    if not token:
+        return None
+    try:
+        claims = jwt.decode(token, get_jwt_secret_key() + ":" + name, algorithms=["HS256"])
+    except JWTError:
+        return None
+    return claims if claims.get("typ") == name else None
+
+
+def _keyed(*parts: str) -> str:
+    return hmac.new(get_jwt_secret_key().encode(), "|".join(parts).encode(), hashlib.sha256).hexdigest()
+
+
+def remember_device(response: Response | None, email: str) -> None:
+    """Mark a browser that signed in, so strangers' wrong guesses can't lock its owner out."""
+    _signed_cookie(response, DEVICE_COOKIE, {"acct": _keyed("device", email.casefold())}, DEVICE_DAYS * 86400)
+
+
+def is_known_device(request: Request | None, email: str) -> bool:
+    claims = _read_cookie(request, DEVICE_COOKIE)
+    return bool(claims) and hmac.compare_digest(str(claims.get("acct")), _keyed("device", email.casefold()))
+
+
+def remember_signup(response: Response | None, email: str, password_hash: str) -> None:
+    _signed_cookie(response, SIGNUP_COOKIE, {"made": _keyed("signup", email.casefold(), password_hash)}, 24 * 3600)
+
+
+def signup_matches(request: Request | None, email: str, password_hash: str | None) -> bool:
+    """False only when this browser signed up with this address and someone else has signed up since."""
+    claims = _read_cookie(request, SIGNUP_COOKIE)
+    if not claims or not password_hash:
+        return True
+    return hmac.compare_digest(str(claims.get("made")), _keyed("signup", email.casefold(), password_hash))
+
+
 # ── AI spending caps ────────────────────────────────────────────────────────
 GUEST_DAILY_LIMIT = WindowLimiter(
     "chat-guest-day", max(1, _int("FIN_AI_GUEST_DAILY_MESSAGES", 40)), 24 * 3600,
@@ -545,9 +609,16 @@ NOTICES = {
                       "If this was you, there's nothing to do. If not, your account is still safe as long as the "
                       "password wasn't guessed: change it to one you don't use anywhere else and turn on two-step "
                       "sign-in in Profile > Security."),
+    "passkey_added": ("A passkey was added to your Finace account", "New passkey",
+                      ["The passkey \"{detail}\" was added at {time} on {device} (network address {ip}).",
+                       "It opens your account with that device's fingerprint, face or PIN."],
+                      "If this wasn't you, remove it in Profile > Security and change your password now."),
+    "passkey_removed": ("A passkey was removed from your Finace account", "Passkey removed",
+                        ["The passkey \"{detail}\" was removed at {time} on {device} (network address {ip})."],
+                        "If this wasn't you, change your password now (Forgot password on the sign-in page)."),
     "phone_linked": ("A phone was linked to your Finace account", "Phone linked",
                      ["The Finace phone app on \"{detail}\" was linked to your account at {time}.",
-                      "It can add the payments it reads from bank SMS and payment notifications. It can't read your data."],
+                      "It can add the payments it reads from bank SMS and payment notifications, and show how much is left to spend. It can't read your transactions."],
                      "If this wasn't you, remove it in Profile > Phone app and change your password."),
     "new_device": ("New sign-in to your Finace account", "New sign-in",
                    ["Your account was just used to sign in on {device}.", "Time: {time}. Network address: {ip}."],

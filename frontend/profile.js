@@ -1,6 +1,6 @@
 // profile.js — moved out of profile.html so it can be edited, linted and cached on its own.
 // Loaded from the same place in the page as before (end of <body>), so globals and
-// inline onclick handlers keep working.
+// the data-on-* actions (finace-actions.js) keep working.
     const API = window.FINACE_API_BASE || 'http://127.0.0.1:8000';
     const esc = value => window.finaceUI ? window.finaceUI.escapeHtml(value) : String(value ?? '');
     let currentUser = null;
@@ -212,7 +212,7 @@
     <div class="not-logged-in-icon" aria-hidden="true" style="display:inline-flex;width:56px;height:56px;padding:13px;border:1px solid var(--cap-edge);border-radius:14px;background:var(--icon-badge,linear-gradient(180deg,#4A5465,#232A36));color:var(--icon-badge-fg,#F2F4F7);font-size:0"><svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div>
     <h2>You're not logged in</h2>
     <p>Log in to view and manage your financial profile, update your income details, and get personalised recommendations.</p>
-    <button class="login-cta" onclick="window.location.href='auth.html'">Sign in or create an account</button>
+    <button class="login-cta" data-on-click="go('auth.html')">Sign in or create an account</button>
   </div>`;
     }
 
@@ -262,8 +262,8 @@
     </div>
     <div class="profile-card" id="card-contact-professional">
       <div class="profile-card-header"><div class="profile-card-title"><div class="profile-card-title-icon">📇</div>Contact & Professional</div>
-        <button class="edit-btn" onclick="startEdit('contact')"><span>✏️</span> Edit</button>
-        <div class="action-buttons" style="display:none" id="contact-actions"><button class="save-btn" onclick="saveContactProfessional()"><span>💾</span> Save</button><button class="cancel-btn" onclick="cancelEdit('contact')"><span>✕</span> Cancel</button></div>
+        <button class="edit-btn" data-on-click="startEdit('contact')"><span>✏️</span> Edit</button>
+        <div class="action-buttons" style="display:none" id="contact-actions"><button class="save-btn" data-on-click="saveContactProfessional()"><span>💾</span> Save</button><button class="cancel-btn" data-on-click="cancelEdit('contact')"><span>✕</span> Cancel</button></div>
       </div>
       <div class="profile-card-body">
         <div class="profile-info-row"><div class="profile-info-label">Email Address</div><div class="profile-info-value" id="display-email">${esc(email)}</div><div class="edit-field" style="width:100%"><input type="email" id="edit-email" value="${esc(email)}" placeholder="your@email.com" autocomplete="email" style="width:100%"/></div></div>
@@ -273,8 +273,8 @@
     </div>
     <div class="profile-card" id="card-financial">
       <div class="profile-card-header"><div class="profile-card-title"><div class="profile-card-title-icon">💰</div>Financial Overview</div>
-        <button class="edit-btn" onclick="startEdit('financial')"><span>✏️</span> Edit</button>
-        <div class="action-buttons" style="display:none" id="financial-actions"><button class="save-btn" onclick="saveFinancial()"><span>💾</span> Save</button><button class="cancel-btn" onclick="cancelEdit('financial')"><span>✕</span> Cancel</button></div>
+        <button class="edit-btn" data-on-click="startEdit('financial')"><span>✏️</span> Edit</button>
+        <div class="action-buttons" style="display:none" id="financial-actions"><button class="save-btn" data-on-click="saveFinancial()"><span>💾</span> Save</button><button class="cancel-btn" data-on-click="cancelEdit('financial')"><span>✕</span> Cancel</button></div>
       </div>
       <div class="profile-card-body">
         <div class="profile-info-row"><div class="profile-info-label">Monthly Income</div><div class="profile-info-value" id="display-income">${income ? '₹' + parseFloat(income).toLocaleString('en-IN') : '<span class="profile-info-empty">Not set</span>'}</div><div class="edit-field inp-wrap" style="width:100%"><span class="inp-pre">₹</span><input type="number" id="edit-income" placeholder="50000" value="${esc(income || '')}" style="width:100%;padding-left:32px"/></div></div>
@@ -284,8 +284,8 @@
     </div>
     <div class="profile-card" id="card-safety">
       <div class="profile-card-header"><div class="profile-card-title"><div class="profile-card-title-icon">🛡️</div>Safety Net</div>
-        <button class="edit-btn" onclick="startEdit('safety')"><span>✏️</span> Edit</button>
-        <div class="action-buttons" style="display:none" id="safety-actions"><button class="save-btn" onclick="saveSafety()"><span>💾</span> Save</button><button class="cancel-btn" onclick="cancelEdit('safety')"><span>✕</span> Cancel</button></div>
+        <button class="edit-btn" data-on-click="startEdit('safety')"><span>✏️</span> Edit</button>
+        <div class="action-buttons" style="display:none" id="safety-actions"><button class="save-btn" data-on-click="saveSafety()"><span>💾</span> Save</button><button class="cancel-btn" data-on-click="cancelEdit('safety')"><span>✕</span> Cancel</button></div>
       </div>
       <div class="profile-card-body">
         <div class="profile-info-row"><div class="profile-info-label">Insurance</div><div class="profile-info-value" id="display-insurance">${ins ? esc(ins) : '<span class="profile-info-empty">Not specified</span>'}</div><div class="edit-field" style="width:100%"><select id="edit-insurance" style="width:100%"><option value="">Select insurance status</option>${['Yes — Health', 'Yes — Life', 'Both', 'No'].map(o => `<option${ins === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div></div>
@@ -294,9 +294,9 @@
       </div>
     </div>
   </div>
-  <div class="logout-section"><div class="logout-info"><h4>Sign out of your account</h4><p>You'll need to log in again to access your data</p></div><button class="logout-btn-red" onclick="doLogout()"><span>→</span> Sign Out</button></div>
+  <div class="logout-section"><div class="logout-info"><h4>Sign out of your account</h4><p>You'll need to log in again to access your data</p></div><button class="logout-btn-red" data-on-click="doLogout()"><span>→</span> Sign Out</button></div>
   <div class="logout-section data-section"><div class="logout-info"><h4>Your data</h4><p>Download a copy of everything Finace stores for you, or delete your account for good.</p></div>
-    <div class="data-actions"><button class="data-btn" id="export-btn" type="button" onclick="downloadMyData()"><span>⬇</span> Download my data</button><button class="logout-btn-red" type="button" onclick="openDeleteModal()"><span>🗑</span> Delete account</button></div></div>
+    <div class="data-actions"><button class="data-btn" id="export-btn" type="button" data-on-click="downloadMyData()"><span>⬇</span> Download my data</button><button class="logout-btn-red" type="button" data-on-click="openDeleteModal()"><span>🗑</span> Delete account</button></div></div>
   <section class="pf-card pf-checkup" aria-labelledby="pf-check-title">
     <div class="pf-check-head">
       <div><h4 id="pf-check-title"><span class="pf-ic" aria-hidden="true">🔐</span>Security checkup</h4>
@@ -304,53 +304,62 @@
       <div class="pf-check-score" id="pf-check-score" aria-live="polite">…</div>
     </div>
     <ul class="pf-check-list" id="pf-check-list"></ul>
-    <div class="pf-row"><button class="data-btn" id="pw-btn" type="button" onclick="changePassword()">Change password</button></div>
+    <div class="pf-row"><button class="data-btn" id="pw-btn" type="button" data-on-click="changePassword()">Change password</button></div>
   </section>
   <div class="pf-extras">
     <section class="pf-card" aria-labelledby="pf-sec-title">
       <h4 id="pf-sec-title"><span class="pf-ic" aria-hidden="true">🛡️</span>Two-factor sign-in</h4>
       <span class="pf-status" id="tfa-status">Checking…</span>
       <p>Ask for a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy) every time you sign in.</p>
-      <div class="pf-row"><button class="data-btn" id="tfa-btn" type="button" onclick="openTwoFactor()">Turn on</button></div>
+      <div class="pf-row"><button class="data-btn" id="tfa-btn" type="button" data-on-click="openTwoFactor()">Turn on</button></div>
+    </section>
+    <section class="pf-card" aria-labelledby="pf-pk-title">
+      <h4 id="pf-pk-title"><span class="pf-ic" aria-hidden="true">👆</span>Passkeys</h4>
+      <p>Sign in with your fingerprint, face or device PIN instead of a password. Nobody can guess it or steal it on a fake page.</p>
+      <div id="pf-pk-list"><p>Loading…</p></div>
+      <div class="pf-row"><button class="data-btn" id="pf-pk-btn" type="button" data-on-click="addPasskey()">Add this device</button></div>
     </section>
     <section class="pf-card" aria-labelledby="pf-week-title">
       <h4 id="pf-week-title"><span class="pf-ic" aria-hidden="true">✉️</span>Weekly money email</h4>
       <p>Every Monday morning: your money pulse, bills due that week, goal progress and one AI tip for the week ahead.</p>
-      <label class="pf-switch"><input type="checkbox" id="weekly-toggle" onchange="saveWeekly(this.checked)" /><i aria-hidden="true"></i><span>Send me the weekly email</span></label>
-      <div class="pf-row"><button class="data-btn" id="weekly-preview" type="button" onclick="sendWeeklyPreview()">Send me a preview now</button></div>
+      <label class="pf-switch"><input type="checkbox" id="weekly-toggle" data-on-change="saveWeekly(this.checked)" /><i aria-hidden="true"></i><span>Send me the weekly email</span></label>
+      <div class="pf-row"><button class="data-btn" id="weekly-preview" type="button" data-on-click="sendWeeklyPreview()">Send me a preview now</button></div>
     </section>
     <section class="pf-card" aria-labelledby="pf-push-title">
       <h4 id="pf-push-title"><span class="pf-ic" aria-hidden="true">🔔</span>Phone notifications</h4>
       <span class="pf-status" id="push-status">Checking…</span>
-      <p>Bills due tomorrow, card payments, streaks and challenges, at most 3 a day between 9 am and 9 pm. On iPhone, add Finace to your Home Screen first.</p>
-      <div class="pf-row"><button class="data-btn" id="push-btn" type="button" onclick="togglePush()">Turn on</button></div>
+      <p>Budgets at 80% and 100%, trials about to end, bills due tomorrow, streaks and challenges. At most 3 a day, between 9 am and 9 pm. On iPhone, add Finace to your Home Screen first.</p>
+      <div class="pf-row"><button class="data-btn" id="push-btn" type="button" data-on-click="togglePush()">Turn on</button></div>
+      <label class="pf-switch"><input type="checkbox" id="haptics-toggle" data-on-change="saveHaptics(this.checked)" /><i aria-hidden="true"></i><span>Small vibrations when I save something</span></label>
+      <p id="haptics-note" hidden>This device can't vibrate from a website (iPhones and computers can't), so you see a small movement instead.</p>
     </section>
     <section class="pf-card" aria-labelledby="pf-lang-title">
       <h4 id="pf-lang-title"><span class="pf-ic" aria-hidden="true">🌐</span>Language &amp; UPI</h4>
       <p>Menus and the AI Advisor's answers in your language.</p>
       <div class="pf-lang" id="pf-lang"></div>
       <label class="pf-note" for="pf-upi" style="color:var(--tx-sec);font-size:.76rem">Your UPI ID (for friends paying back split bills)</label>
-      <div class="pf-row"><input class="pf-input" id="pf-upi" placeholder="yourname@okicici" style="flex:1" /><button class="data-btn" type="button" onclick="savePrefs()">Save</button></div>
+      <div class="pf-row"><input class="pf-input" id="pf-upi" placeholder="yourname@okicici" style="flex:1" /><button class="data-btn" type="button" data-on-click="savePrefs()">Save</button></div>
     </section>
     <section class="pf-card" aria-labelledby="pf-report-title">
       <h4 id="pf-report-title"><span class="pf-ic" aria-hidden="true">📄</span>Monthly report (PDF)</h4>
       <p>A one-page summary of a month: money in and out, categories against budgets, biggest transactions, bills and goals.</p>
       <div class="pf-row"><select class="pf-select" id="report-month" aria-label="Report month"><option value="">Latest month</option></select>
-        <button class="data-btn" id="report-btn" type="button" onclick="downloadReport()"><span>⬇</span> Download PDF</button></div>
+        <button class="data-btn" id="report-btn" type="button" data-on-click="downloadReport()"><span>⬇</span> Download PDF</button></div>
     </section>
     <section class="pf-card pf-devices" aria-labelledby="pf-dev-title">
       <h4 id="pf-dev-title"><span class="pf-ic" aria-hidden="true">📱</span>Signed-in devices</h4>
       <p>Don't recognise a device? Sign it out, then change your password.</p>
       <div id="pf-dev-list"><p>Loading…</p></div>
-      <div class="pf-row"><button class="logout-btn-red" type="button" onclick="signOutOthers()">Sign out all other devices</button></div>
+      <div class="pf-row"><button class="logout-btn-red" type="button" data-on-click="signOutOthers()">Sign out all other devices</button></div>
       <div class="pf-events" id="pf-events"></div>
     </section>
     <section class="pf-card pf-devices" aria-labelledby="pf-phone-title">
       <h4 id="pf-phone-title"><span class="pf-ic" aria-hidden="true">🤖</span>Phone app (Android)</h4>
-      <p>The Finace phone app adds payments by itself from new bank SMS and from payment apps like Google Pay and PhonePe. It sends only the amount, who, when and the reference, never your messages, and it can't read your Finace data.</p>
+      <p>The Finace phone app adds payments by itself from new bank SMS and from payment apps like Google Pay and PhonePe. It sends only the amount, who, when and the reference, never your messages.</p>
+      <label class="pf-switch"><input type="checkbox" id="amounts-toggle" data-on-change="savePhoneAmounts(this.checked)" /><i aria-hidden="true"></i><span>Show what I can still spend in the app, its alerts and its widget</span></label>
       <div id="pf-phone-list"><p>Loading…</p></div>
       <div class="pf-phone-code" id="pf-phone-code" hidden></div>
-      <div class="pf-row"><button class="data-btn" id="pf-phone-btn" type="button" onclick="makePhoneCode()">Link a phone</button></div>
+      <div class="pf-row"><button class="data-btn" id="pf-phone-btn" type="button" data-on-click="makePhoneCode()">Link a phone</button></div>
     </section>
   </div>
 `;
@@ -550,7 +559,51 @@
       try { await jsonCall('/prefs', { upi_id: document.getElementById('pf-upi').value }, 'PUT'); showToast('✅', 'UPI ID saved.'); }
       catch (e) { showToast('⚠️', e.message); }
     }
-    const EVENT_NAMES = { login: 'Signed in', login_google: 'Signed in with Google', login_2fa: 'Signed in with a 2FA code', signup: 'Account created',
+    /* ── Passkeys ── */
+    async function loadPasskeys() {
+      const list = document.getElementById('pf-pk-list'), btn = document.getElementById('pf-pk-btn');
+      if (!list) return;
+      const can = window.finacePasskey.supported();
+      btn.hidden = !can;
+      try {
+        const d = await window.finacePasskey.list();
+        const when = iso => new Date(iso + 'Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        list.innerHTML = d.passkeys.map(p => `<div class="pf-dev"><div>${esc(p.name)}<small>${p.last_used ? 'Last used ' + when(p.last_used) : 'Added ' + when(p.created) + ', not used yet'}</small></div>
+          <button class="data-btn" type="button" data-passkey="${p.id}">Remove</button></div>`).join('') ||
+          (can ? '<p>None yet.</p>' : '<p>This browser or address can\'t use passkeys.</p>');
+        list.querySelectorAll('[data-passkey]').forEach(b => b.onclick = async () => {
+          if (!confirm('Remove this passkey? You can still sign in with your password.')) return;
+          try { await window.finacePasskey.remove(b.dataset.passkey); showToast('👆', 'Passkey removed.'); }
+          catch (e) { showToast('⚠️', e.message); }
+          loadPasskeys(); loadCheckup();
+        });
+      } catch (_) { list.innerHTML = "<p>Can't load passkeys right now.</p>"; }
+    }
+    async function addPasskey() {
+      const btn = document.getElementById('pf-pk-btn'); btn.disabled = true;
+      try { await window.finacePasskey.add(''); showToast('👆', 'Saved. Next time, choose "Sign in with a passkey".'); }
+      catch (e) { if (!e.cancelled) showToast('⚠️', e.message); }
+      btn.disabled = false;
+      loadPasskeys();
+    }
+    /* ── Vibration and the phone's amounts ── */
+    function loadHaptics() {
+      const box = document.getElementById('haptics-toggle'), h = window.finaceHaptics;
+      if (!box) return;
+      if (!h) { setTimeout(loadHaptics, 300); return; } // its script may still be loading
+      box.checked = h.on();
+      document.getElementById('haptics-note').hidden = h.canVibrate;
+    }
+    function saveHaptics(on) { if (window.finaceHaptics) window.finaceHaptics.set(on); }
+    async function loadPhoneAmounts() {
+      try { document.getElementById('amounts-toggle').checked = (await jsonCall('/phone/amounts')).on; } catch (_) { }
+    }
+    async function savePhoneAmounts(on) {
+      try { await jsonCall('/phone/amounts', { on }, 'PUT'); showToast('📱', on ? 'The phone app shows amounts.' : 'The phone app hides amounts.'); }
+      catch (e) { showToast('⚠️', e.message); loadPhoneAmounts(); }
+    }
+
+    const EVENT_NAMES = { login_passkey: 'Signed in with a passkey', passkey_added: 'Passkey added', passkey_removed: 'Passkey removed', login: 'Signed in', login_google: 'Signed in with Google', login_2fa: 'Signed in with a 2FA code', signup: 'Account created',
       password_reset: 'Password reset', password_changed: 'Password changed', email_changed: 'Email changed', '2fa_on': 'Two-factor turned on',
       '2fa_off': 'Two-factor turned off', signed_out_others: 'Signed out other devices', session_revoked: 'Signed out a device',
       session_reuse: 'Blocked a copied sign-in', login_failed: 'Wrong password tried', failed_login_alert: 'Emailed you about wrong passwords', '2fa_failed': 'Wrong two-step code', failed_2fa_alert: 'Emailed you about wrong two-step codes', new_device: 'New device signed in',
@@ -792,5 +845,15 @@
 
     // The settings cards are part of the rendered profile; fill them after each render.
     const renderProfileBase = renderProfile;
-    renderProfile = function () { renderProfileBase.apply(this, arguments); loadExtras(); loadPush(); loadPrefs(); loadDevices(); loadPhones(); loadCheckup(); };
+    renderProfile = function () { renderProfileBase.apply(this, arguments); loadExtras(); loadPush(); loadPrefs(); loadDevices(); loadPhones(); loadCheckup(); loadPasskeys(); loadHaptics(); loadPhoneAmounts(); };
     document.addEventListener('DOMContentLoaded', loadUser);
+
+// What the page's data-on-* attributes may call.
+FinaceActions.expose({
+  addPasskey, saveHaptics, savePhoneAmounts, cancelEdit, changePassword, closeDeleteModal, closeLoginModal, closeOtpModal, closeRegisterModal,
+  closeTwoFactor, copyRecoveryCodes, deleteAccount, disableTwoFactor, doLogin, doLogout, doRegister,
+  downloadMyData, downloadReport, enableTwoFactor, makePhoneCode, openDeleteModal, openTwoFactor,
+  resendOtp, saveContactProfessional, saveFinancial, savePrefs, saveSafety, saveWeekly,
+  sendWeeklyPreview, signOutOthers, startEdit, switchToLogin, switchToRegister, togglePush,
+  verifyOtp
+});

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <script src="theme-controller.js"></script>
+  <script src="finace-actions.js"></script>
   <script src="auth-session.js"></script>
   <script src="finace-i18n.js"></script>
   <script src="layout.js" defer></script>
@@ -10,10 +11,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <title>Tools — Finace</title>
   <meta name="theme-color" content="#0B0B14" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="96x96" href="assets/brand/tab-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet">
-  <script>try{var t=localStorage.getItem('ft_theme')||localStorage.getItem('finace_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
   <link rel="stylesheet" href="app-shell.css" />
   <link rel="stylesheet" href="theme-common.css" />
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
@@ -56,8 +58,8 @@
     <aside class="sidebar">
       <div class="sb-brand">
         <div class="sb-icon">
-          <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
-            onerror="this.style.display='none';this.parentElement.innerHTML='💼'" />
+          <img data-theme-logo alt="Finace"
+            data-on-error="imageFallback(this,'💼')" />
         </div>
         <div><div class="sb-name">Finace</div><div class="sb-sub">Smart Finance Assistant</div></div>
       </div>
@@ -106,47 +108,9 @@
 
   <div class="toast" id="toast" role="status"><span id="toast-icon">✅</span><span id="toast-text">Done!</span></div>
   <div class="ai-advisor-wrap">
-    <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
+    <button class="ai-advisor-fab" type="button" data-on-click="go('index.html')"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
   </div>
 
-  <script>
-  (function () {
-    'use strict';
-    const API = window.FINACE_API_BASE;
-    const $ = id => document.getElementById(id);
-    let ui, esc;
-    const inr = n => (Number(n) < 0 ? '−' : '') + '₹' + Math.round(Math.abs(Number(n) || 0)).toLocaleString('en-IN');
-    function toast(icon, text) {
-      $('toast-icon').textContent = icon; $('toast-text').textContent = text;
-      $('toast').classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('show'), 2800);
-    }
-    async function api(path, method, body) {
-      const res = await fetch(API + path, method ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) } : undefined);
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(typeof out.detail === 'string' ? out.detail : (Array.isArray(out.detail) && out.detail[0] && out.detail[0].msg) || 'Something went wrong.');
-      return out;
-    }
-    function guest(kind, title, text) {
-      ui.showGuestBanner('You are browsing as a guest. Sign in to use this.');
-      $('page-content').innerHTML = '<div class="card">' + ui.emptyState(kind, title, text) + '</div>';
-    }
-    function guestView() { ui.showGuestBanner('Sign in to use the money tools with your own numbers.'); }
-    async function start() {
-      api('/tax').then(t => { $('st-tax').innerHTML = `<span class="pg-chip accent">${t.result.better === 'new' ? 'New' : 'Old'} regime saves ${inr(t.result.saving)}</span>`; }).catch(() => {});
-      api('/cards').then(c => {
-        const due = c.cards.filter(x => !x.paid && x.current_due > 0);
-        $('st-cards').innerHTML = c.cards.length ? (due.length ? `<span class="pg-chip ${due[0].days_left <= 3 ? 'bad' : 'warn'}">${esc(due[0].name)} due in ${due[0].days_left} days</span>` : '<span class="pg-chip good">All paid</span>') : '<span class="pg-chip">Add your first card</span>';
-      }).catch(() => {});
-      api('/splits').then(s => { $('st-split').innerHTML = s.owed_to_you ? `<span class="pg-chip warn">${inr(s.owed_to_you)} owed to you</span>` : '<span class="pg-chip">Nothing pending</span>'; }).catch(() => {});
-      api('/score').then(s => { $('st-score').innerHTML = `<span class="pg-chip accent">${s.score} · ${esc(s.band)}</span>`; }).catch(() => {});
-    }
-    document.addEventListener('DOMContentLoaded', () => {
-      ui = window.finaceUI; esc = ui.escapeHtml;
-      const user = window.finaceAuth.getUser();
-      if (!user || user.id == null) { guestView(); return; }
-      start(user).catch(err => { $('page-content').innerHTML = '<div class="card">' + ui.emptyState('chart', "Can't load this page", esc(err.message)) + '</div>'; });
-    });
-  })();
-  </script>
+  <script src="tools.js"></script>
 </body>
 </html>

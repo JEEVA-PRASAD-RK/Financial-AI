@@ -1,12 +1,13 @@
 """End-to-end checks of the main journeys in a real browser."""
 
+import pathlib
 import re
 
 import pytest
 from playwright.sync_api import expect
 
 GUEST_PAGES = ["Home.html", "dashboard.html", "transactions.html", "investment.html", "suggestions.html",
-               "networth.html", "challenges.html", "household.html", "tools.html", "tax.html", "cards.html",
+               "networth.html", "challenges.html", "household.html", "tools.html", "tax.html", "cards.html", "checkin.html",
                "split.html", "Notifications.html", "index.html", "profile.html", "wrapped.html", "calculators.html"]
 
 STATEMENT_CSV = """Date,Narration,Chq/Ref No,Withdrawal Amt,Deposit Amt,Closing Balance
@@ -36,9 +37,9 @@ def test_sign_in_page_and_dob_year_picker(page, web, console_errors):
 def test_every_page_loads_for_guests_without_script_errors(page, web, console_errors, name):
     page.goto(f"{web}/{name}")
     page.wait_for_load_state("networkidle")
-    expect(page.locator(".sb-nav .nav-item").first).to_be_hidden()  # the menu waits off-screen
+    expect(page.locator(".sb-nav .nav-row").first).to_be_hidden()  # the menu waits off-screen
     page.click(".nav-fab")
-    expect(page.locator(".sb-nav .nav-item").first).to_be_visible()
+    expect(page.locator(".sb-nav .nav-row").first).to_be_visible()
     assert not [e for e in console_errors if e.startswith("page error")], console_errors
 
 
@@ -55,8 +56,13 @@ def test_floating_menu_button_opens_and_closes_the_sidebar(page, web, size):
 
     fab.click()
     expect(fab).to_have_attribute("aria-expanded", "true")
-    expect(page.locator(".sb-nav .nav-item.active")).to_be_focused()
-    expect(page.locator(".sb-nav .nav-item")).to_have_count(11)
+    expect(page.locator(".sb-nav .nav-row.active")).to_be_focused()  # its group starts open
+    expect(page.locator(".nav-list > li")).to_have_count(5)
+    expect(page.locator(".nav-group[aria-expanded=true]")).to_have_text("My money")
+    page.click(".nav-group:has-text('Plan')")  # opening one group closes the other
+    expect(page.locator(".sb-nav .nav-row", has_text="Household")).to_be_visible()
+    expect(page.locator(".sb-nav .nav-row", has_text="Transactions")).to_be_hidden()
+    page.click(".nav-group:has-text('My money')")
     page.keyboard.press("Escape")
     expect(fab).to_have_attribute("aria-expanded", "false")
     expect(fab).to_be_focused()
@@ -68,8 +74,50 @@ def test_floating_menu_button_opens_and_closes_the_sidebar(page, web, size):
     page.click(".sb-close")
     expect(fab).to_have_attribute("aria-expanded", "false")
     fab.click()
-    page.locator(".sb-nav .nav-item", has_text="Transactions").click()
+    page.locator(".sb-nav .nav-row", has_text="Transactions").click()
     page.wait_for_url("**/transactions.html")
+
+
+def test_logo_flips_and_the_name_comes_out_of_it(page, web):
+    page.goto(f"{web}/dashboard.html")
+    box = page.locator(".nav-brand").bounding_box()
+    last_letter = page.locator(".nav-word-name span").last
+
+    def letter_shows():  # right of the logo, so no longer clipped behind it
+        return last_letter.bounding_box()["x"] > box["x"] + box["width"]
+
+    assert not letter_shows()
+    page.click(".nav-fab")
+    page.wait_for_timeout(1000)
+    assert letter_shows()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(1000)
+    assert not letter_shows()
+
+    turned = "new DOMMatrix(getComputedStyle(document.querySelector('.logo-flip')).transform).m11"
+    assert page.evaluate(turned) > 0.9  # dark face
+    page.click("#theme-toggle")
+    for _ in range(60):  # on its way round
+        if abs(page.evaluate(turned)) < 0.99:
+            break
+        page.wait_for_timeout(20)
+    else:
+        raise AssertionError("the logo jumped instead of turning")
+    page.wait_for_timeout(1000)
+    assert page.evaluate(turned) < -0.9  # light face
+
+
+def test_home_score_card_opens_its_details(page, web):
+    page.goto(f"{web}/Home.html")  # a visitor sees sample numbers
+    expect(page.locator("#score-num")).to_have_text("742")  # counted up with the ring
+    card = page.locator("#score").bounding_box()
+    assert abs(card["width"] - card["height"]) < 2  # a square
+    expect(page.locator("#score-parts")).to_be_hidden()
+    page.click("#score")
+    expect(page.locator("#score-parts li")).to_have_count(5)
+    expect(page.locator("#score-parts")).to_be_visible()
+    page.click("#score")
+    expect(page.locator("#score-parts")).to_be_hidden()
 
 
 def test_signed_in_journey(signed_in, web, tmp_path, console_errors):
@@ -100,6 +148,60 @@ def test_signed_in_journey(signed_in, web, tmp_path, console_errors):
     page.goto(f"{web}/Home.html")
     expect(page.locator("#score-num")).to_have_text(re.compile(r"^\d{3}$"), timeout=15000)
     assert not [e for e in console_errors if e.startswith("page error")], console_errors
+
+
+NEWER_STATEMENT_CSV = """Date,Narration,Chq/Ref No,Withdrawal Amt,Deposit Amt,Closing Balance
+01/12/2026,SALARY BONUSCO DECEMBER,N222222222,,91000.00,99000.00
+04/12/2026,UPI-BLINKIT-712345678901,712345678901,310.00,,98690.00
+09/12/2026,UPI-RAPIDO RIDE-812345678901,812345678901,140.00,,98550.00
+"""
+
+OLDER_STATEMENT_CSV = """Date,Narration,Chq/Ref No,Withdrawal Amt,Deposit Amt,Closing Balance
+02/01/2026,SALARY OLDCO JANUARY,N111111111,,60000.00,70000.00
+14/02/2026,UPI-ZOMATO-612345678901,612345678901,480.00,,69520.00
+20/03/2026,ELECTRICITY BILL MARCH,000777,1900.00,,67620.00
+"""
+
+
+def test_an_older_statement_uploaded_later_goes_into_its_own_months(signed_in, web, tmp_path):
+    """A Jan–Mar statement uploaded after a December one must not become the
+    'recent' activity: it fills in Jan–Mar and the dashboard stays on December."""
+    page = signed_in
+    page.goto(f"{web}/dashboard.html")
+    count = page.locator("#transactions-count")
+    names = page.locator("#transactions-body .tx-name")
+
+    def upload(name, text, rows):
+        path = tmp_path / name
+        path.write_text(text, encoding="utf-8")
+        page.evaluate("openUploadModal()")
+        page.set_input_files("#stmt-file", str(path))
+        expect(page.locator("#pp-count")).to_contain_text(f"{rows} transactions", timeout=15000)
+        page.click("#apply-btn")
+
+    upload("december.csv", NEWER_STATEMENT_CSV, 3)
+    expect(page.locator("#toast-text")).to_contain_text("Saved", timeout=15000)
+    expect(page.locator("#spending-tag")).to_have_text("Dec 2026", timeout=15000)
+    expect(names.first).to_contain_text("RAPIDO", timeout=15000)
+    before = int(count.inner_text().split()[0])
+
+    upload("jan-mar.csv", OLDER_STATEMENT_CSV, 3)
+    expect(page.locator("#toast-text")).to_contain_text("Jan – Mar 2026", timeout=15000)
+    expect(count).to_have_text(f"{before + 3} total", timeout=15000)
+    # Still December on the cards, and the newest transactions are still first.
+    expect(page.locator("#spending-tag")).to_have_text("Dec 2026")
+    expect(page.locator("#sum-income")).to_contain_text("91,000")
+    expect(names.nth(0)).to_contain_text("RAPIDO")
+    expect(names.nth(1)).to_contain_text("BLINKIT")
+
+    # After a reload too, and the Jan–Mar rows sit in their own months on Transactions.
+    page.reload()
+    expect(page.locator("#spending-tag")).to_have_text("Dec 2026", timeout=15000)
+    expect(names.first).to_contain_text("RAPIDO", timeout=15000)
+    page.goto(f"{web}/transactions.html")
+    rows = page.locator(".tx-table-row")
+    expect(rows.first).to_contain_text("RAPIDO", timeout=15000)
+    expect(rows.last).to_contain_text("OLDCO")
 
 
 def test_ai_chat_streams_a_reply(signed_in, web):
@@ -150,6 +252,59 @@ def test_ai_chat_reads_a_payment_screenshot(signed_in, web, tmp_path):
     assert sent == {"has_picture": True, "has_question": True}
 
 
+def test_a_locked_statement_asks_for_its_password(signed_in, web, tmp_path):
+    from pypdf import PdfReader, PdfWriter
+    page = signed_in
+    maker = page.context.new_page()
+    maker.set_content("<table><tr><th>Date</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr>"
+                      "<tr><td>02/02/2026</td><td>UPI/SWIGGY/1</td><td>450.00</td><td></td><td>49,550.00</td></tr>"
+                      "<tr><td>05/02/2026</td><td>UPI/BIGBASKET/2</td><td>1,250.00</td><td></td><td>48,300.00</td></tr></table>")
+    plain, locked = tmp_path / "plain.pdf", tmp_path / "locked.pdf"
+    maker.pdf(path=str(plain))
+    maker.close()
+    writer = PdfWriter(clone_from=PdfReader(str(plain)))
+    writer.encrypt("test1990", algorithm="AES-256")
+    writer.write(str(locked))
+
+    page.goto(f"{web}/dashboard.html")
+    page.evaluate("openUploadModal()")
+    page.set_input_files("#stmt-file", str(locked))
+    page.fill("#pdf-pass-input", "wrong")
+    page.keyboard.press("Enter")
+    expect(page.get_by_text("didn't open it")).to_be_visible()
+    page.fill("#pdf-pass-input", "test1990")
+    page.keyboard.press("Enter")
+    expect(page.locator("#pp-count")).to_contain_text("2 transactions", timeout=30000)
+
+
+def test_every_button_is_connected(signed_in, web):
+    """Buttons name their action in data-on-*; none may point at a function that doesn't exist."""
+    page = signed_in
+    for name in [*GUEST_PAGES, "profile.html", "privacy.html"]:
+        page.goto(f"{web}/{name}")
+        page.wait_for_load_state("networkidle")
+        missing, inline = page.evaluate("""() => {
+            const missing = [], inline = [];
+            for (const el of document.querySelectorAll('*')) for (const a of el.attributes) {
+                if (a.name.startsWith('data-on-')) missing.push(...FinaceActions.missing(a.value));
+                else if (/^on[a-z]+$/.test(a.name)) inline.push(a.name + '=' + a.value);
+            }
+            return [missing, inline];
+        }""")
+        assert not missing, (name, missing)
+        assert not inline, (name, inline)
+
+
+def test_tamil_and_hindi(page, web):
+    for code in ("ta", "hi"):
+        page.goto(f"{web}/auth.html")
+        before = page.locator("#li-btn").inner_text()
+        page.evaluate("code => localStorage.setItem('finace_lang', code)", code)
+        page.reload()
+        expect(page.locator("#li-btn")).not_to_have_text(before)
+        assert page.evaluate("document.documentElement.lang") == code
+
+
 def test_no_page_breaks_the_content_security_policy(signed_in, web):
     """Every page, signed in, loads without the browser blocking anything under the CSP."""
     page = signed_in
@@ -162,6 +317,94 @@ def test_no_page_breaks_the_content_security_policy(signed_in, web):
     headers = page.request.get(f"{web}/Home.html").headers
     assert "frame-ancestors 'none'" in headers["content-security-policy"]
     assert headers["x-frame-options"] == "DENY"
+
+
+def _open_sign_in(page, web):
+    page.add_init_script("try { localStorage.setItem('finace_cookie_consent', JSON.stringify({version: 1})) } catch (e) {}")
+    page.goto(f"{web}/auth.html")
+    if page.locator("#reveal-toggle").is_visible():
+        page.click("#reveal-toggle")
+
+
+@pytest.mark.parametrize("width", [1366, 390])
+def test_sign_in_page_shows_the_logo_of_each_theme(page, web, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    _open_sign_in(page, web)
+    logo = page.locator(".brand-logo img" if width > 720 else ".box-brand img")
+    for theme in ("dark", "light"):
+        page.evaluate("theme => finaceTheme.setTheme(theme)", theme)
+        for _ in range(2):  # right after the switch, and after loading the page again
+            expect(logo).to_have_attribute("src", f"assets/brand/finace-logo-{theme}.png")
+            expect(logo).to_have_js_property("naturalWidth", 288)
+            expect(logo).to_be_visible()
+            page.reload()
+
+
+def test_logo_comes_back_after_a_failed_request(page, web):
+    """One lost request used to leave a plain green square where the logo belongs."""
+    lost = []
+
+    def lose_first_two(route):
+        if len(lost) < 2:
+            lost.append(1)
+            route.abort()
+        else:
+            route.continue_()
+
+    page.route("**/finace-logo-*.png", lose_first_two)
+    page.goto(f"{web}/auth.html")
+    expect(page.locator(".brand-logo img")).to_have_js_property("naturalWidth", 288)
+    assert len(lost) == 2
+
+
+def test_every_page_has_a_tab_icon(page, web):
+    for name in sorted(p.name for p in (pathlib.Path(__file__).resolve().parent.parent / "frontend").glob("*.html")):
+        html = page.request.get(f"{web}/{name}").text()
+        assert 'rel="icon"' in html, name
+    for icon in ("favicon.ico", "assets/brand/tab-icon.png"):
+        assert page.request.get(f"{web}/{icon}").ok, icon
+
+
+def test_enter_goes_to_the_next_box_and_sends_from_the_last(page, web):
+    sent = []
+    page.route("**/login", lambda route: (sent.append(1), route.fulfill(status=401, json={"detail": "Wrong email or password."})))
+    _open_sign_in(page, web)
+    page.fill("#li-email", "someone@example.test")
+    page.press("#li-email", "Enter")
+    expect(page.locator("#li-pass")).to_be_focused()
+    assert not sent
+    page.fill("#li-pass", "Teal-Harbor-2931")
+    page.press("#li-pass", "Enter")
+    expect(page.locator("#login-err")).to_be_visible()
+    assert len(sent) == 1
+
+    page.click("#tab-register")
+    page.fill("#reg-name", "Enter Tester")
+    page.press("#reg-name", "Enter")
+    expect(page.locator("#reg-email")).to_be_focused()
+    page.fill("#reg-email", "enter.tester@example.test")
+    page.press("#reg-email", "Enter")
+    expect(page.locator("#reg-dob-display")).to_be_focused()
+
+
+def test_misspelled_mail_address_is_questioned_before_a_code_is_asked_for(page, web):
+    asked = []
+
+    def answer(route):
+        asked.append(route.request.post_data)
+        route.fulfill(status=200, json={"message": "ok"})
+
+    page.route("**/forgot-password", answer)
+    _open_sign_in(page, web)
+    page.click("text=Forgot password?")
+    page.fill("#fp-email", "someone@gmail.co")
+    page.press("#fp-email", "Enter")
+    expect(page.locator("#fp-email-err")).to_contain_text("someone@gmail.com")
+    assert not asked
+    page.click("text=Yes, use it")
+    expect(page.locator("#fp-otp-sub")).to_contain_text("someone@gmail.com")
+    assert len(asked) == 1 and "someone@gmail.com" in asked[0]
+    expect(page.locator("#fp-resend")).to_be_disabled()  # the first mail needs a moment to arrive
 
 
 def test_sign_up_needs_privacy_consent(page, web):
@@ -286,3 +529,77 @@ def test_link_a_phone_and_sync_a_payment(signed_in, web, account):
         raise AssertionError("a removed phone could still sync")
     except urllib.error.HTTPError as exc:
         assert exc.code == 401
+
+
+# ── Quick add, safe to spend, check-in, statement check, passkeys ───────────
+def _quick_add(page, text):
+    page.keyboard.press("Control+k")
+    page.locator(".qa input").first.fill(text)
+    page.keyboard.press("Enter")
+    expect(page.locator(".qa-toast.on")).to_be_visible()
+
+
+def test_quick_add_saves_and_waits_when_offline(signed_in, web):
+    page = signed_in
+    page.wait_for_load_state("networkidle")
+    _quick_add(page, "spent 240 on swiggy today")
+    expect(page.locator(".qa-toast")).to_contain_text("Saved")
+    page.wait_for_timeout(500)
+    page.context.set_offline(True)
+    _quick_add(page, "auto 80 yesterday")
+    expect(page.locator(".qa-toast")).to_contain_text("Saved on this device")
+    page.context.set_offline(False)
+    expect(page.locator(".qa-toast")).to_contain_text("Added the spend you wrote offline")
+    page.goto(f"{web}/transactions.html")
+    expect(page.locator("#txp-body")).to_contain_text("Swiggy")
+    assert page.locator("#txp-body").inner_text().count("₹80") == 1  # sent once, not twice
+
+
+def test_check_in_sorts_new_payments(signed_in, web):
+    page = signed_in
+    page.goto(f"{web}/checkin.html")
+    for _ in range(8):
+        card = page.locator("#ck-card")
+        try:
+            expect(card).to_be_visible(timeout=4000)
+        except AssertionError:
+            break
+        page.click("#ck-yes" if page.locator("#ck-yes").count() else "#ck-skip")
+        page.wait_for_timeout(700)
+    expect(page.locator("#page-content")).to_contain_text(re.compile("All done for today|Nothing new to sort|Done for today"))
+
+
+def test_statement_balances_are_checked(signed_in, web, tmp_path):
+    page = signed_in
+    page.goto(f"{web}/dashboard.html")
+    good, bad = tmp_path / "good.csv", tmp_path / "bad.csv"
+    good.write_text(STATEMENT_CSV, encoding="utf-8")
+    bad.write_text(STATEMENT_CSV.replace(",650.00,", ",65.00,"), encoding="utf-8")
+    page.evaluate("openUploadModal()")
+    page.set_input_files("#stmt-file", str(good))
+    expect(page.locator("#pp-check")).to_contain_text("Every balance matches")
+    page.set_input_files("#stmt-file", str(bad))
+    expect(page.locator("#pp-check")).to_contain_text("Please check")
+
+
+def test_passkey_can_be_added_and_signs_in(signed_in, web, account):
+    page = signed_in
+    if "127.0.0.1" in web:
+        pytest.skip("Browsers refuse passkeys on an IP address; set E2E_WEB=http://localhost:5517.")
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("WebAuthn.enable")
+    cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {
+        "protocol": "ctap2", "transport": "internal", "hasResidentKey": True, "hasUserVerification": True,
+        "isUserVerified": True, "automaticPresenceSimulation": True}})
+    page.goto(f"{web}/profile.html")
+    page.click("#pf-pk-btn")
+    confirm = page.locator("input[type=password]:visible").first
+    confirm.fill(account["password"])
+    confirm.press("Enter")
+    expect(page.locator("#pf-pk-list [data-passkey]")).to_have_count(1)
+    page.evaluate("finaceAuth.logout()")
+    page.wait_for_url("**/auth.html*")
+    if page.evaluate("document.getElementById('auth-content').inert"):
+        page.click("#reveal-toggle")
+    page.click("#passkey-btn")
+    page.wait_for_url("**/Home.html", timeout=15000)

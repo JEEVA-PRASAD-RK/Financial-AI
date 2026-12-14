@@ -9,6 +9,12 @@ a key is derived from the JWT secret so development works out of the box;
 set FIN_AI_DATA_KEY in production so rotating the JWT secret never makes
 old statements unreadable.
 
+Adding FIN_AI_DATA_KEY later is safe: rows sealed with the derived key can
+still be read. Run ``python -m backend.crypto rekey`` once afterwards to seal
+them again with the new key; only then may the JWT secret be changed.
+To replace FIN_AI_DATA_KEY itself, put the old one in FIN_AI_DATA_KEY_OLD,
+rekey, and then remove it.
+
 Rows written before encryption existed are plain JSON; open_json() reads
 both, and encrypt_existing() converts old rows once at startup.
 """
@@ -22,7 +28,7 @@ import logging
 import os
 from functools import lru_cache
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 from . import db
 from .config import get_jwt_secret_key
@@ -31,13 +37,20 @@ logger = logging.getLogger(__name__)
 PREFIX = "enc:v1:"
 
 
+def derived_key(purpose: str) -> bytes:
+    """A Fernet key made from the JWT secret, for servers without FIN_AI_DATA_KEY."""
+    return base64.urlsafe_b64encode(hashlib.sha256((get_jwt_secret_key() + ":" + purpose).encode()).digest())
+
+
+def keyring(purpose: str) -> MultiFernet:
+    """Encrypts with the first key; reads anything sealed with any of them."""
+    keys = [k for k in (os.getenv("FIN_AI_DATA_KEY", "").strip(), os.getenv("FIN_AI_DATA_KEY_OLD", "").strip()) if k]
+    return MultiFernet([Fernet(k) for k in (*keys, derived_key(purpose))])
+
+
 @lru_cache(maxsize=1)
-def _fernet() -> Fernet:
-    configured = os.getenv("FIN_AI_DATA_KEY", "").strip()
-    if configured:
-        return Fernet(configured.encode())
-    derived = hashlib.sha256((get_jwt_secret_key() + ":statement-data").encode()).digest()
-    return Fernet(base64.urlsafe_b64encode(derived))
+def _fernet() -> MultiFernet:
+    return keyring("statement-data")
 
 
 def seal(text: str | None) -> str:
@@ -117,3 +130,46 @@ def encrypt_existing(batch: int = 200) -> int:
     if done:
         logger.info("Encrypted %s existing statement(s).", done)
     return done
+
+
+def rekey(batch: int = 200) -> int:
+    """Seal every stored row again with the current key. Safe to rerun or interrupt."""
+    _fernet.cache_clear()  # the keys may have changed since they were last read
+    current = Fernet(os.getenv("FIN_AI_DATA_KEY", "").strip() or derived_key("statement-data"))
+    done = 0
+    for table, column in (("user_statements", "transactions_json"), ("chat_messages", "content"), ("chat_conversations", "title")):
+        last = 0
+        while True:
+            rows = db.execute(f"SELECT id, {column} AS value FROM {table} WHERE id > %s AND {column} LIKE 'enc:v1:%%' ORDER BY id LIMIT %s",
+                              (last, batch), fetch=True) or []
+            if not rows:
+                break
+            for row in rows:
+                last = row["id"]
+                token = row["value"][len(PREFIX):].encode("ascii")
+                try:
+                    current.decrypt(token)
+                    continue  # already sealed with the current key
+                except InvalidToken:
+                    pass
+                try:
+                    fresh = _fernet().rotate(token)
+                except InvalidToken:
+                    logger.error("%s row %s can't be read with any key; left as it is.", table, last)
+                    continue
+                db.execute(f"UPDATE {table} SET {column}=%s WHERE id=%s", (PREFIX + fresh.decode("ascii"), last))
+                done += 1
+    from . import twofactor  # local import: twofactor imports this module
+    for row in db.execute("SELECT id, totp_secret FROM users WHERE totp_secret IS NOT NULL AND totp_secret <> ''", fetch=True) or []:
+        secret = twofactor.decrypt(row["totp_secret"])
+        if secret:
+            db.execute("UPDATE users SET totp_secret=%s WHERE id=%s", (twofactor.encrypt(secret), row["id"]))
+            done += 1
+    return done
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] != ["rekey"]:
+        sys.exit("Usage: python -m backend.crypto rekey")
+    print(f"Sealed {rekey()} row(s) with the current key.")
