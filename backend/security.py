@@ -203,7 +203,9 @@ def breach_count(password: str) -> int:
     """How often a password appears in known breaches (0 if unknown or the check is unavailable)."""
     if not pwned_check_enabled():
         return 0
-    digest = hashlib.sha1(password.encode("utf-8")).hexdigest().upper()
+    # SHA-1 is what the lookup service files breaches under, and only 5 of its 40 letters are sent.
+    # It protects nothing here: saved passwords are bcrypt.
+    digest = hashlib.sha1(password.encode("utf-8"), usedforsecurity=False).hexdigest().upper()
     prefix, suffix = digest[:5], digest[5:]
     try:
         response = httpx.get(PWNED_URL + prefix, timeout=3.0,
