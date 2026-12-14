@@ -562,6 +562,25 @@ ALERTS_AND_PASSKEYS_2027_08 = [
 ]
 
 
+# Saved payments keep being recognised after the key moved from SHA-1 to SHA-256
+# (imports.payment_key): each key is made again from the row's own details.
+# Entries typed on the website (manual, receipt) have a random part in their key
+# and are never looked up later, so they stay as they are. IGNORE: if two rows
+# would get one key, the second keeps its old one. Running it twice is safe.
+def _new_payment_key(basis: str, rows: str) -> str:
+    return f"UPDATE IGNORE manual_transactions SET fingerprint = LEFT(SHA2({basis}, 256), 40) WHERE {rows}"
+
+
+PAYMENT_KEYS_2027_09 = [
+    _new_payment_key("CONCAT(user_id, '|', ref)", "ref IS NOT NULL AND source NOT IN ('manual', 'receipt')"),
+    _new_payment_key("CONCAT(user_id, '|', DATE_FORMAT(txn_date, '%Y-%m-%d'), '|', amount, '|', LEFT(LOWER(description), 60))",
+                     "ref IS NULL AND source NOT IN ('manual', 'receipt', 'phone_sms', 'phone_alert')"),
+    _new_payment_key("CONCAT(user_id, '|phone|', COALESCE(bank, ''), '|', COALESCE(account_mask, ''), '|', amount, '|', "
+                     "DATE_FORMAT(txn_at, '%Y%m%d%H%i'))",
+                     "ref IS NULL AND txn_at IS NOT NULL AND source IN ('phone_sms', 'phone_alert')"),
+]
+
+
 def _networth_tables() -> list[str]:
     from .networth import _TABLES  # local import: networth imports db too
     return list(_TABLES) + [
@@ -583,6 +602,7 @@ def migrations() -> list[tuple[int, str, list[str]]]:
         (9, "the day each streak freeze was earned", FREEZE_DATES_2027_06),
         (10, "who needs life cover", LIFE_COVER_2027_07),
         (11, "trials, statement layouts and background reading, passkeys, daily check-in", ALERTS_AND_PASSKEYS_2027_08),
+        (12, "payment keys use SHA-256", PAYMENT_KEYS_2027_09),
     ]
 
 

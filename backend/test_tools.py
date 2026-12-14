@@ -193,6 +193,13 @@ class PushAndAdminTests(unittest.TestCase):
         self.assertEqual(admin.device_label(None), "Browser")
 
 
+class PaymentKeyTests(unittest.TestCase):
+    def test_the_key_never_changes_without_a_migration(self):
+        # People's saved payments are found by this key; see PAYMENT_KEYS_2027_09.
+        self.assertEqual(imports._fingerprint(1, date(2026, 12, 14), -240.0, "Swiggy"),
+                         "b52fd9cd2a10426afafddeea0a5b18f662058283")
+
+
 class RupeeTests(unittest.TestCase):
     def test_amounts_are_grouped_the_indian_way(self):
         from backend.rupees import inr

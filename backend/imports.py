@@ -243,11 +243,17 @@ def split_messages(text: str) -> list[str]:
     return blocks
 
 
+def payment_key(basis: str) -> str:
+    """Finds a payment that is already saved (the column holds 40 letters).
+
+    Changing this needs a migration for the rows people already have; see
+    PAYMENT_KEYS_2027_09 in migrations.py."""
+    return hashlib.sha256(basis.encode()).hexdigest()[:40]
+
+
 def _fingerprint(user_id: int, d: date, amount: float, description: str, ref: str = "") -> str:
     basis = f"{user_id}|{ref}" if ref else f"{user_id}|{d.isoformat()}|{amount:.2f}|{description.lower()[:60]}"
-    # Only finds a payment that is already saved; it protects nothing. Another hash
-    # would no longer match the rows people already have, and would add them twice.
-    return hashlib.sha1(basis.encode(), usedforsecurity=False).hexdigest()
+    return payment_key(basis)
 
 
 def save_manual(user_id: int, rows: list[dict], source: str) -> dict:

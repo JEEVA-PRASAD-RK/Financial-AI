@@ -35,7 +35,7 @@ from pydantic import BaseModel, Field, field_validator
 from . import db, insights, push, security, spend
 from .auth import get_current_user
 from .bank_parser import categorise
-from .imports import _fingerprint, bank_of, log_import, save_manual
+from .imports import _fingerprint, bank_of, log_import, payment_key, save_manual
 from .limits import WindowLimiter
 from .rupees import inr
 
@@ -344,7 +344,7 @@ def phone_sync(body: SyncIn, background: BackgroundTasks, device: dict = Depends
             continue
         if not r["ref"]:
             basis = f"{uid}|phone|{r['bank'] or ''}|{r['account'] or ''}|{r['amount']:.2f}|{r['at']:%Y%m%d%H%M}"
-            r["fingerprint"] = hashlib.sha1(basis.encode(), usedforsecurity=False).hexdigest()  # duplicate check, not security
+            r["fingerprint"] = payment_key(basis)
         result = save_manual(uid, [r], r["source"])
         added += result["added"]
         duplicates += result["skipped"]
