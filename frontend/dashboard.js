@@ -40,6 +40,7 @@ let statementSource = null; // {file} or {text}: what the AI check reads again
 let currentUser     = null;
 let currentCatTotals = {};
 let budgetEditSnapshot = {};
+let budgetSpent = {}; // this month from every source (statement, phone, SMS, cash), the same figure as Home and the phone alerts
 let txFilter = "all", txSearch = "", txPage = 1;
 let allTxns = null; // signed in: every saved transaction (statements, SMS, receipts, manual), newest first
 const TX_PER_PAGE = 15;
@@ -347,7 +348,8 @@ function doLogout() {
 
 async function loadBudgetFromDB(userId) {
   try {
-    const response = await fetch(`${API}/budget/${userId}`);
+    const [response, status] = await Promise.all([fetch(`${API}/budget/${userId}`), fetch(`${API}/budget-status`)]);
+    if (status.ok) budgetSpent = Object.fromEntries((await status.json()).budgets.map(b => [b.category, b.spent]));
     if (!response.ok) throw new Error(`Budget request failed (${response.status})`);
     const data = await response.json();
     const saved = Array.isArray(data.budgets)
@@ -581,7 +583,8 @@ function renderRecentTransactions(txns) {
     :'<p style="color:var(--tx-sec);font-size:.8rem">No transactions.</p>';
 }
 
-function renderBudgets(catTotals) {
+function renderBudgets(statementTotals) {
+  const catTotals = { ...statementTotals, ...budgetSpent };
   const LIMITS=getBudgetLimits();
   const rows=Object.entries(LIMITS).filter(([category,limit])=>category!=="Income"&&category!=="Salary / Income"&&Number(limit)>0).sort((a,b)=>(catTotals[b[0]]||0)-(catTotals[a[0]]||0)).slice(0,8);
   let over=0;
@@ -620,7 +623,7 @@ function renderGoals(monthlySavings) {
     const plan=goalPlan(g);
     const status=target<=0?' · set a target':rem===0?' · reached 🎉':plan&&plan.overdue?' · past its date':plan?` · save ${inr(plan.monthly)}/mo to reach by ${plan.by}`:mo?` · ~${mo}mo left`:' · add a date for a plan';
     const color=esc(g.c||'var(--teal)');
-    return `<div class="goal-row"><div class="goal-top"><div class="goal-ic">${esc(g.i||'🎯')}</div><div class="goal-info"><div class="goal-name">${esc(g.n)}</div><div class="goal-sub">${inr(saved)} of ${inr(target)}${status}</div></div><div class="goal-pct" style="color:${color}">${pct}%</div></div><div class="goal-bar-track"><div class="goal-bar-fill" style="width:${pct}%;background:${color}"></div></div></div>`;
+    return `<div class="goal-row"><div class="goal-top"><div class="goal-pic${pct>=100?' full':''}" aria-hidden="true"><i>${esc(g.i||'🎯')}</i><i class="on" style="clip-path:inset(${100-pct}% 0 0 0)">${esc(g.i||'🎯')}</i></div><div class="goal-info"><div class="goal-name">${esc(g.n)}</div><div class="goal-sub">${inr(saved)} of ${inr(target)}${status}</div></div><div class="goal-pct" style="color:${color}">${pct}%</div></div><div class="goal-bar-track"><div class="goal-bar-fill" style="width:${pct}%;background:${color}"></div></div></div>`;
   }).join('');
 }
 
@@ -628,8 +631,9 @@ function renderGoals(monthlySavings) {
 function openBudgetEdit() {
   const limits=getBudgetLimits();
   budgetEditSnapshot = { ...limits };
+  const spentNow={...currentCatTotals,...budgetSpent};
   const cats=[...new Set([...Object.keys(limits),...Object.keys(currentCatTotals),...Object.keys(DEFAULT_LIMITS)])].filter(c=>c!=='Salary / Income'&&c!=='Income');
-  document.getElementById('budget-edit-fields').innerHTML=cats.map(cat=>{const spent=Math.round(currentCatTotals[cat]||0);const lim=limits[cat]??'';const isOver=Number(lim)>0&&spent/Number(lim)>.9;const spentHtml=spent>0?`<span style="color:${isOver?'var(--red)':'var(--tx-sec)'};font-weight:500;margin-left:auto">Spent: ₹${spent.toLocaleString('en-IN')}</span>`:'';return `<div class="be-row"><div class="be-label">${catIconMap(cat)} ${esc(cat)}${spentHtml}</div><input class="be-input" type="number" min="0" step="500" id="blimit_${cat.replace(/[^a-z0-9]/gi,'_')}" value="${esc(lim)}" placeholder="Monthly limit (₹)" /></div>`;}).join('');
+  document.getElementById('budget-edit-fields').innerHTML=cats.map(cat=>{const spent=Math.round(spentNow[cat]||0);const lim=limits[cat]??'';const isOver=Number(lim)>0&&spent/Number(lim)>.9;const spentHtml=spent>0?`<span style="color:${isOver?'var(--red)':'var(--tx-sec)'};font-weight:500;margin-left:auto">Spent: ₹${spent.toLocaleString('en-IN')}</span>`:'';return `<div class="be-row"><div class="be-label">${catIconMap(cat)} ${esc(cat)}${spentHtml}</div><input class="be-input" type="number" min="0" step="500" id="blimit_${cat.replace(/[^a-z0-9]/gi,'_')}" value="${esc(lim)}" placeholder="Monthly limit (₹)" /></div>`;}).join('');
   document.getElementById('budget-edit-modal').classList.add('open');
 }
 function closeBudgetEdit() { document.getElementById('budget-edit-modal').classList.remove('open'); }
@@ -641,7 +645,7 @@ function saveBudgetLimits() {
   const sync=saveBudgetToStorage(limits,changed);
   closeBudgetEdit();
   renderBudgets(currentCatTotals);
-  sync.then(ok=>showToast(ok?'✓':'!',ok?'Budget limits saved.':`Saved on this device; server sync failed.`)).catch(error=>{console.warn('saveBudgetLimits:',error.message);showToast('!',`Saved on this device; server sync failed.`);});
+  sync.then(ok=>{if(ok&&currentUser?.id)loadBudgetFromDB(currentUser.id);showToast(ok?'✓':'!',ok?'Budget limits saved.':`Saved on this device; server sync failed.`);}).catch(error=>{console.warn('saveBudgetLimits:',error.message);showToast('!',`Saved on this device; server sync failed.`);});
 }
 
 /* ════════ GOALS EDIT ════════ */
@@ -650,8 +654,14 @@ function openGoalsEdit() {
   document.getElementById('goals-edit-fields').innerHTML=goals.map((g,i)=>buildGoalField(g,i)).join('');
   document.getElementById('goals-edit-modal').classList.add('open');
 }
+const GOAL_PICTURES=['🎯','🏠','🚗','🛵','✈️','🎓','💍','👶','📱','💻','🛡️','🪔'];
+function pickGoalPicture(i,btn) {
+  document.getElementById('gi_'+i).value=btn.textContent;
+  document.getElementById('ge_'+i).textContent=btn.textContent;
+  btn.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+}
 function buildGoalField(g,i) {
-  return `<div class="goal-edit-row" id="gf_${i}"><div class="goal-edit-row-top"><span class="goal-edit-emoji">${esc(g.i||'🎯')}</span><input placeholder="Goal name" value="${esc(g.n)}" maxlength="60" id="gn_${i}" style="flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--bg-base);color:var(--tx-pri);font-size:.82rem;font-family:'Outfit',sans-serif;outline:none"/><button class="goal-del-btn" data-on-click="removeGoalField(${i})">🗑️</button></div><div class="goal-edit-inputs"><div><label>Emoji Icon</label><input value="${esc(g.i||'🎯')}" maxlength="4" id="gi_${i}" placeholder="🎯" style="text-align:center"/></div><div><label>Target (₹)</label><input type="number" value="${esc(g.target)}" id="gt_${i}" min="0"/></div><div><label>Saved So Far (₹)</label><input type="number" value="${esc(g.saved)}" id="gs_${i}" min="0"/></div><div><label>Reach by</label><input type="date" value="${esc(g.d||'')}" id="gd_${i}" min="${new Date().toISOString().slice(0,10)}"/></div></div></div>`;
+  return `<div class="goal-edit-row" id="gf_${i}"><div class="goal-edit-row-top"><span class="goal-edit-emoji" id="ge_${i}">${esc(g.i||'🎯')}</span><input placeholder="Goal name" value="${esc(g.n)}" maxlength="60" id="gn_${i}" style="flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--bg-base);color:var(--tx-pri);font-size:.82rem;font-family:'Outfit',sans-serif;outline:none"/><button class="goal-del-btn" data-on-click="removeGoalField(${i})">🗑️</button></div><div class="goal-edit-inputs"><div class="goal-pics" role="group" aria-label="Picture">${GOAL_PICTURES.map(p=>`<button type="button" aria-pressed="${p===(g.i||'🎯')}" data-on-click="pickGoalPicture('${i}',this)">${p}</button>`).join('')}<input value="${esc(g.i||'🎯')}" maxlength="4" id="gi_${i}" aria-label="Another picture (emoji)"/></div><div><label>Target (₹)</label><input type="number" value="${esc(g.target)}" id="gt_${i}" min="0"/></div><div><label>Saved So Far (₹)</label><input type="number" value="${esc(g.saved)}" id="gs_${i}" min="0"/></div><div><label>Reach by</label><input type="date" value="${esc(g.d||'')}" id="gd_${i}" min="${new Date().toISOString().slice(0,10)}"/></div></div></div>`;
 }
 function addGoalField() {
   const fields=document.getElementById('goals-edit-fields');
@@ -670,6 +680,7 @@ function saveGoals() {
   saveGoalsToStorage(goals);
   renderGoals(parsedStatement?Math.max(0,parsedStatement.totalIn-parsedStatement.totalOut):0);
   closeGoalsEdit();
+  window.finaceHaptics?.tap();
   pushGoalsToDB(goals).then(ok=>showToast(ok?'✅':'!',ok?'Goals saved!':'Saved on this device only. Could not reach your account; try saving again.'));
 }
 function closeGoalsEdit() { document.getElementById('goals-edit-modal').classList.remove('open'); }
@@ -703,6 +714,8 @@ function resetModal() {
   document.getElementById("parsed-preview").style.display="none";
   document.getElementById("apply-btn").style.display="none";
   document.getElementById("stmt-file").value="";
+  window.finaceStatement.hide();
+  readingNow++;
   document.getElementById("pp-ai").hidden=true;
   statementSource=null;
   if(stopPasswordWait) stopPasswordWait();
@@ -713,40 +726,67 @@ function handleDrop(e) { e.preventDefault(); document.getElementById("drop-zone"
 function handleFileSelect(i) { const f=i.files[0]; if(f) processFile(f); }
 
 const PHOTO_TYPES=["png","jpg","jpeg","webp","heic","heif"];
-async function processFile(file) {
+const FILE_TYPES=["pdf","xlsx","xls","csv","txt"];
+// Choosing another file while one is still being read makes the older one stop.
+let readingNow=0;
+async function processFile(file,columns=null,password="") {
+  const mine=++readingNow;
   if(stopPasswordWait) stopPasswordWait();
-  const ext=file.name.split(".").pop().toLowerCase();
-  if(![...PHOTO_TYPES,"pdf","csv","txt"].includes(ext)){showParseStatus("err","❌ Upload a PDF statement, a CSV/TXT export, or a photo of the statement.");return;}
+  window.finaceStatement.hide();
+  document.getElementById("parsed-preview").style.display="none";
+  document.getElementById("apply-btn").style.display="none";
+  const ext=file.name.split(".").pop().toLowerCase(), photo=PHOTO_TYPES.includes(ext);
+  if(!photo&&!FILE_TYPES.includes(ext)){showParseStatus("err","❌ Upload a PDF, Excel, CSV or TXT statement, or a photo of it.");return;}
   if(file.size>10*1024*1024){showParseStatus("err","❌ Statements can be up to 10 MB.");return;}
-  showParseStatus("loading",`Analysing ${esc(file.name)}…`);
-  if(ext!=="pdf"){
-    // /statement/parse-text expects the text itself, not a file upload.
-    const text=await file.text().catch(()=> "");
-    if(!text.trim()){showParseStatus("err","❌ That file is empty.");return;}
-    await parseAndPreview(text,file.name);
-    return;
-  }
-  const photo=PHOTO_TYPES.includes(ext);
-  if(photo&&!currentUser?.id){showParseStatus("err","❌ Sign in to read statement photos. PDFs and CSVs work without signing in.");return;}
-  if(photo) showParseStatus("loading",`Reading the photo ${esc(file.name)}… this can take a few seconds`);
+  if(!currentUser?.id&&(photo||ext.startsWith("xls"))){showParseStatus("err",`❌ Sign in to read ${photo?"statement photos":"Excel files"}. PDFs and CSVs work without signing in.`);return;}
+  showParseStatus("loading",photo?`Reading the photo ${esc(file.name)}… this can take a few seconds`:`Reading ${esc(file.name)}…`);
   try {
-    let password="", res;
+    if(!currentUser?.id&&ext!=="pdf"){
+      const text=await file.text().catch(()=>"");
+      if(!text.trim()) throw new Error("That file is empty.");
+      await parseAndPreview(text,file.name);
+      return;
+    }
+    const inSteps=!!currentUser?.id&&!photo;
+    const onProgress=job=>{if(mine===readingNow) showReadingProgress(job,file.name);};
+    let data;
     for(;;){
-      const fd=new FormData(); fd.append("file",file);
-      if(password) fd.append("password",password);
-      res=await fetch(`${API}/statement/${photo?"parse-photo":"parse-ocr"}`,{method:"POST",body:fd});
-      const locked=res.headers.get("X-Pdf-Password"); // "required" or "wrong"
-      if(!locked) break;
-      password=await askPdfPassword(locked==="wrong");
+      data=inSteps?await window.finaceStatement.read(file,{password,columns,onProgress}):await readOnce(file,password,photo);
+      if(mine!==readingNow) return;
+      if(!data.locked) break;
+      password=await askPdfPassword(data.locked==="wrong");
       if(!password) return; // another file was chosen or the window was closed
       showParseStatus("loading",`Opening ${esc(file.name)}…`);
     }
-    if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(e.detail||`Server error ${res.status}`);}
-    statementSource={file,password};
-    handleParsedData(await res.json(),file.name);
+    statementSource=ext.startsWith("xls")?null:{file,password}; // the AI check can't open Excel files
+    const found=!!data.transactions?.length;
+    if(found) handleParsedData(data,file.name);
+    else {
+      showParseStatus("err",`❌ ${esc(data.detail||"No payments found in this file.")}`);
+      document.getElementById("parsed-preview").classList.add("only-check");
+      document.getElementById("parsed-preview").style.display=data.layout?"block":"none";
+    }
+    if(inSteps) window.finaceStatement.showCheck(data,{rows:found?parsedStatement.txns:[],
+      onChange:rows=>{parsedStatement=statementOf(rows,parsedStatement.source);showParsedPreview(parsedStatement);},
+      onColumns:chosen=>processFile(file,chosen,password)});
   } catch(err) {
-    showParseStatus("err",`❌ ${esc(err.message==="Failed to fetch"?"Can't reach the server. Is the backend running?":err.message)}`);
+    if(mine===readingNow) showParseStatus("err",`❌ ${esc(err.message==="Failed to fetch"?"Can't reach the server. Is the backend running?":err.message)}`);
   }
+}
+async function readOnce(file,password,photo) {
+  const fd=new FormData(); fd.append("file",file);
+  if(password) fd.append("password",password);
+  const res=await fetch(`${API}/statement/${photo?"parse-photo":"parse-ocr"}`,{method:"POST",body:fd});
+  const locked=res.headers.get("X-Pdf-Password"); // "required" or "wrong"
+  if(locked) return {locked};
+  if(!res.ok){const e=await res.json().catch(()=>({}));throw new Error(typeof e.detail==="string"?e.detail:`Server error ${res.status}`);}
+  return res.json();
+}
+// Long statements are read in the background; this shows how far it is.
+function showReadingProgress(job,name) {
+  if(!job.pages) return showParseStatus("loading",`Reading ${esc(name)}…`);
+  const pct=Math.round(job.page/job.pages*100);
+  showParseStatus("loading",`<div class="sr-progress"><span>Reading page ${Math.min(job.page+1,job.pages)} of ${job.pages}</span><progress max="100" value="${pct}" aria-label="${esc(name)}"></progress></div>`);
 }
 
 // Most bank PDFs are locked (often with the date of birth or PAN). The password
@@ -775,6 +815,10 @@ function handleParsedData(data,sourceName) {
   if(totalOut===0&&debits.length) totalOut=debits.reduce((s,t)=>s+t.raw_amount,0);
   parsedStatement={txns,totalIn,totalOut,credits,debits,source:sourceName||"Statement"};
   showParsedPreview(parsedStatement);
+}
+function statementOf(txns,source) {
+  const credits=txns.filter(t=>t.amount>0),debits=txns.filter(t=>t.amount<0),sum=list=>list.reduce((s,t)=>s+t.raw_amount,0);
+  return {txns,credits,debits,totalIn:sum(credits),totalOut:sum(debits),source};
 }
 
 // Offline fallback only (the server parser is better). Dates, times and
@@ -834,8 +878,9 @@ function showParsedPreview({txns,totalIn,totalOut,debits}) {
   document.getElementById("pp-expense").textContent=fmt(totalOut);
   document.getElementById("pp-count").textContent=`${txns.length} transactions`;
   document.getElementById("pp-largest").textContent=largest?`${(largest.desc||"").slice(0,22)} (${fmt(largest.raw_amount)})`:"—";
+  document.getElementById("parsed-preview").classList.remove("only-check");
   document.getElementById("parsed-preview").style.display="block";
-  document.getElementById("apply-btn").style.display="block";
+  document.getElementById("apply-btn").style.display=txns.length?"block":"none";
   showParseStatus("ok",`✓ Found ${txns.length} transactions (${credits.length} credits, ${dList.length} debits)`);
   document.getElementById("apply-btn").textContent = currentUser ? "✓ Save to Dashboard" : "✓ Preview on Dashboard";
   const ai=document.getElementById("pp-ai");
@@ -864,6 +909,7 @@ async function aiCheckStatement() {
     parsedStatement={...parsedStatement,txns,credits,debits,
       totalIn:credits.reduce((s,t)=>s+t.raw_amount,0),totalOut:debits.reduce((s,t)=>s+t.raw_amount,0)};
     showParsedPreview(parsedStatement);
+    window.finaceStatement.hide(); // its row numbers no longer fit this longer list
     btn.textContent=`✓ AI added ${added.length} missed row${added.length===1?"":"s"}`;
     showParseStatus("ok",`✓ ${txns.length} transactions, including ${added.length} the AI found`);
   }catch(err){
@@ -893,6 +939,7 @@ async function applyStatement() {
     const saved=await res.json().catch(()=>({}));
     const n=uploaded.txns.length;
     const span=periodLabel(saved.period_end?{start:parseTxnDate(saved.period_start),end:parseTxnDate(saved.period_end)}:txnPeriod(uploaded.txns));
+    window.finaceHaptics?.tap();
     if(saved.kept===false) showToast("!",`Not kept: ${span||"this statement"} is older than your 12 saved statements.`);
     else if(saved.is_latest===false) showToast("✅",`Saved — ${n} transactions from ${span||"an earlier period"} added to those months. The dashboard stays on your latest statement.`);
     else showToast("✅",`Saved — ${n} transactions loaded.`);
@@ -901,7 +948,7 @@ async function applyStatement() {
     loadStatementFromDB(currentUser.id);
     loadRecentTransactions();
     loadSpendingTrend();
-    loadBills();
+    loadBills(); loadBudgetFromDB(currentUser.id);
     loadForecast();
   }catch(e){
     console.warn("Statement save:",e.message);
@@ -954,6 +1001,8 @@ document.addEventListener("DOMContentLoaded",()=>{
   loadMetalRates();
   const ta=document.getElementById("stmt-text");
   if(ta){let timer;ta.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(()=>{if(ta.value.trim().length>20) parseAndPreview(ta.value.trim());},900);});}
+  takeSharedFile();
+  window.addEventListener("finace:saved",()=>{if(currentUser?.id){loadRecentTransactions();loadBills();loadBudgetFromDB(currentUser.id);}});
   document.getElementById("upload-modal")?.addEventListener("click",e=>{if(e.target.id==="upload-modal") closeUploadModal();});
   document.getElementById("tx-modal")?.addEventListener("click",e=>{if(e.target.id==="tx-modal") closeTxModal();});
   document.getElementById("budget-edit-modal")?.addEventListener("click",e=>{if(e.target.id==="budget-edit-modal") closeBudgetEdit();});
@@ -962,11 +1011,28 @@ document.addEventListener("DOMContentLoaded",()=>{
   document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeTxModal();closeUploadModal();closeBudgetEdit();closeGoalsEdit();closeSpendingEdit();}});
 });
 
+// "Open with Finace" on a computer, and "Share" on a phone (sw.js keeps the
+// shared file until this page takes it).
+function openWithFile(file) { if(!file) return; openUploadModal(); processFile(file); }
+async function takeSharedFile() {
+  if("launchQueue" in window) window.launchQueue.setConsumer(async params=>{
+    if(params.files?.length) openWithFile(await params.files[0].getFile().catch(()=>null));
+  });
+  if(new URLSearchParams(location.search).get("shared")!=="1"||!("caches" in window)) return;
+  history.replaceState(null,"","dashboard.html");
+  try{
+    const cache=await caches.open("finace-shared"), hit=await cache.match("shared-file");
+    if(!hit) return;
+    await cache.delete("shared-file");
+    openWithFile(new File([await hit.blob()],decodeURIComponent(hit.headers.get("X-File-Name")||"statement.pdf"),{type:hit.headers.get("Content-Type")||""}));
+  }catch(e){console.warn("Shared file:",e.message);}
+}
+
 // What the page's data-on-* attributes may call.
 FinaceActions.expose({
   addGoalField, aiCheckStatement, animateCard, applyStatement, changeTxPage, closeBudgetEdit,
   closeGoalsEdit, closeSpendingEdit, closeTxModal, closeUploadModal, doLogout, filterTxSearch,
   handleDragLeave, handleDragOver, handleDrop, handleFileSelect, openBudgetEdit, openGoalsEdit,
-  openSpendingEdit, openTransactionsModal, openUploadModal, removeGoalField, saveBudgetLimits,
+  openSpendingEdit, openTransactionsModal, openUploadModal, pickGoalPicture, removeGoalField, saveBudgetLimits,
   saveGoals, saveSpendingColors, setTxFilter
 });

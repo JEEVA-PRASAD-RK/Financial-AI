@@ -38,7 +38,7 @@
         '<b aria-hidden="true">' + BADGE_ICONS[b.days] + '</b>' + b.days + 'd</span>';
     }).join('');
     return '<div class="sk-card sk-' + esc(s.status) + (opts.compact ? ' compact' : '') + '">' +
-      '<div class="sk-flame" aria-hidden="true">' + (s.status === 'cooling' ? '🧊' : '🔥') + '</div>' +
+      '<div class="sk-flame" style="--grow:' + (s.current < 7 ? .8 : s.current < 30 ? 1 : s.current < 100 ? 1.2 : 1.4) + '" aria-hidden="true">' + (s.status === 'cooling' ? '🧊' : '🔥') + '</div>' +
       '<div class="sk-body">' +
         '<div class="sk-top"><div class="sk-num"><b data-countup>' + s.current + '</b><span> day streak</span></div>' +
           '<div class="sk-freezes" title="Streak freezes: each one protects one over-budget day">❄️ ' + s.freezes_left + '</div></div>' +

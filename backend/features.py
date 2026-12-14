@@ -120,16 +120,16 @@ def _budget_alerts(user_id: int) -> list[dict]:
     alerts = []
     for item in insights.budget_status(user_id):
         month = item.get("month") or this_month
-        if item["pct"] < 90 or month < last_month:  # an old statement is not news
+        if item["pct"] < 80 or month < last_month:  # an old statement is not news
             continue
-        over = item["pct"] > 100
+        over = item["spent"] >= item["limit"]
         alerts.append({
             "id": f"budget_{re.sub(r'[^a-z0-9]+', '_', item['category'].lower())}_{month}",
             "userId": user_id,
             "type": "budget_alert",
             "category": item["category"],
             "name": item["category"],
-            "label": "over budget" if over else "close to budget",
+            "label": ("over budget" if item["spent"] > item["limit"] else "budget used up") if over else "close to budget",
             "amount": item["spent"],
             "limit": item["limit"],
             "pct": item["pct"],
@@ -479,32 +479,32 @@ def fix_category(body: CategoryFix, current_user: dict = Depends(get_current_use
             "ON DUPLICATE KEY UPDATE category=VALUES(category)",
             (user_id, key, body.category.strip()),
         )
+    changed = 0
     with db.transaction() as cur:
-        cur.execute(
-            f"SELECT id, transactions_json FROM user_statements WHERE user_id=%s {insights.LATEST_FIRST} LIMIT 1 FOR UPDATE",
-            (user_id,),
-        )
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(404, detail="No statement saved yet.")
-        txns = [t for t in crypto.open_json(row["transactions_json"], []) if isinstance(t, dict)]
-        changed = 0
-        for txn in txns:
-            desc = str(txn.get("desc") or "")
-            same = desc == body.description
-            similar = body.apply_to_similar and key and merchant_key(desc) == key
-            if same or similar:
-                txn["cat"] = body.category.strip()
-                changed += 1
-        totals: dict[str, float] = {}
-        for txn in txns:
-            amount = insights._signed_amount(txn)  # 0 when a saved row has no readable amount
-            if amount < 0 or str(txn.get("type", "")).lower() == "debit":
-                totals[txn.get("cat") or "Others"] = round(totals.get(txn.get("cat") or "Others", 0) + abs(amount), 2)
-        cur.execute(
-            "UPDATE user_statements SET transactions_json=%s, cat_totals_json=%s WHERE id=%s",
-            (crypto.seal(json.dumps(txns)), json.dumps(totals), row["id"]),
-        )
+        # Every saved statement, not only the newest: the same shop is on all of them.
+        cur.execute("SELECT id, transactions_json FROM user_statements WHERE user_id=%s FOR UPDATE", (user_id,))
+        for row in cur.fetchall():
+            txns = [t for t in crypto.open_json(row["transactions_json"], []) if isinstance(t, dict)]
+            touched = 0
+            for txn in txns:
+                desc = str(txn.get("desc") or "")
+                same = desc == body.description
+                similar = body.apply_to_similar and key and merchant_key(desc) == key
+                if (same or similar) and txn.get("cat") != body.category.strip():
+                    txn["cat"] = body.category.strip()
+                    touched += 1
+            if not touched:
+                continue
+            changed += touched
+            totals: dict[str, float] = {}
+            for txn in txns:
+                amount = insights._signed_amount(txn)  # 0 when a saved row has no readable amount
+                if amount < 0 or str(txn.get("type", "")).lower() == "debit":
+                    totals[txn.get("cat") or "Others"] = round(totals.get(txn.get("cat") or "Others", 0) + abs(amount), 2)
+            cur.execute(
+                "UPDATE user_statements SET transactions_json=%s, cat_totals_json=%s WHERE id=%s",
+                (crypto.seal(json.dumps(txns)), json.dumps(totals), row["id"]),
+            )
     # SMS, receipt and manual rows follow the same correction.
     manual = db.execute("SELECT id, description FROM manual_transactions WHERE user_id=%s", (user_id,), fetch=True) or []
     for m in manual:
@@ -551,6 +551,8 @@ def export_account(request: Request, current_user: dict = Depends(get_current_us
         "imports": mine("import_log", "id"),
         "budgets": mine("user_budgets"),
         "goals": mine("user_goals", "sort_order"),
+        "free_trials": rows("SELECT name, ends_on, price, cycle FROM user_trials WHERE user_id=%s ORDER BY ends_on"),
+        "passkeys": rows("SELECT name, created_at, last_used_at FROM user_passkeys WHERE user_id=%s ORDER BY id"),
         "assets_and_liabilities": mine("assets_liabilities", "id"),
         "net_worth_history": mine("networth_snapshots", "snapshot_date"),
         "suggestions": mine("user_suggestions", "id"),

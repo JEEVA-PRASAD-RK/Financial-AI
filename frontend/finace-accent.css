@@ -266,7 +266,7 @@ html[data-theme] body.capitalio-page .ai-advisor-fab { border-color: var(--accen
 /* ── Streak card (Home and Challenges) ── */
 .sk-card { display: flex; gap: 16px; align-items: flex-start; }
 .sk-flame { display: grid; flex: 0 0 64px; width: 64px; height: 64px; place-items: center; border-radius: 18px;
-  background: radial-gradient(circle at 50% 70%, rgba(255,153,51,.35), transparent 70%), var(--accent-soft); font-size: 2rem;
+  background: radial-gradient(circle at 50% 70%, rgba(255,153,51,.35), transparent 70%), var(--accent-soft); font-size: calc(2rem * var(--grow, 1));
   box-shadow: inset 0 0 0 1px var(--accent-line); }
 .sk-growing .sk-flame { animation: skFlicker 2.6s ease-in-out infinite; }
 .sk-cooling .sk-flame { background: radial-gradient(circle at 50% 70%, rgba(90,169,230,.32), transparent 70%), var(--accent-soft); }
@@ -293,7 +293,7 @@ html[data-theme] body.capitalio-page .ai-advisor-fab { border-color: var(--accen
 .sk-fill { height: 100%; border-radius: 99px; background: var(--accent-grad); }
 .sk-empty p { margin: 6px 0 0; color: var(--tx-sec); font-size: .82rem; line-height: 1.5; }
 .sk-card.compact .sk-num { font-size: 1.8rem; }
-@media (max-width: 520px) { .sk-flame { flex-basis: 48px; width: 48px; height: 48px; font-size: 1.5rem; } }
+@media (max-width: 520px) { .sk-flame { flex-basis: 48px; width: 48px; height: 48px; font-size: calc(1.5rem * var(--grow, 1)); } }
 @media (prefers-reduced-motion: reduce) { .sk-growing .sk-flame { animation: none; } }
 
 /* ── Challenge cards ── */

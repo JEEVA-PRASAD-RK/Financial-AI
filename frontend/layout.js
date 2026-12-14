@@ -9,7 +9,9 @@
  *    out from behind it, closing the menu takes the name back in.
  *  - Fills the foot of the menu (profile, notifications, log out) for whoever
  *    is signed in, using the shared .sb-* classes, whatever ids a page uses.
- *  - Registers the service worker so Finace can be installed as an app.
+ *  - Registers the service worker so Finace can be installed as an app, and
+ *    shows "Install app" when the browser allows it.
+ *  - Loads finace-haptics.js and finace-quick.js (Ctrl+K).
  *
  * Load after auth-session.js. Pages may still run their own sidebar code;
  * this only sets the same values.
@@ -27,6 +29,7 @@
     bell: '<path d="M5 8a5 5 0 0 1 10 0c0 6 2 6 2 7H3c0-1 2-1 2-7M8 17a2 2 0 0 0 4 0"/>',
     logout: '<path d="M8 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3M12.5 13.5 16 10l-3.5-3.5M16 10H8"/>',
     chevron: '<path d="m5 7.5 5 5 5-5"/>',
+    install: '<path d="M10 3v9M6.5 8.5 10 12l3.5-3.5M4 16.5h12"/>',
     bars: '<path d="M3 5h14M3 10h14M3 15h14"/>',
     cross: '<path d="M5 5l10 10M15 5 5 15"/>'
   };
@@ -37,7 +40,7 @@
   // A row is either a page (href) or a group of pages (items). "also" lists
   // pages that count as that entry without having their own place in the menu.
   var NAV = [
-    { href: 'Home.html', label: 'Home', icon: 'home' },
+    { href: 'Home.html', label: 'Home', icon: 'home', also: ['checkin.html'] },
     { label: 'My money', icon: 'money', items: [
       { href: 'dashboard.html', label: 'Dashboard' },
       { href: 'transactions.html', label: 'Transactions' },
@@ -312,8 +315,44 @@
     window.addEventListener('pageshow', function () { shut(false); });
   }
 
+  // "Install app": Chrome and Edge tell us when it's possible; an iPhone never
+  // does, but there it works through the Share button.
+  var installEvent = null;
+  var installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  function renderInstall() {
+    var nav = document.querySelector('.sidebar .sb-nav');
+    var old = document.querySelector('.nav-install');
+    if (old) old.remove();
+    if (!nav || installed || (!installEvent && !iphone)) return;
+    var row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'nav-row nav-install';
+    row.innerHTML = icon('install') + '<span>Install app</span>';
+    row.addEventListener('click', function () {
+      if (!installEvent) { alert('In Safari, tap the Share button, then "Add to Home Screen".'); return; }
+      installEvent.prompt();
+      installEvent.userChoice.then(function () { installEvent = null; renderInstall(); });
+    });
+    nav.insertAdjacentElement('afterend', row);
+  }
+  window.addEventListener('beforeinstallprompt', function (event) { event.preventDefault(); installEvent = event; renderInstall(); });
+  window.addEventListener('appinstalled', function () { installed = true; renderInstall(); });
+
+  // Helpers every page with the menu has: vibration first, quick add uses it.
+  function loadShared() {
+    ['finace-haptics.js', 'finace-quick.js'].forEach(function (src) {
+      var script = document.createElement('script');
+      script.src = src;
+      script.async = false;
+      document.head.appendChild(script);
+    });
+  }
+
   function init() {
     renderNav();
+    renderInstall();
+    loadShared();
     initFoot();
     renderUser();
     initDrawer();

@@ -31,6 +31,7 @@ from pydantic import BaseModel
 
 from . import db, insights
 from .auth import get_current_user
+from .rupees import inr
 
 router = APIRouter()
 
@@ -45,7 +46,7 @@ WATCH_CATEGORIES = ("Shopping", "Food & Dining", "Entertainment", "Transport")
 
 
 def _inr(value: float) -> str:
-    return f"₹{float(value or 0):,.0f}"
+    return inr(value)
 
 
 def _round_to(value: float, step: int = 50) -> int:

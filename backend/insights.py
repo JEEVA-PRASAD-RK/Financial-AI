@@ -18,6 +18,7 @@ from functools import lru_cache
 from datetime import date, datetime, timedelta
 
 from . import crypto, db
+from .rupees import inr
 
 logger = logging.getLogger(__name__)
 
@@ -250,7 +251,7 @@ def budget_status(user_id: int, txns: list[dict] | None = None) -> list[dict]:
 
 def _inr(value) -> str:
     try:
-        return f"₹{float(value):,.0f}"
+        return inr(float(value))
     except (TypeError, ValueError):
         return "unknown"
 
@@ -609,12 +610,15 @@ FESTIVALS = [
     ("2026-09-14", "Ganesh Chaturthi"), ("2026-10-20", "Dussehra"), ("2026-11-08", "Diwali"),
     ("2026-12-25", "Christmas"), ("2027-01-14", "Pongal & Makar Sankranti"), ("2027-03-10", "Eid al-Fitr"),
     ("2027-03-22", "Holi"), ("2027-05-09", "Akshaya Tritiya"), ("2027-08-17", "Raksha Bandhan"),
-    ("2027-09-04", "Ganesh Chaturthi"), ("2027-10-09", "Dussehra"), ("2027-10-29", "Diwali"),
+    ("2027-09-04", "Ganesh Chaturthi"), ("2027-09-12", "Onam"), ("2027-10-09", "Dussehra"), ("2027-10-29", "Diwali"),
     ("2027-12-25", "Christmas"),
+    # 2028: only dates found in a published calendar so far. Add the rest from the
+    # Government of India holiday list for 2028 when it is out.
+    ("2028-01-15", "Pongal & Makar Sankranti"), ("2028-02-26", "Eid al-Fitr"), ("2028-03-11", "Holi"), ("2028-12-25", "Christmas"),
 ]
 FESTIVAL_TIPS = {
     "Diwali": "Gifts, sweets, travel and sales add up fast. Start a small Diwali fund now so it doesn't land on a credit card.",
-    "Akshaya Tritiya": "Thinking of gold? Compare digital gold or a Sovereign Gold Bond with jewellery making charges first.",
+    "Akshaya Tritiya": "Thinking of gold? Compare a gold ETF or gold mutual fund with jewellery first: making charges and GST don't come back when you sell.",
     "Christmas": "Year-end sales and trips are tempting. Set a gift and party budget before the season starts.",
     "Dussehra": "Navratri shopping and travel pile up. Decide a festival budget now and stick to UPI so you can track it.",
 }

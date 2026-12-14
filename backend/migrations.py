@@ -488,6 +488,80 @@ FREEZE_DATES_2027_06 = [
 LIFE_COVER_2027_07 = ["ALTER TABLE user_profiles ADD COLUMN needs_life_cover TINYINT(1) NOT NULL DEFAULT 1"]
 
 
+ALERTS_AND_PASSKEYS_2027_08 = [
+    """CREATE TABLE IF NOT EXISTS user_trials (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        name VARCHAR(60) NOT NULL,
+        ends_on DATE NOT NULL,
+        price DECIMAL(10,2) NOT NULL DEFAULT 0,
+        cycle VARCHAR(8) NOT NULL DEFAULT 'month',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_trial_user (user_id, ends_on),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    # Which column is which in a bank's table, once the person has said so.
+    """CREATE TABLE IF NOT EXISTS statement_layouts (
+        user_id INT NOT NULL,
+        signature CHAR(40) NOT NULL,
+        columns_json VARCHAR(400) NOT NULL,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, signature),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    # Only counts, per day: no person, file or amount.
+    """CREATE TABLE IF NOT EXISTS parse_stats (
+        day DATE NOT NULL,
+        bank VARCHAR(40) NOT NULL,
+        kind VARCHAR(8) NOT NULL,
+        outcome VARCHAR(12) NOT NULL,
+        n INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, bank, kind, outcome)
+    )""",
+    # A statement being read in the background. The result is encrypted and
+    # deleted when the page has fetched it (or after an hour).
+    """CREATE TABLE IF NOT EXISTS statement_jobs (
+        id CHAR(32) PRIMARY KEY,
+        user_id INT NOT NULL,
+        state VARCHAR(10) NOT NULL DEFAULT 'waiting',
+        pages_done INT NOT NULL DEFAULT 0,
+        pages INT NOT NULL DEFAULT 0,
+        result MEDIUMTEXT NULL,
+        fetched TINYINT(1) NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL,
+        updated_at DATETIME NOT NULL,
+        INDEX idx_job_user (user_id, state),
+        INDEX idx_job_age (created_at),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS user_passkeys (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        credential_hash CHAR(64) NOT NULL,
+        credential_id VARCHAR(1400) NOT NULL,
+        public_key VARCHAR(1400) NOT NULL,
+        sign_count BIGINT NOT NULL DEFAULT 0,
+        name VARCHAR(60) NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        last_used_at DATETIME NULL DEFAULT NULL,
+        UNIQUE KEY uq_passkey (credential_hash),
+        INDEX idx_passkey_user (user_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    # One-time questions the browser has to sign. user_id is set while adding a passkey.
+    """CREATE TABLE IF NOT EXISTS passkey_challenges (
+        challenge_hash CHAR(64) PRIMARY KEY,
+        user_id INT NULL,
+        expires_at DATETIME NOT NULL,
+        INDEX idx_passkey_challenge_age (expires_at),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""",
+    "ALTER TABLE user_settings ADD COLUMN last_checkin DATE NULL DEFAULT NULL",
+    # May the phone app show how much is left (its notifications and widget)?
+    "ALTER TABLE user_settings ADD COLUMN phone_amounts TINYINT(1) NOT NULL DEFAULT 1",
+]
+
+
 def _networth_tables() -> list[str]:
     from .networth import _TABLES  # local import: networth imports db too
     return list(_TABLES) + [
@@ -508,6 +582,7 @@ def migrations() -> list[tuple[int, str, list[str]]]:
         (8, "statements ordered by the dates they cover", STATEMENT_PERIODS_2027_05),
         (9, "the day each streak freeze was earned", FREEZE_DATES_2027_06),
         (10, "who needs life cover", LIFE_COVER_2027_07),
+        (11, "trials, statement layouts and background reading, passkeys, daily check-in", ALERTS_AND_PASSKEYS_2027_08),
     ]
 
 

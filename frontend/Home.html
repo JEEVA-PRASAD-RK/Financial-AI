@@ -97,7 +97,13 @@
       <section class="hello" aria-labelledby="greet">
         <div><h2 class="nn-display" id="greet">Hello</h2><p id="today-date"></p></div>
         <div class="hello-m" id="hello-month"></div>
+        <div class="safe-more" id="safe-more"><div><dl id="safe-sum"></dl><p id="safe-note"></p></div></div>
       </section>
+
+      <a class="hc start checkin" id="checkin" href="checkin.html" hidden>
+        <span class="start-l"><b id="checkin-title">Daily check-in</b><span id="checkin-note"></span></span>
+        <span class="h-btn">Start</span>
+      </a>
 
       <section class="hc start" id="firstrun" hidden aria-labelledby="firstrun-title">
         <div class="start-l">
@@ -133,7 +139,7 @@
         </div></div></div></div>
 
         <a class="hc mini streak" id="streak" href="challenges.html">
-          <span class="mini-ic" aria-hidden="true"><svg class="hi" viewBox="0 0 20 20"><path d="M10 2.2c.8 3 4.6 4.8 4.6 9.2A4.6 4.6 0 0 1 10 17.5a4.6 4.6 0 0 1-4.6-4.7c0-1.8.8-3 1.9-4.1.2 1.6 1.1 2.5 2 2.8C8.7 8.5 8.9 5.2 10 2.2z"/></svg></span>
+          <span class="mini-ic flame" id="streak-flame" aria-hidden="true"><svg class="hi" viewBox="0 0 20 20"><path d="M10 2.2c.8 3 4.6 4.8 4.6 9.2A4.6 4.6 0 0 1 10 17.5a4.6 4.6 0 0 1-4.6-4.7c0-1.8.8-3 1.9-4.1.2 1.6 1.1 2.5 2 2.8C8.7 8.5 8.9 5.2 10 2.2z"/></svg></span>
           <span class="mini-tx"><b id="streak-title">Streak</b><small id="streak-note"></small><span class="days" id="streak-days" hidden></span></span>
         </a>
         <div class="hc mini challenge" id="challenge">

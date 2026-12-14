@@ -7,7 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 GUEST_PAGES = ["Home.html", "dashboard.html", "transactions.html", "investment.html", "suggestions.html",
-               "networth.html", "challenges.html", "household.html", "tools.html", "tax.html", "cards.html",
+               "networth.html", "challenges.html", "household.html", "tools.html", "tax.html", "cards.html", "checkin.html",
                "split.html", "Notifications.html", "index.html", "profile.html", "wrapped.html", "calculators.html"]
 
 STATEMENT_CSV = """Date,Narration,Chq/Ref No,Withdrawal Amt,Deposit Amt,Closing Balance
@@ -97,8 +97,12 @@ def test_logo_flips_and_the_name_comes_out_of_it(page, web):
     turned = "new DOMMatrix(getComputedStyle(document.querySelector('.logo-flip')).transform).m11"
     assert page.evaluate(turned) > 0.9  # dark face
     page.click("#theme-toggle")
-    page.wait_for_timeout(250)
-    assert -0.99 < page.evaluate(turned) < 0.99  # on its way round
+    for _ in range(60):  # on its way round
+        if abs(page.evaluate(turned)) < 0.99:
+            break
+        page.wait_for_timeout(20)
+    else:
+        raise AssertionError("the logo jumped instead of turning")
     page.wait_for_timeout(1000)
     assert page.evaluate(turned) < -0.9  # light face
 
@@ -525,3 +529,77 @@ def test_link_a_phone_and_sync_a_payment(signed_in, web, account):
         raise AssertionError("a removed phone could still sync")
     except urllib.error.HTTPError as exc:
         assert exc.code == 401
+
+
+# ── Quick add, safe to spend, check-in, statement check, passkeys ───────────
+def _quick_add(page, text):
+    page.keyboard.press("Control+k")
+    page.locator(".qa input").first.fill(text)
+    page.keyboard.press("Enter")
+    expect(page.locator(".qa-toast.on")).to_be_visible()
+
+
+def test_quick_add_saves_and_waits_when_offline(signed_in, web):
+    page = signed_in
+    page.wait_for_load_state("networkidle")
+    _quick_add(page, "spent 240 on swiggy today")
+    expect(page.locator(".qa-toast")).to_contain_text("Saved")
+    page.wait_for_timeout(500)
+    page.context.set_offline(True)
+    _quick_add(page, "auto 80 yesterday")
+    expect(page.locator(".qa-toast")).to_contain_text("Saved on this device")
+    page.context.set_offline(False)
+    expect(page.locator(".qa-toast")).to_contain_text("Added the spend you wrote offline")
+    page.goto(f"{web}/transactions.html")
+    expect(page.locator("#txp-body")).to_contain_text("Swiggy")
+    assert page.locator("#txp-body").inner_text().count("₹80") == 1  # sent once, not twice
+
+
+def test_check_in_sorts_new_payments(signed_in, web):
+    page = signed_in
+    page.goto(f"{web}/checkin.html")
+    for _ in range(8):
+        card = page.locator("#ck-card")
+        try:
+            expect(card).to_be_visible(timeout=4000)
+        except AssertionError:
+            break
+        page.click("#ck-yes" if page.locator("#ck-yes").count() else "#ck-skip")
+        page.wait_for_timeout(700)
+    expect(page.locator("#page-content")).to_contain_text(re.compile("All done for today|Nothing new to sort|Done for today"))
+
+
+def test_statement_balances_are_checked(signed_in, web, tmp_path):
+    page = signed_in
+    page.goto(f"{web}/dashboard.html")
+    good, bad = tmp_path / "good.csv", tmp_path / "bad.csv"
+    good.write_text(STATEMENT_CSV, encoding="utf-8")
+    bad.write_text(STATEMENT_CSV.replace(",650.00,", ",65.00,"), encoding="utf-8")
+    page.evaluate("openUploadModal()")
+    page.set_input_files("#stmt-file", str(good))
+    expect(page.locator("#pp-check")).to_contain_text("Every balance matches")
+    page.set_input_files("#stmt-file", str(bad))
+    expect(page.locator("#pp-check")).to_contain_text("Please check")
+
+
+def test_passkey_can_be_added_and_signs_in(signed_in, web, account):
+    page = signed_in
+    if "127.0.0.1" in web:
+        pytest.skip("Browsers refuse passkeys on an IP address; set E2E_WEB=http://localhost:5517.")
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("WebAuthn.enable")
+    cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {
+        "protocol": "ctap2", "transport": "internal", "hasResidentKey": True, "hasUserVerification": True,
+        "isUserVerified": True, "automaticPresenceSimulation": True}})
+    page.goto(f"{web}/profile.html")
+    page.click("#pf-pk-btn")
+    confirm = page.locator("input[type=password]:visible").first
+    confirm.fill(account["password"])
+    confirm.press("Enter")
+    expect(page.locator("#pf-pk-list [data-passkey]")).to_have_count(1)
+    page.evaluate("finaceAuth.logout()")
+    page.wait_for_url("**/auth.html*")
+    if page.evaluate("document.getElementById('auth-content').inert"):
+        page.click("#reveal-toggle")
+    page.click("#passkey-btn")
+    page.wait_for_url("**/Home.html", timeout=15000)

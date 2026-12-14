@@ -8,8 +8,9 @@ import androidx.security.crypto.MasterKey;
 
 /**
  * Keeps this phone's link to a Finace account, encrypted on the phone.
- * The phone key can only add transactions: it can't sign in or read data,
- * and removing the phone in Profile on the website stops it at once.
+ * The phone key can add transactions and read a few totals (what is left in a
+ * budget, safe to spend today). It can't sign in or read transactions, and
+ * removing the phone in Profile on the website stops it at once.
  */
 public class AuthManager {
 

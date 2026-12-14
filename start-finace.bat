@@ -91,7 +91,10 @@ if errorlevel 1 (
 )
 
 echo Starting FastAPI backend...
-start "Finace Backend" powershell -NoExit -Command "Set-Location -LiteralPath '%APP%'; Get-ChildItem Env:FIN_AI_* | Where-Object { [string]::IsNullOrWhiteSpace($_.Value) } | ForEach-Object { Remove-Item ('Env:' + $_.Name) }; & '%PYTHON%' -m uvicorn backend.main:app --host 127.0.0.1 --port 8000"
+start "Finace Backend" powershell -NoExit -Command "Set-Location -LiteralPath '%APP%'; Get-ChildItem Env:FIN_AI_* | Where-Object { [string]::IsNullOrWhiteSpace($_.Value) } | ForEach-Object { Remove-Item ('Env:' + $_.Name) }; $env:FIN_AI_JOBS = 'separate'; & '%PYTHON%' -m uvicorn backend.main:app --host 127.0.0.1 --port 8000"
+
+echo Starting e-mails and alerts...
+start "Finace Alerts" /min powershell -NoExit -Command "Set-Location -LiteralPath '%APP%'; & '%PYTHON%' -m backend.jobs"
 
 echo Starting frontend server...
 start "Finace Frontend" powershell -NoExit -Command "Set-Location -LiteralPath '%APP%'; & '%PYTHON%' scripts\serve_frontend.py 5517"
@@ -116,7 +119,7 @@ echo Opening Finace...
 start "" "%URL%"
 
 echo.
-echo Finace is running. Keep the two server windows open while you use it.
+echo Finace is running. Keep its windows open while you use it ^(Backend, Frontend, Alerts^).
 echo Close them ^(or press Ctrl+C in each^) to stop Finace.
 echo.
 timeout /t 8 >nul

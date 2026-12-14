@@ -754,6 +754,20 @@ function onGoogleCredential(resp) {
     }).catch(err => showMsg(target, err.message));
 }
 
+/* ── PASSKEY: fingerprint, face or PIN of this device ── */
+function initPasskey() {
+    if (!window.finacePasskey || !window.finacePasskey.supported()) return;
+    document.getElementById('passkey-btn').hidden = false;
+}
+function doPasskey() {
+    hideMsg('login-err'); hideMsg('login-ok');
+    return window.finacePasskey.signIn().then(data => {
+        const user = storeSession(data, data.profile);
+        showMsg('login-ok', '✓ Welcome back, ' + user.name + '! Redirecting…', 'ok');
+        setTimeout(() => redirectToApp(), 700);
+    }).catch(err => { if (!err.cancelled) showMsg('login-err', err.message); });
+}
+
 /* ── TWO-FACTOR STEP ── */
 let tfaChallenge = '';
 function startTwoFactor(challenge) {
@@ -1078,7 +1092,7 @@ document.addEventListener('keydown', e => {
 });
 
 initDateOfBirthPicker();
-initGoogleSignIn();
+initGoogleSignIn(); initPasskey();
 initInvite();
 
 /* ── CHECK EXISTING SESSION ── */
@@ -1098,7 +1112,7 @@ try {
 } catch (_) { }
 
 // What the page's data-on-* attributes may call.
-FinaceActions.expose({
+FinaceActions.expose({ doPasskey,
   doLogin, doRegister, doVerifyRegOTP, doVerifyTwoFactor, once, redirectToApp, resendRegOTP,
   resetPassword, sendForgotOTP, showForgot, showLogin, switchTab, toggleRecovery, verifyForgotOTP
 });

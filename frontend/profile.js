@@ -313,6 +313,12 @@
       <p>Ask for a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy) every time you sign in.</p>
       <div class="pf-row"><button class="data-btn" id="tfa-btn" type="button" data-on-click="openTwoFactor()">Turn on</button></div>
     </section>
+    <section class="pf-card" aria-labelledby="pf-pk-title">
+      <h4 id="pf-pk-title"><span class="pf-ic" aria-hidden="true">👆</span>Passkeys</h4>
+      <p>Sign in with your fingerprint, face or device PIN instead of a password. Nobody can guess it or steal it on a fake page.</p>
+      <div id="pf-pk-list"><p>Loading…</p></div>
+      <div class="pf-row"><button class="data-btn" id="pf-pk-btn" type="button" data-on-click="addPasskey()">Add this device</button></div>
+    </section>
     <section class="pf-card" aria-labelledby="pf-week-title">
       <h4 id="pf-week-title"><span class="pf-ic" aria-hidden="true">✉️</span>Weekly money email</h4>
       <p>Every Monday morning: your money pulse, bills due that week, goal progress and one AI tip for the week ahead.</p>
@@ -322,8 +328,10 @@
     <section class="pf-card" aria-labelledby="pf-push-title">
       <h4 id="pf-push-title"><span class="pf-ic" aria-hidden="true">🔔</span>Phone notifications</h4>
       <span class="pf-status" id="push-status">Checking…</span>
-      <p>Bills due tomorrow, card payments, streaks and challenges, at most 3 a day between 9 am and 9 pm. On iPhone, add Finace to your Home Screen first.</p>
+      <p>Budgets at 80% and 100%, trials about to end, bills due tomorrow, streaks and challenges. At most 3 a day, between 9 am and 9 pm. On iPhone, add Finace to your Home Screen first.</p>
       <div class="pf-row"><button class="data-btn" id="push-btn" type="button" data-on-click="togglePush()">Turn on</button></div>
+      <label class="pf-switch"><input type="checkbox" id="haptics-toggle" data-on-change="saveHaptics(this.checked)" /><i aria-hidden="true"></i><span>Small vibrations when I save something</span></label>
+      <p id="haptics-note" hidden>This device can't vibrate from a website (iPhones and computers can't), so you see a small movement instead.</p>
     </section>
     <section class="pf-card" aria-labelledby="pf-lang-title">
       <h4 id="pf-lang-title"><span class="pf-ic" aria-hidden="true">🌐</span>Language &amp; UPI</h4>
@@ -347,7 +355,8 @@
     </section>
     <section class="pf-card pf-devices" aria-labelledby="pf-phone-title">
       <h4 id="pf-phone-title"><span class="pf-ic" aria-hidden="true">🤖</span>Phone app (Android)</h4>
-      <p>The Finace phone app adds payments by itself from new bank SMS and from payment apps like Google Pay and PhonePe. It sends only the amount, who, when and the reference, never your messages, and it can't read your Finace data.</p>
+      <p>The Finace phone app adds payments by itself from new bank SMS and from payment apps like Google Pay and PhonePe. It sends only the amount, who, when and the reference, never your messages.</p>
+      <label class="pf-switch"><input type="checkbox" id="amounts-toggle" data-on-change="savePhoneAmounts(this.checked)" /><i aria-hidden="true"></i><span>Show what I can still spend in the app, its alerts and its widget</span></label>
       <div id="pf-phone-list"><p>Loading…</p></div>
       <div class="pf-phone-code" id="pf-phone-code" hidden></div>
       <div class="pf-row"><button class="data-btn" id="pf-phone-btn" type="button" data-on-click="makePhoneCode()">Link a phone</button></div>
@@ -550,7 +559,51 @@
       try { await jsonCall('/prefs', { upi_id: document.getElementById('pf-upi').value }, 'PUT'); showToast('✅', 'UPI ID saved.'); }
       catch (e) { showToast('⚠️', e.message); }
     }
-    const EVENT_NAMES = { login: 'Signed in', login_google: 'Signed in with Google', login_2fa: 'Signed in with a 2FA code', signup: 'Account created',
+    /* ── Passkeys ── */
+    async function loadPasskeys() {
+      const list = document.getElementById('pf-pk-list'), btn = document.getElementById('pf-pk-btn');
+      if (!list) return;
+      const can = window.finacePasskey.supported();
+      btn.hidden = !can;
+      try {
+        const d = await window.finacePasskey.list();
+        const when = iso => new Date(iso + 'Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        list.innerHTML = d.passkeys.map(p => `<div class="pf-dev"><div>${esc(p.name)}<small>${p.last_used ? 'Last used ' + when(p.last_used) : 'Added ' + when(p.created) + ', not used yet'}</small></div>
+          <button class="data-btn" type="button" data-passkey="${p.id}">Remove</button></div>`).join('') ||
+          (can ? '<p>None yet.</p>' : '<p>This browser or address can\'t use passkeys.</p>');
+        list.querySelectorAll('[data-passkey]').forEach(b => b.onclick = async () => {
+          if (!confirm('Remove this passkey? You can still sign in with your password.')) return;
+          try { await window.finacePasskey.remove(b.dataset.passkey); showToast('👆', 'Passkey removed.'); }
+          catch (e) { showToast('⚠️', e.message); }
+          loadPasskeys(); loadCheckup();
+        });
+      } catch (_) { list.innerHTML = "<p>Can't load passkeys right now.</p>"; }
+    }
+    async function addPasskey() {
+      const btn = document.getElementById('pf-pk-btn'); btn.disabled = true;
+      try { await window.finacePasskey.add(''); showToast('👆', 'Saved. Next time, choose "Sign in with a passkey".'); }
+      catch (e) { if (!e.cancelled) showToast('⚠️', e.message); }
+      btn.disabled = false;
+      loadPasskeys();
+    }
+    /* ── Vibration and the phone's amounts ── */
+    function loadHaptics() {
+      const box = document.getElementById('haptics-toggle'), h = window.finaceHaptics;
+      if (!box) return;
+      if (!h) { setTimeout(loadHaptics, 300); return; } // its script may still be loading
+      box.checked = h.on();
+      document.getElementById('haptics-note').hidden = h.canVibrate;
+    }
+    function saveHaptics(on) { if (window.finaceHaptics) window.finaceHaptics.set(on); }
+    async function loadPhoneAmounts() {
+      try { document.getElementById('amounts-toggle').checked = (await jsonCall('/phone/amounts')).on; } catch (_) { }
+    }
+    async function savePhoneAmounts(on) {
+      try { await jsonCall('/phone/amounts', { on }, 'PUT'); showToast('📱', on ? 'The phone app shows amounts.' : 'The phone app hides amounts.'); }
+      catch (e) { showToast('⚠️', e.message); loadPhoneAmounts(); }
+    }
+
+    const EVENT_NAMES = { login_passkey: 'Signed in with a passkey', passkey_added: 'Passkey added', passkey_removed: 'Passkey removed', login: 'Signed in', login_google: 'Signed in with Google', login_2fa: 'Signed in with a 2FA code', signup: 'Account created',
       password_reset: 'Password reset', password_changed: 'Password changed', email_changed: 'Email changed', '2fa_on': 'Two-factor turned on',
       '2fa_off': 'Two-factor turned off', signed_out_others: 'Signed out other devices', session_revoked: 'Signed out a device',
       session_reuse: 'Blocked a copied sign-in', login_failed: 'Wrong password tried', failed_login_alert: 'Emailed you about wrong passwords', '2fa_failed': 'Wrong two-step code', failed_2fa_alert: 'Emailed you about wrong two-step codes', new_device: 'New device signed in',
@@ -792,12 +845,12 @@
 
     // The settings cards are part of the rendered profile; fill them after each render.
     const renderProfileBase = renderProfile;
-    renderProfile = function () { renderProfileBase.apply(this, arguments); loadExtras(); loadPush(); loadPrefs(); loadDevices(); loadPhones(); loadCheckup(); };
+    renderProfile = function () { renderProfileBase.apply(this, arguments); loadExtras(); loadPush(); loadPrefs(); loadDevices(); loadPhones(); loadCheckup(); loadPasskeys(); loadHaptics(); loadPhoneAmounts(); };
     document.addEventListener('DOMContentLoaded', loadUser);
 
 // What the page's data-on-* attributes may call.
 FinaceActions.expose({
-  cancelEdit, changePassword, closeDeleteModal, closeLoginModal, closeOtpModal, closeRegisterModal,
+  addPasskey, saveHaptics, savePhoneAmounts, cancelEdit, changePassword, closeDeleteModal, closeLoginModal, closeOtpModal, closeRegisterModal,
   closeTwoFactor, copyRecoveryCodes, deleteAccount, disableTwoFactor, doLogin, doLogout, doRegister,
   downloadMyData, downloadReport, enableTwoFactor, makePhoneCode, openDeleteModal, openTwoFactor,
   resendOtp, saveContactProfessional, saveFinancial, savePrefs, saveSafety, saveWeekly,

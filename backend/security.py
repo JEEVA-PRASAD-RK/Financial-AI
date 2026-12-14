@@ -133,7 +133,7 @@ API_HEADERS = (
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "DENY"),
     ("Referrer-Policy", "no-referrer"),
-    ("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()"),
+    ("Permissions-Policy", "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"),
     ("Cross-Origin-Opener-Policy", "same-origin"),
 )
 
@@ -609,9 +609,16 @@ NOTICES = {
                       "If this was you, there's nothing to do. If not, your account is still safe as long as the "
                       "password wasn't guessed: change it to one you don't use anywhere else and turn on two-step "
                       "sign-in in Profile > Security."),
+    "passkey_added": ("A passkey was added to your Finace account", "New passkey",
+                      ["The passkey \"{detail}\" was added at {time} on {device} (network address {ip}).",
+                       "It opens your account with that device's fingerprint, face or PIN."],
+                      "If this wasn't you, remove it in Profile > Security and change your password now."),
+    "passkey_removed": ("A passkey was removed from your Finace account", "Passkey removed",
+                        ["The passkey \"{detail}\" was removed at {time} on {device} (network address {ip})."],
+                        "If this wasn't you, change your password now (Forgot password on the sign-in page)."),
     "phone_linked": ("A phone was linked to your Finace account", "Phone linked",
                      ["The Finace phone app on \"{detail}\" was linked to your account at {time}.",
-                      "It can add the payments it reads from bank SMS and payment notifications. It can't read your data."],
+                      "It can add the payments it reads from bank SMS and payment notifications, and show how much is left to spend. It can't read your transactions."],
                      "If this wasn't you, remove it in Profile > Phone app and change your password."),
     "new_device": ("New sign-in to your Finace account", "New sign-in",
                    ["Your account was just used to sign in on {device}.", "Time: {time}. Network address: {ip}."],

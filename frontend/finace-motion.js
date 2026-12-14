@@ -118,6 +118,7 @@
 
   /* ── Celebration ────────────────────────────────────────── */
   function celebrate(message) {
+    if (window.finaceHaptics) window.finaceHaptics.double();
     if (message) {
       var cheer = document.createElement('div');
       cheer.className = 'fa-cheer';

@@ -74,7 +74,7 @@ class TaxTests(unittest.TestCase):
     def test_compare_picks_cheaper(self):
         result = tax.compare({"gross_income": 1_800_000, "salaried": True, "home_loan_interest": 200_000},
                              {"80C": 150_000, "80CCD1B": 50_000, "80D": 25_000}, "2026-27")
-        self.assertEqual(result["rules_year"], "2025-26")
+        self.assertEqual(result["rules_year"], "2026-27")
         self.assertEqual(result["better"], "new" if result["new"]["total"] <= result["old"]["total"] else "old")
         self.assertEqual(result["deductions"]["80C"], 150_000)
 
@@ -191,6 +191,14 @@ class PushAndAdminTests(unittest.TestCase):
         self.assertEqual(admin.device_label("Mozilla/5.0 (Windows NT 10.0) Chrome/130.0 Safari/537.36 Edg/130.0"), "Edge on Windows")
         self.assertEqual(admin.device_label("Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile Safari/537.36"), "Chrome on Android")
         self.assertEqual(admin.device_label(None), "Browser")
+
+
+class RupeeTests(unittest.TestCase):
+    def test_amounts_are_grouped_the_indian_way(self):
+        from backend.rupees import inr
+        for value, places, text in [(240, 0, "₹240"), (1160, 0, "₹1,160"), (123456, 0, "₹1,23,456"), (12345678, 0, "₹1,23,45,678"),
+                                    (-99999.5, 2, "-₹99,999.50"), (None, 0, "₹0"), (-0.2, 0, "₹0"), (999.999, 2, "₹1,000.00")]:
+            self.assertEqual(inr(value, places), text)
 
 
 if __name__ == "__main__":

@@ -96,18 +96,8 @@ public class FinaceNotificationListener
 
         databaseExecutor.execute(() -> {
             try {
-                long result = FinaceDatabase
-                        .getDatabase(getApplicationContext())
-                        .transactionDao()
-                        .insert(entity);
-
-                if (result == -1) {
-                    Log.d(TAG, "Duplicate transaction ignored.");
-                } else {
-                    Log.d(TAG, "Transaction saved locally!");
-                    Log.d(TAG, "Transaction ID: " + result);
-                    SyncScheduler.enqueue(getApplicationContext());
-                }
+                boolean added = PaymentStore.save(getApplicationContext(), entity);
+                Log.d(TAG, added ? "Transaction saved locally; queuing sync." : "Duplicate transaction ignored.");
 
             } catch (Exception e) {
                 Log.e(TAG, "Failed to save transaction locally.", e);

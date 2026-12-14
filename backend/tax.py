@@ -2,9 +2,12 @@
 user's own numbers, deductions found in their transactions, and advance-tax
 dates.
 
-The slabs below are the Budget 2025 rules (FY 2025-26). RULES is keyed by
-financial year so a later Budget only adds an entry; until then the latest
-known rules are used and the page says which year's rules they are.
+RULES is keyed by tax year, so a later Budget only adds an entry; until then
+the latest known rules are used and the page says which year's rules they are.
+Budget 2026 changed no slab, rebate or limit used here, so 2026-27 has the
+same numbers as 2025-26. What did change on 1 April 2026 is the law itself:
+the Income-tax Act, 2025 calls it a "tax year" and gives the sections new
+numbers (SECTION_NAMES).
 This is an estimate to help people plan, not tax filing advice.
 """
 
@@ -20,6 +23,7 @@ from pydantic import AfterValidator, BaseModel, Field
 
 from . import db, insights
 from .auth import get_current_user
+from .rupees import inr
 
 router = APIRouter()
 
@@ -32,6 +36,11 @@ RULES = {
         "caps": {"80C": 150000, "80CCD1B": 50000, "80D": 25000, "80D_parents": 50000, "24b": 200000},
     },
 }
+RULES["2026-27"] = RULES["2025-26"]
+SOURCES = {"2025-26": "Budget 2025", "2026-27": "Budget 2026"}
+# The section people know → its number in the Income-tax Act, 2025.
+NEW_SECTIONS = {"80C": "123", "80CCD1B": "124", "80D": "126"}
+FIRST_NEW_ACT_YEAR = "2026-27"
 SURCHARGE = [(50_000_000, .37), (20_000_000, .25), (10_000_000, .15), (5_000_000, .10)]
 CESS = 0.04
 DETECT = {
@@ -129,9 +138,9 @@ def compare(inputs: dict, detected: dict, fy: str) -> dict:
 def _tips(better, room_80c, nps, caps, sec80d, old, new) -> list[str]:
     tips = []
     if better == "old" and room_80c > 0:
-        tips.append(f"₹{room_80c:,.0f} of 80C room is unused: ELSS, PPF or your EPF top-up count.")
+        tips.append(f"{inr(room_80c)} of 80C room is unused: ELSS, PPF or your EPF top-up count.")
     if better == "old" and nps < caps["80CCD1B"]:
-        tips.append(f"NPS under 80CCD(1B) can cut up to ₹{caps['80CCD1B'] - nps:,.0f} more from taxable income (old regime).")
+        tips.append(f"NPS under 80CCD(1B) can cut up to {inr(caps['80CCD1B'] - nps)} more from taxable income (old regime).")
     if sec80d == 0:
         tips.append("Health insurance premiums count under 80D in the old regime, and protect you either way.")
     if better == "new":
@@ -199,7 +208,9 @@ def summary(user_id: int, fy: str | None = None, today: date | None = None) -> d
     inputs = _inputs(user_id, fy)
     found, items = detect(user_id, fy)
     reminders = db.execute("SELECT advance_tax_reminders FROM user_settings WHERE user_id=%s", (user_id,), fetch=True)
-    return {"fy": fy, "inputs": inputs, "detected": {k: round(v) for k, v in found.items()}, "items": items[:40],
+    new_act = fy >= FIRST_NEW_ACT_YEAR
+    return {"fy": fy, "inputs": inputs, "new_act": new_act, "sections": NEW_SECTIONS if new_act else {},
+            "rules_source": SOURCES.get(rules_for(fy)[0], ""), "detected": {k: round(v) for k, v in found.items()}, "items": items[:40],
             "result": compare(inputs, found, fy), "advance_tax": advance_tax(today),
             "reminders": bool(reminders and reminders[0]["advance_tax_reminders"])}
 

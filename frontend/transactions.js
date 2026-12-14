@@ -321,10 +321,12 @@
   });
   $('txp-add-cash').addEventListener('click', () => { if (!needUser()) return; $('txp-photo').hidden = true; openCash({}, false); });
   $('txp-add-receipt').addEventListener('click', () => { if (!needUser()) return; $('txp-photo-input').click(); });
-  $('txp-photo-input').addEventListener('change', async e => {
+  $('txp-photo-input').addEventListener('change', e => {
     const file = e.target.files[0];
     e.target.value = '';
-    if (!file) return;
+    if (file) scanReceipt(file);
+  });
+  async function scanReceipt(file) {
     const img = $('txp-photo'); img.src = URL.createObjectURL(file); img.hidden = false;
     toast('🔍', 'Reading your receipt…');
     const fd = new FormData(); fd.append('file', file);
@@ -334,14 +336,18 @@
       if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Could not read that receipt.');
       openCash(d, true);
     } catch (err) { toast('⚠️', err.message); openCash({}, true); }
-  });
+  }
   $('txp-cash-save').addEventListener('click', async () => {
     const amount = parseFloat($('txp-cash-amt').value);
     const description = $('txp-cash-desc').value.trim();
     if (!description || !(amount > 0)) { toast('⚠️', 'Add what it was and the amount.'); return; }
     try {
-      await postJSON('/transactions/manual', { date: $('txp-cash-date').value, description, amount, kind: $('txp-cash-modal').dataset.kind || 'debit', category: $('txp-cash-cat').value, source: $('txp-cash-modal').dataset.source || 'manual' });
-      closeModals(); toast('✅', 'Saved.'); load();
+      const saved = await postJSON('/transactions/manual', { date: $('txp-cash-date').value, description, amount, kind: $('txp-cash-modal').dataset.kind || 'debit', category: $('txp-cash-cat').value, source: $('txp-cash-modal').dataset.source || 'manual' });
+      closeModals();
+      const left = saved.left, over = left && left.left < 0;
+      toast(over ? '⚠️' : '✅', !left ? 'Saved.' : over ? `Saved. ${left.category} is ${fmt(left.left)} over its budget.` : `Saved. ${fmt(left.left)} left for ${left.category} this month.`);
+      if (window.finaceHaptics) window.finaceHaptics[left && left.pct >= 100 ? 'long' : 'tap']($('toast'));
+      load();
     } catch (err) { toast('⚠️', err.message); }
   });
 
@@ -376,6 +382,24 @@
     await fetch(API + '/transactions/manual/' + encodeURIComponent(del.dataset.del), { method: 'DELETE' });
     toast('🗑', 'Deleted.'); load();
   }, true);
+
+  // Shared from another app (the service worker kept it): a receipt photo, or a bank SMS.
+  async function takeShared() {
+    const kind = new URLSearchParams(location.search).get('shared');
+    if (!kind || !('caches' in window)) return;
+    history.replaceState(null, '', 'transactions.html');
+    const cache = await caches.open('finace-shared'), hit = await cache.match(kind === 'text' ? 'shared-text' : 'shared-file');
+    if (!hit) return;
+    await Promise.all([cache.delete('shared-text'), cache.delete('shared-file')]);
+    if (!needUser()) return;
+    if (kind === 'text') {
+      $('txp-add-sms').click();
+      $('txp-sms-text').value = (await hit.text()).slice(0, 20000);
+      $('txp-sms-text').dispatchEvent(new Event('input'));
+    } else scanReceipt(new File([await hit.blob()], decodeURIComponent(hit.headers.get('X-File-Name') || 'receipt.jpg'), { type: hit.headers.get('Content-Type') || 'image/jpeg' }));
+  }
+  takeShared().catch(err => console.warn('Shared item:', err.message));
+  window.addEventListener('finace:saved', load);
 
   load();
 })();

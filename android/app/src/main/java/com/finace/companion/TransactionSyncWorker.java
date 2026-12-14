@@ -15,6 +15,7 @@ import java.util.List;
 
 public class TransactionSyncWorker extends Worker {
     private static final int BATCH = 200;
+    private static final long ALERT_FOR_MS = 6L * 60 * 60 * 1000;
     private static final long KEEP_SENT_MS = 30L * 24 * 60 * 60 * 1000;
 
     public TransactionSyncWorker(@NonNull Context context, @NonNull WorkerParameters params) {
@@ -37,8 +38,9 @@ public class TransactionSyncWorker extends Worker {
                 List<TransactionEntity> batch = new ArrayList<>(pending.subList(offset, Math.min(offset + BATCH, pending.size())));
                 JSONArray json = new JSONArray();
                 for (TransactionEntity transaction : batch) json.put(toJson(transaction));
-                ApiClient.sync(auth.getServer(), auth.getToken(), json);
+                JSONObject answer = ApiClient.sync(auth.getServer(), auth.getToken(), json);
                 for (TransactionEntity transaction : batch) dao.markAsSynced(transaction.id);
+                tell(answer, batch);
             }
             // Sent payments aren't needed on the phone for long.
             dao.deleteSyncedBefore(System.currentTimeMillis() - KEEP_SENT_MS);
@@ -47,10 +49,25 @@ public class TransactionSyncWorker extends Worker {
             // Removed on the website (or the key stopped working): stop trying and
             // keep the queue; the app asks to link again and sends it then.
             auth.unlink(true);
+            SafeWidget.clear(getApplicationContext());
             return Result.failure();
         } catch (Exception e) {
             return getRunAttemptCount() < 20 ? Result.retry() : Result.failure();
         }
+    }
+
+    /** The second line of the payment alert, and fresh numbers for the widget. */
+    private void tell(JSONObject answer, List<TransactionEntity> batch) {
+        JSONArray messages = answer.optJSONArray("messages");
+        for (int i = 0; messages != null && i < messages.length(); i++) {
+            JSONObject m = messages.optJSONObject(i);
+            int at = m == null ? -1 : m.optInt("ref", -1);
+            // Old payments that only now found a connection stay quiet.
+            if (at < 0 || at >= batch.size() || System.currentTimeMillis() - batch.get(at).timestamp > ALERT_FOR_MS) continue;
+            Alerts.answer(getApplicationContext(), batch.get(at).id, m.optString("title"), m.optString("body"), m.optString("level"));
+        }
+        JSONObject totals = answer.optJSONObject("summary");
+        if (totals != null) SafeWidget.save(getApplicationContext(), totals);
     }
 
     private JSONObject toJson(TransactionEntity transaction) throws Exception {

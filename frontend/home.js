@@ -1,7 +1,7 @@
 /**
  * home.js — the Home page: only the highlights, one screen.
  *
- *   greeting · Get started · Finace Score, spent, net worth, next bill ·
+ *   greeting and "safe to spend today" · daily check-in · Get started · Finace Score, spent, net worth, next bill ·
  *   streak, weekly challenge, festival · one tip
  *
  * Every card starts as "—" and fills in when its own request comes back, so
@@ -40,6 +40,8 @@
     pulse: { has_data: true, month: null, income: 85000, spent: 52340, net: 32660,
       budget: { limit: 60000, spent: 52340, pct: 87 }, festival: null,
       cards: [{ kind: 'good', title: '18% less on Food & Dining', body: '₹2,150 in the last week vs ₹2,620 the week before.' }] },
+    safe: { ready: true, today: 840, per_day: 1040, spent_today: 200, left: 14560, days_left: 14, over_today: 0, limited_by: 'income', state: 'ok',
+      parts: { income: 85000, income_usual: false, spent: 52340, bills: 5100, cards: 0, goals: 13000, goals_wanted: 13000, budget_left: null } },
     netWorth: 482000, netWorthNote: 'Up ₹12,400 this month',
     bill: { name: 'Netflix', amount: 649, days_left: 3 },
     score: { score: 742, band: 'Good', change: null, steps: [{ title: 'Get health cover', detail: 'One hospital bill can undo years of saving. Many families start with ₹5–10 lakh of cover.', gain: 54, actions: [{ label: 'How to choose', href: 'investment-detail.html?type=insurance' }] },
@@ -60,17 +62,59 @@
   }
 
   /* ── The month: greeting figures, spent card, festival and tip ── */
+  // The big figure is what's fine to spend today. Until Finace knows enough
+  // for that, it's what is left of the month.
+  var safe = null, month = null;
+  function renderHello() {
+    var ready = safe && safe.ready, note = signedIn ? '' : '<span class="hello-note">Sample numbers. <a href="auth.html">Sign in</a> to see yours.</span>';
+    if (!ready) {
+      if (month !== null) $('hello-month').innerHTML = month + note;
+      return;
+    }
+    var after = safe.state === 'over' ? inr(-safe.left) + ' over this month'
+      : safe.over_today > 0 ? inr(safe.over_today) + ' over for today'
+      : inr(safe.left) + ' left for ' + (safe.days_left === 1 ? 'today' : safe.days_left + ' days');
+    var open = $('safe-more').classList.contains('on');
+    $('hello-month').innerHTML = '<button class="safe" id="safe" type="button" aria-expanded="' + open + '" aria-controls="safe-more">' +
+      '<strong class="nn-num" data-countup>' + inr(safe.today) + '</strong><span>safe to spend today</span>' +
+      '<svg class="hi chev" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button><span class="safe-after">' + esc(after) + '</span>' + note;
+    $('safe').addEventListener('click', function () {
+      var on = this.getAttribute('aria-expanded') !== 'true';
+      this.setAttribute('aria-expanded', String(on));
+      $('safe-more').classList.toggle('on', on);
+    });
+    var p = safe.parts;
+    $('safe-sum').innerHTML = [[p.income_usual ? 'Money in, as usual' : 'Money in', p.income], ['Spent so far', -p.spent], ['Bills still to come', -p.bills],
+      ['Card bills', -p.cards], ['Kept for goals', -p.goals]].filter(function (r, i) { return i < 2 || r[1]; }).map(function (r) {
+        return '<div><dt>' + r[0] + '</dt><dd>' + inr(r[1]) + '</dd></div>';
+      }).join('') + '<div class="sum"><dt>Left this month</dt><dd>' + inr(safe.left) + '</dd></div>';
+    $('safe-note').textContent = safe.state === 'over' ? 'Spending and bills are already more than the money coming in. Only buy what can\'t wait.'
+      : (safe.limited_by === 'budgets' ? 'Your budgets have ' + inr(p.budget_left) + ' left, so they set the limit. ' : '') +
+        'Spread over ' + safe.days_left + (safe.days_left === 1 ? ' day' : ' days') + ', that is ' + inr(safe.per_day) + ' a day' + (safe.spent_today ? '; you spent ' + inr(safe.spent_today) + ' today.' : '.') +
+        (p.goals_wanted > p.goals ? ' Your goals need ' + inr(p.goals_wanted) + ' this month, more than fits. Give one a later date.' : '');
+  }
+  function loadSafe() { return tryJson('/insights/safe-to-spend').then(function (d) { if (d) { safe = d; renderHello(); } }); }
+
+  /* ── The 10-second check-in ────────────────────────── */
+  function loadCheckin() {
+    return tryJson('/checkin').then(function (d) {
+      var n = d && !d.done ? (d.cards || []).length : 0;
+      $('checkin').hidden = !n;
+      $('checkin-note').textContent = n === 1 ? '1 payment to look at' : n + ' payments to look at, about ' + Math.max(10, n * 3) + ' seconds';
+    });
+  }
+
   function renderPulse(p) {
     // Figures come from the newest month that has data, which may not be this one.
     var thisMonth = !p.month || p.month === isoDay(new Date()).slice(0, 7);
     var monthName = thisMonth ? '' : new Date(p.month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long' });
     var when = thisMonth ? 'this month' : 'in ' + monthName;
     var net = p.net || 0;
-    $('hello-month').innerHTML = (p.has_data
+    month = (p.has_data
       ? '<strong class="nn-num">' + inr(Math.abs(net)) + '</strong><span>' + esc((net < 0 ? 'overspent ' : 'left ') + when) + '</span>' +
         '<span class="hello-io"><span>' + inr(p.income || 0) + ' in</span><span>' + inr(p.spent || 0) + ' out</span></span>'
-      : '<span>No money data yet this month</span>') +
-      (signedIn ? '' : '<span class="hello-note">Sample numbers. <a href="auth.html">Sign in</a> to see yours.</span>');
+      : '<span>No money data yet this month</span>');
+    renderHello();
 
     var budget = p.budget || {}, pct = numeric(budget.pct), room = (budget.limit || 0) - (budget.spent || 0);
     $('spent-label').textContent = thisMonth ? 'Spent this month' : 'Spent in ' + monthName;
@@ -201,6 +245,8 @@
       $('streak-note').textContent = 'Add a statement to start one';
       return;
     }
+    // The flame grows with the streak: 1, 7, 30 and 100 days.
+    $('streak-flame').className = 'mini-ic flame f' + (s.status === 'cooling' || !s.current ? 0 : s.current < 7 ? 1 : s.current < 30 ? 2 : s.current < 100 ? 3 : 4);
     $('streak-title').textContent = s.current > 0 ? s.current + '-day streak' : 'No streak yet';
     // "28 Oct to 30 Nov" without a statement: those days are skipped, not won.
     $('streak-note').textContent = s.lag_days > 1 ? 'As of ' + window.finaceEngage.dayLabel(s.as_of) + ', add newer data'
@@ -460,6 +506,7 @@
       var localOnly = all.filter(function (n) { return isCurrentUsersNotification(n) && n.type === 'nw_update' && !ids[n.id]; });
       try { localStorage.setItem(NOTIFICATION_STORAGE_KEY, JSON.stringify(others.concat(server, localOnly))); } catch (_) {}
       refreshNotificationPopover();
+      if (window.finaceQuick) window.finaceQuick.badge();
     }).catch(function () {});
   }
 
@@ -489,11 +536,16 @@
   loadRates();
   if (signedIn) {
     syncNotificationsFromAccount();
-    tryJson('/insights/pulse').then(function (p) { if (p) renderPulse(p); else $('spent-note').textContent = 'Could not load'; });
+    var loadPulse = function () { return tryJson('/insights/pulse').then(function (p) { if (p) renderPulse(p); else $('spent-note').textContent = 'Could not load'; }); };
+    loadPulse();
+    loadSafe();
+    loadCheckin();
+    window.addEventListener('finace:saved', function () { loadPulse(); loadSafe(); });
     loadNetWorth();
     loadBills();
     tryJson('/score').then(function (sc) { if (sc) renderScore(sc); });
   } else {
+    safe = SAMPLE.safe;
     renderPulse(SAMPLE.pulse);
     renderNetWorth(SAMPLE.netWorth, SAMPLE.netWorthNote);
     renderDue(SAMPLE.bill);

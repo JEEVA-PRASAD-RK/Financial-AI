@@ -49,7 +49,7 @@ from fastapi import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from fastapi_mail import ConnectionConfig, FastMail, MessageSchema, MessageType, MultipartSubtypeEnum
+from fastapi_mail import FastMail, MessageSchema, MessageType, MultipartSubtypeEnum
 import jwt
 from jwt import PyJWTError as JWTError
 from pypdf import PdfReader
@@ -57,13 +57,14 @@ from starlette.concurrency import run_in_threadpool
 
 from pydantic import BaseModel, Field
 
-from . import admin, cache, checks, crypto, db, images, engage, extras, features, ibja, imports, insights, limits, llm, migrations, phone, push, repairs, score, security, sessions, statements, tax, tools, twofactor
+from . import admin, cache, checkin, checks, crypto, db, images, engage, extras, features, ibja, imports, insights, jobs, limits, llm, migrations, passkeys, phone, push, repairs, score, security, sessions, spend, statement_jobs, statements, tax, tools, twofactor
 from .auth import get_current_user, get_optional_current_user, require_user_id
 from .bank_parser import get_fastapi_router
-from .config import get_jwt_secret_key, get_mail_config
+from .config import create_mailer, get_jwt_secret_key
 from .networth import router as networth_router
 from .observability import RequestContextMiddleware, configure_logging
 from .rag import add_document, build_index, search_many
+from .rupees import inr
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -122,7 +123,7 @@ def _format_optional_financial_amount(value: object) -> str:
         return "Not provided"
     if not amount.is_finite():
         return "Not provided"
-    return f"₹{amount:,.2f}"
+    return inr(amount, 2)
 
 
 def _mask_email(email: str) -> str:
@@ -139,19 +140,7 @@ MAILER_UNAVAILABLE_DETAIL = (
 )
 
 
-def _create_mailer() -> FastMail | None:
-    try:
-        mail_config = get_mail_config()
-        if mail_config is None:
-            logger.warning("Mail service unavailable: required mail settings are missing.")
-            return None
-        return FastMail(ConnectionConfig(**mail_config))
-    except ValueError:
-        logger.warning("Mail service unavailable: mail settings are invalid.")
-        return None
-
-
-mailer = _create_mailer()
+mailer = create_mailer()
 
 
 def _require_mailer() -> FastMail:
@@ -254,17 +243,16 @@ async def lifespan(_app: FastAPI):
     await run_in_threadpool(_initialise_database)
     await run_in_threadpool(_load_knowledge_base)
     stop = asyncio.Event()
-    weekly = None
-    if os.getenv("FIN_AI_WEEKLY_EMAILS", "true").lower() not in {"0", "false", "no", "off"}:
-        weekly = asyncio.create_task(extras.weekly_loop(stop))
-    pushes = asyncio.create_task(push.push_loop(stop))
+    # Weekly e-mails and alerts: here, or in their own process (python -m backend.jobs).
+    work = jobs.start(stop) if jobs.mode() == "inline" else []
+    if not work:
+        logger.info("FIN_AI_JOBS=separate: start \"python -m backend.jobs\" for e-mails and alerts.")
     try:
         yield
     finally:
         stop.set()
-        if weekly is not None:
-            weekly.cancel()
-        pushes.cancel()
+        for task in work:
+            task.cancel()
         await llm.aclose()
 
 
@@ -311,7 +299,7 @@ app.include_router(features.router)
 app.include_router(extras.router)
 app.include_router(twofactor.router)
 app.include_router(engage.router)
-for _router in (imports.router, phone.router, statements.router, admin.router, score.router, tax.router, tools.router, push.router, security.router):
+for _router in (imports.router, phone.router, statements.router, admin.router, score.router, tax.router, tools.router, push.router, security.router, spend.router, checkin.router, statement_jobs.router, passkeys.router):
     app.include_router(_router)
 
 
@@ -967,6 +955,8 @@ def reset_password(
             raise HTTPException(404, detail="User not found.")
         try:
             sessions.revoke_all(cursor, user_id)
+            # A forgotten password may mean somebody else got in: their passkey must not stay behind.
+            cursor.execute("DELETE FROM user_passkeys WHERE user_id=%s", (user_id,))
         except mysql.connector.Error:
             logger.warning("Could not revoke refresh tokens after a password reset.")
     security.log_event(user_id, "password_reset", request)

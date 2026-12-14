@@ -7,7 +7,7 @@ import unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 
 from backend import cache, imports, phone, statements
 
@@ -109,7 +109,7 @@ class PhoneSyncTests(unittest.TestCase):
     def sync(self, *items):
         with mock.patch.object(phone, "datetime", wraps=datetime) as fake_dt:
             fake_dt.now.return_value = datetime(2026, 12, 7, 12, 0)
-            return phone.phone_sync(phone.SyncIn(transactions=list(items)), device=self.device)
+            return phone.phone_sync(phone.SyncIn(transactions=list(items)), BackgroundTasks(), device=self.device)
 
     def test_unknown_or_wrong_keys_are_refused(self):
         for header in (None, "Bearer nope", "Bearer fpk_other", "fpk_" + "x" * 200):

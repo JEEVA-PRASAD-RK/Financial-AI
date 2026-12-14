@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Finace</string>
+    <string name="widget_about">What you can still spend today</string>
 </resources>

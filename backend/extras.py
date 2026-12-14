@@ -11,10 +11,12 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import html
 import io
 import logging
 import secrets
+import sys
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -26,6 +28,7 @@ from . import db, insights, llm
 from .auth import get_current_user
 from .checks import Words
 from .limits import WindowLimiter
+from .rupees import inr
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -40,7 +43,7 @@ def _first_name(user: dict) -> str:
 
 def _inr(value) -> str:
     try:
-        return f"₹{float(value):,.0f}"
+        return inr(float(value))
     except (TypeError, ValueError):
         return "₹0"
 
@@ -274,8 +277,7 @@ async def ai_take(user_id: int, facts: dict) -> str:
         logger.info("Weekly summary: AI take skipped.")
         return ""
     try:
-        from .main import _record_usage
-        await run_in_threadpool(_record_usage, user_id, usage)
+        await run_in_threadpool(llm.record_usage, user_id, usage)
     except Exception:
         pass
     return text.strip()[:700]
@@ -312,10 +314,22 @@ def weekly_email_html(name: str, facts: dict, take: str) -> str:
 </div></body></html>"""
 
 
+def app_mailer():
+    """The API's mail sender; in the separate jobs process, which never loads the API, its own."""
+    main = sys.modules.get("backend.main")
+    return main.mailer if main else _own_mailer()
+
+
+@functools.lru_cache(maxsize=1)
+def _own_mailer():
+    from .config import create_mailer
+    return create_mailer()
+
+
 async def send_weekly(user: dict, mark_sent: bool = True) -> dict:
-    from .main import mailer  # the app's configured mail sender
     from fastapi_mail import MessageSchema, MessageType
 
+    mailer = app_mailer()
     facts = await run_in_threadpool(weekly_facts, user["id"])
     take = await ai_take(user["id"], facts)
     body = weekly_email_html(_first_name(user), facts, take)
@@ -404,7 +418,7 @@ def build_monthly_pdf(user: dict, month: str | None) -> tuple[bytes, str]:
     from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     def money(v) -> str:  # reportlab's built-in fonts have no ₹ glyph
-        return f"Rs {float(v or 0):,.0f}"
+        return inr(v).replace("₹", "Rs ")
 
     txns = insights.all_transactions(user["id"])
     year, mon = _month_bounds(month, txns)

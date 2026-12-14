@@ -6,4 +6,12 @@
     </style>
 
     <style name="Theme.Finace" parent="Base.Theme.Finace" />
+
+    <!-- Sharing shows only a small dialog over the other app. -->
+    <style name="Theme.Finace.Share">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

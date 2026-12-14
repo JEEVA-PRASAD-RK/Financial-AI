@@ -28,16 +28,16 @@ import logging
 import os
 import re
 import secrets
-import tempfile
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from . import db, insights, llm
 from .auth import get_current_user
-from .bank_parser import PdfLocked, categorise, parse_bank_pdf_to_finace_format, parse_text_lines, unlock_pdf
+from . import reader
+from .bank_parser import PdfLocked, categorise
 from .checks import Day, Words
 from .limits import WindowLimiter
 
@@ -303,19 +303,38 @@ class ManualIn(BaseModel):
     kind: str = Field(default="debit", pattern="^(debit|credit)$")
     category: str = Field(default="", max_length=60)
     source: str = Field(default="manual", pattern="^(manual|receipt)$")
+    # Made up by the page for an entry typed offline, so sending it twice saves it once.
+    client_id: str = Field(default="", pattern=r"^[A-Za-z0-9-]{0,40}$")
 
 
 @router.post("/transactions/manual")
-def add_manual(body: ManualIn, current_user: dict = Depends(get_current_user)):
+def add_manual(body: ManualIn, background: BackgroundTasks, current_user: dict = Depends(get_current_user)):
     if body.date > date.today() + timedelta(days=1):
         raise HTTPException(400, detail="That date is in the future.")
     amount = body.amount if body.kind == "credit" else -body.amount
     row = {"date": body.date, "description": body.description.strip(), "amount": round(amount, 2),
            "category": body.category.strip() or categorise(body.description)}
     # Manual rows can repeat (two chais on the same day), so make each unique.
-    row["nonce"] = secrets.token_hex(6)
-    save_manual(current_user["id"], [row], body.source)
-    return {"saved": True, "category": row["category"]}
+    row["nonce"] = f"page:{body.client_id}" if body.client_id else secrets.token_hex(6)
+    uid = current_user["id"]
+    if save_manual(uid, [row], body.source)["added"] and amount < 0:
+        from . import push  # local import: push is loaded after this module
+        background.add_task(push.after_new_payment, uid)
+    return {"saved": True, "category": row["category"], "left": _left_after(uid, row)}
+
+
+def _left_after(user_id: int, row: dict) -> dict | None:
+    """What this payment leaves in its budget this month, for the page's "saved" message."""
+    if row["amount"] >= 0:
+        return None
+    try:
+        month = insights.month_key(row["date"])
+        for b in insights.budget_status(user_id):
+            if b["category"] == row["category"] and b["month"] == month:
+                return {"category": b["category"], "left": round(b["limit"] - b["spent"]), "pct": b["pct"]}
+    except Exception:
+        logger.debug("No budget line for the saved message.", exc_info=True)
+    return None
 
 
 @router.delete("/transactions/manual/{txn_id}")
@@ -377,9 +396,14 @@ def _receipt_from_text(text: str) -> dict:
 
 @router.post("/receipts/scan")
 async def scan_receipt(file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
-    RECEIPT_LIMIT.hit(f"user:{current_user['id']}")
     from . import images
-    data = await file.read(images.MAX_IMAGE_BYTES + 1)
+    return await read_receipt(await file.read(images.MAX_IMAGE_BYTES + 1), current_user["id"])
+
+
+async def read_receipt(data: bytes, user_id: int) -> dict:
+    """{merchant, amount, date, category} from a receipt photo (website and phone app)."""
+    RECEIPT_LIMIT.hit(f"user:{user_id}")
+    from . import images
     if len(data) > images.MAX_IMAGE_BYTES:
         raise HTTPException(413, detail="Photos can be up to 10 MB.")
     try:
@@ -403,7 +427,7 @@ async def scan_receipt(file: UploadFile = File(...), current_user: dict = Depend
             logger.info("Vision receipt read failed; trying OCR.")
         try:
             from .main import _record_usage
-            await run_in_threadpool(_record_usage, current_user["id"], usage)
+            await run_in_threadpool(_record_usage, user_id, usage)
         except Exception:
             pass
     if not draft:
@@ -426,7 +450,7 @@ async def scan_receipt(file: UploadFile = File(...), current_user: dict = Depend
     except ValueError:
         when = date.today()
     from .admin import record_event
-    record_event(current_user["id"], "receipt_scan")
+    record_event(user_id, "receipt_scan")
     return {"merchant": str(draft.get("merchant") or "Receipt")[:60], "amount": total, "date": when.isoformat(),
             "category": str(draft.get("category") or "Others")[:60]}
 
@@ -522,39 +546,23 @@ async def inbound_email(request: Request):
             continue
         name = (getattr(value, "filename", "") or key).lower()
         data = await value.read()
-        if name.endswith(".pdf") and data.startswith(b"%PDF"):
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
-                tmp.write(data)
-                path = tmp.name
+        if name.endswith((".pdf", ".xlsx", ".xls", ".csv", ".txt")):
             try:
-                unlock_pdf(data)  # raises PdfLocked when it needs a password
-                parsed = await run_in_threadpool(parse_bank_pdf_to_finace_format, path)
+                parsed = await run_in_threadpool(reader.read, data, name)
                 if parsed["transactions"]:
                     await run_in_threadpool(save_statement, user_id, parsed, f"E-mail: {subject or name}", "email")
                     results.append(f"{name}: {len(parsed['transactions'])} transactions")
-                    log_import(user_id, "email", "ok", f"{name}: {len(parsed['transactions'])} transactions")
+                    check = (parsed.get("trust") or {}).get("status") == "check"
+                    log_import(user_id, "email", "ok", f"{name}: {len(parsed['transactions'])} transactions"
+                               + (" (some don't fit the bank's balance, please check)" if check else ""))
                 else:
                     log_import(user_id, "email", "empty", f"{name}: no transactions found")
             except Exception as exc:
-                locked = isinstance(exc, PdfLocked)
+                if not isinstance(exc, (PdfLocked, reader.CantRead)):
+                    logger.warning("A mailed statement could not be read.", exc_info=True)
                 log_import(user_id, "email", "error",
                            f"{name}: password-protected PDF, upload it on the Dashboard and type its password"
-                           if locked else f"{name}: could not read this statement")
-            finally:
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
-        elif name.endswith((".csv", ".txt")):
-            text = data.decode("utf-8", errors="ignore")
-            txns = await run_in_threadpool(parse_text_lines, text)
-            if txns:
-                parsed = {"transactions": [{
-                    "date": t.date, "desc": t.description, "type": "Credit" if t.txn_type == "CREDIT" else "Debit",
-                    "amount": round(t.credit if t.txn_type == "CREDIT" else -t.debit, 2), "cat": t.category} for t in txns]}
-                await run_in_threadpool(save_statement, user_id, parsed, f"E-mail: {subject or name}", "email")
-                log_import(user_id, "email", "ok", f"{name}: {len(txns)} transactions")
-                results.append(name)
+                           if isinstance(exc, PdfLocked) else f"{name}: could not read this statement")
     body = str(form.get("text") or form.get("body-plain") or form.get("stripped-text") or "")
     if body:
         alerts = [p for p in (parse_sms(m) for m in split_messages(body[:20000])) if p]

@@ -29,6 +29,11 @@
     const pct = Math.min(100, Math.round(value / cap * 100));
     return `<div class="tx-cap"><div class="tx-cap-top"><span>${label}</span><span>${inr(value)} of ${inr(cap)}</span></div><div class="pg-track"><div class="pg-fill${pct >= 100 ? '' : ''}" style="width:${pct}%"></div></div></div>`;
   }
+  // From tax year 2026-27 the sections have new numbers; people still know the old ones.
+  function section(key, shown) {
+    const now = (data.sections || {})[key];
+    return esc(shown || key) + (now ? ' (now section ' + esc(now) + ')' : '');
+  }
   function render() {
     const r = data.result, inp = data.inputs, adv = data.advance_tax;
     const fyStart = parseInt(data.fy.slice(0, 4), 10);
@@ -36,9 +41,9 @@
     $('page-content').innerHTML = `
       <div class="card">
         <div class="pg-hero">
-          <div><div class="pg-sub">Financial year <select class="pg-input" id="tx-fy" aria-label="Financial year" style="width:auto;display:inline-block;padding:4px 8px">${fyOptions.map(f => `<option${f === data.fy ? ' selected' : ''}>${f}</option>`).join('')}</select></div>
+          <div><div class="pg-sub">${data.new_act ? 'Tax year' : 'Financial year'} <select class="pg-input" id="tx-fy" aria-label="Tax year" style="width:auto;display:inline-block;padding:4px 8px">${fyOptions.map(f => `<option${f === data.fy ? ' selected' : ''}>${f}</option>`).join('')}</select></div>
             <div class="pg-big">${r.better === 'new' ? 'New' : 'Old'} regime saves you ${inr(r.saving)}</div>
-            <div class="pg-note">Estimated with ${r.rules_year} rules (Budget 2025) for someone under 60. Check the latest Budget before you file.</div></div>
+            <div class="pg-note">Estimated with ${r.rules_year} rules${data.rules_source ? ' (' + esc(data.rules_source) + ')' : ''} for someone under 60. Check the latest Budget before you file.</div></div>
         </div>
         <div class="tx-compare">
           <div class="tx-regime${r.better === 'old' ? ' win' : ''}"><small>Old regime</small><b>${inr(r.old.total)}</b><small>Taxable ${inr(r.old.taxable)}${r.old.rebate ? ' · rebate ' + inr(r.old.rebate) : ''}</small></div>
@@ -54,11 +59,11 @@
       </form>
       <div class="pg-section">Deductions found in your transactions</div>
       <div class="card">
-        ${capRow('80C (ELSS, PPF, LIC, tuition…)', r.deductions['80C'], 150000)}
-        ${capRow('80CCD(1B) NPS', r.deductions['80CCD1B'], 50000)}
-        ${capRow('80D health insurance', r.deductions['80D'], 25000)}
+        ${capRow(section('80C') + ' (ELSS, PPF, LIC, tuition…)', r.deductions['80C'], 150000)}
+        ${capRow(section('80CCD1B', '80CCD(1B)') + ' NPS', r.deductions['80CCD1B'], 50000)}
+        ${capRow(section('80D') + ' health insurance', r.deductions['80D'], 25000)}
         <div class="pg-list">${data.items.length ? data.items.map(i => `<div class="pg-li"><span>${esc(i.desc)} <small>${esc(i.date)} · ${esc(i.section)}</small></span><b>${inr(i.amount)}</b></div>`).join('') : '<div class="pg-note">Nothing found yet this year. Payments to ELSS funds, PPF, LIC, NPS or health insurers show up here automatically.</div>'}</div>
-        <p class="pg-note">Deductions count only in the old regime (except the standard deduction).</p>
+        <p class="pg-note">Deductions count only in the old regime (except the standard deduction).${data.new_act ? ' The Income-tax Act, 2025 gave these sections new numbers from 1 April 2026; the limits stayed the same.' : ''}</p>
       </div>
       <div class="pg-section">Advance tax</div>
       <div class="card">

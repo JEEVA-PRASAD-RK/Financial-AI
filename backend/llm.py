@@ -225,3 +225,15 @@ def parse_json_reply(text: str) -> dict:
     if not isinstance(parsed, dict):
         raise ValueError("Reply JSON is not an object.")
     return parsed
+
+
+def record_usage(user_id: int | None, usage: dict) -> None:
+    """Count the tokens of one answer (the monthly allowance is worked out from these)."""
+    if not usage.get("model"):
+        return
+    from . import db
+    try:
+        db.execute("INSERT INTO ai_usage (user_id, model, prompt_tokens, completion_tokens) VALUES (%s,%s,%s,%s)",
+                   (user_id, usage["model"][:80], usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)))
+    except Exception:
+        logging.getLogger(__name__).warning("Could not record AI usage.")

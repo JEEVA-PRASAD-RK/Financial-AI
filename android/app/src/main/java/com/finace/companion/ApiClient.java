@@ -46,19 +46,39 @@ public class ApiClient {
         return post(ApiConfig.sync(server), token, new JSONObject().put("transactions", transactions));
     }
 
+    /** Today's totals for the widget: safe to spend, spent this month. */
+    public static JSONObject summary(String server, String token) throws Exception {
+        return send("GET", ApiConfig.summary(server), token, null, null);
+    }
+
+    /** A receipt photo. The server reads the shop, the date and the total. */
+    public static JSONObject receipt(String server, String token, byte[] jpeg) throws Exception {
+        String edge = "finace" + java.util.UUID.randomUUID().toString().replace("-", "");
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        body.write(("--" + edge + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"receipt.jpg\"\r\n"
+                + "Content-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.write(jpeg);
+        body.write(("\r\n--" + edge + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        return send("POST", ApiConfig.receipt(server), token, "multipart/form-data; boundary=" + edge, body.toByteArray());
+    }
+
     private static JSONObject post(String address, String token, JSONObject payload) throws Exception {
+        return send("POST", address, token, "application/json; charset=utf-8", payload.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static JSONObject send(String method, String address, String token, String type, byte[] body) throws Exception {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(address).openConnection();
-            connection.setRequestMethod("POST");
+            connection.setRequestMethod(method);
             connection.setConnectTimeout(15000);
-            connection.setReadTimeout(20000);
-            connection.setDoOutput(true);
+            connection.setReadTimeout(body != null && body.length > 100_000 ? 60000 : 20000); // reading a photo takes longer
             connection.setInstanceFollowRedirects(false);
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             if (token != null) connection.setRequestProperty("Authorization", "Bearer " + token);
-            try (OutputStream output = connection.getOutputStream()) {
-                output.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+            if (body != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", type);
+                try (OutputStream output = connection.getOutputStream()) { output.write(body); }
             }
             int status = connection.getResponseCode();
             InputStream input = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();

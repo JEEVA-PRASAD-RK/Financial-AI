@@ -34,8 +34,15 @@
           <tbody>${s.failed_by_ip.map(r => `<tr><td>${esc(r.ip)}</td><td>${r.count}</td></tr>`).join('') || '<tr><td colspan="2" class="pg-note">None. Good.</td></tr>'}</tbody></table>
           <p class="pg-note">Many tries from one address can be password guessing. Block it at your firewall or Cloudflare.</p></div></div>
         <div><div class="pg-section">Recent sensitive changes and team access</div><div class="card"><table class="ad-table"><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
-          <tbody>${s.recent.map(r => `<tr><td>${esc(new Date(r.at + 'Z').toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(r.user)}</td><td>${esc(SEC_LABELS[r.event] || r.event)}<br><small class="pg-note">${esc(r.detail)}</small></td></tr>`).join('') || '<tr><td colspan="3" class="pg-note">Nothing yet.</td></tr>'}</tbody></table></div></div>
+          <tbody>${s.recent.map(r => `<tr><td>${esc(new Date(r.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(r.user)}</td><td>${esc(SEC_LABELS[r.event] || r.event)}<br><small class="pg-note">${esc(r.detail)}</small></td></tr>`).join('') || '<tr><td colspan="3" class="pg-note">Nothing yet.</td></tr>'}</tbody></table></div></div>
       </div>`;
+  }
+  // Which banks' statements are read badly. Only counts: no names, no amounts, no files.
+  function readingPanel(list) {
+    return `<div class="pg-section">Statement reading by bank (30 days)</div>
+      <div class="card"><table class="ad-table"><thead><tr><th>Bank</th><th>File</th><th>Read</th><th>Balance matched</th><th>Can't be checked</th><th>Needs a look</th><th>Failed</th><th>Problems</th></tr></thead>
+        <tbody>${list.map(r => `<tr><td>${esc(r.bank)}</td><td>${esc(r.kind)}</td><td>${r.total}</td><td>${r.matched}</td><td>${r.unknown}</td><td>${r.check}</td><td>${r.failed}</td><td>${r.problem_pct}%</td></tr>`).join('') || '<tr><td colspan="8" class="pg-note">No statements read yet.</td></tr>'}</tbody></table>
+        <p class="pg-note">Worst first. Only counts are kept, never whose statement it was.</p></div>`;
   }
   async function start() {
     let m;
@@ -60,6 +67,8 @@
           <tbody>${m.ai.top_users.map(u => `<tr><td>${esc(u.user)}</td><td>${u.calls}</td><td>${u.tokens.toLocaleString('en-IN')}</td><td>${inr(u.cost_inr)}</td></tr>`).join('') || '<tr><td colspan="4" class="pg-note">No AI use yet.</td></tr>'}</tbody></table>
           <p class="pg-note">Users are shown by number only.</p></div></div>
       </div>
+      ${m.jobs && !m.jobs.running ? '<p class="card pg-note" role="alert"><b>Alerts and e-mails are not running.</b> Start the "Finace Alerts" program (python -m backend.jobs).</p>' : ''}
+      ${readingPanel(m.statements || [])}
       ${securityPanel(m.security)}`;
     const pts = key => m.series.map(d => ({ label: new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), short: new Date(d.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), t: Date.parse(d.date), value: d[key], tipText: String(d[key]), tip: `<b>${d.date}</b>${d[key]}` }));
     window.finaceCharts.line($('ad-active'), pts('active'), { label: 'Active people per day', height: 200, count: true });

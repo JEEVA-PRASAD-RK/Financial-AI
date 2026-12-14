@@ -23,6 +23,11 @@ public interface TransactionDao {
     @Query("UPDATE transactions SET synced = 1 WHERE id = :transactionId")
     void markAsSynced(int transactionId);
 
+    /** The same amount seen by another source (SMS or app) around the same time. */
+    @Query("SELECT COUNT(*) FROM transactions WHERE amount = :amount AND type = :type AND sourcePackage != :source "
+            + "AND timestamp BETWEEN :from AND :to")
+    int countFromOthers(double amount, String type, String source, long from, long to);
+
     @Query("SELECT COUNT(*) FROM transactions")
     int getTransactionCount();
 

@@ -84,3 +84,20 @@ def get_mail_config() -> dict[str, Any] | None:
         "USE_CREDENTIALS": True,
         "VALIDATE_CERTS": True,
     }
+
+
+def create_mailer():
+    """The mail sender from the settings above, or None when e-mail isn't set up."""
+    import logging
+
+    from fastapi_mail import ConnectionConfig, FastMail
+    log = logging.getLogger(__name__)
+    try:
+        mail_config = get_mail_config()
+        if mail_config is None:
+            log.warning("Mail service unavailable: required mail settings are missing.")
+            return None
+        return FastMail(ConnectionConfig(**mail_config))
+    except ValueError:
+        log.warning("Mail service unavailable: mail settings are invalid.")
+        return None
