@@ -138,7 +138,8 @@ function buildGoldCalc() {
 }
 function calcGold() {
   const g = metalRates['Gold'] || {};
-  const karat = document.getElementById('gold-karat') && document.getElementById('gold-karat').value;
+  const chosen = document.getElementById('gold-karat')?.value;
+  const karat = Object.keys(g).find(k => k === chosen) || '';
   const grams = parseFloat(document.getElementById('gold-grams') && document.getElementById('gold-grams').value) || 0;
   const price = g[karat] || 0;
   if (!price || !grams) { document.getElementById('gold-result').innerHTML = '<div style="text-align:center;opacity:.7;font-size:.82rem">Enter weight to see cost</div>'; return; }

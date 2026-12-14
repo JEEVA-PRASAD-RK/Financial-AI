@@ -109,11 +109,11 @@ _BANK_SENDER = [(name, re.compile(codes)) for name, _, codes in BANKS]
 TRAILER = re.compile(r"(?<![A-Za-z])[-–—]\s*([A-Za-z][A-Za-z&.]*(?:\s+[A-Za-z&.]+){0,3})\s*\.?\s*$")
 ACCOUNT = re.compile(r"\b(?:a/c|acct?|account|card)\s*(?:no\.?|number)?\s*(?:ending(?:\s*with)?|[:\-])?\s*"
                      r"(?:x+|\*+)?\s*(\d{3,16})\b", re.I)
-BALANCE = re.compile(r"\b(?:avl\.?|avbl\.?|avail(?:able)?|clear|closing)?\s*bal(?:ance)?\b\.?(?:\s+in\s+[^.;]{0,30}?)?\s*(?:is|:|-)?\s*"
-                     r"(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)", re.I)
-
-
-LIMIT = re.compile(r"\b(?:avl\.?|avbl\.?|available|total|credit)?\s*(?:limit|lmt)\b\.?\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)\s*[\d,]+(?:\.\d{1,2})?", re.I)
+# Used on text whose runs of spaces are already single ones (parse_sms), so " ?" is
+# enough; two "\s*" next to each other take very long on a message full of spaces.
+BALANCE = re.compile(r"\b(?:avl\.?|avbl\.?|avail(?:able)?|clear|closing)? ?bal(?:ance)?\b\.?(?: in [^.;]{0,30}?)? ?(?:is|:|-)? ?"
+                     r"(?:rs\.?|inr|₹) ?([\d,]+(?:\.\d{1,2})?)", re.I)
+LIMIT = re.compile(r"\b(?:avl\.?|avbl\.?|available|total|credit)? ?(?:limit|lmt)\b\.? ?(?:is|:|-)? ?(?:rs\.?|inr|₹) ?[\d,]+(?:\.\d{1,2})?", re.I)
 
 
 def bank_of(text: str, sender: str | None = None) -> str | None:

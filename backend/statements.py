@@ -332,7 +332,8 @@ WORD_NUMBERS = {"k": 1_000, "thousand": 1_000, "lakh": 100_000, "lakhs": 100_000
 IN_WORDS = re.compile(r"\b(got|received|earned|salary|credited|refund(?:ed)?|cashback|income|bonus|won)\b", re.I)
 IN_VERBS = re.compile(r"\b(got|received|earned|credited|won)\b", re.I)
 OUT_WORDS = re.compile(r"\b(spent|spend|paid|pay|bought|buy|purchased|gave|sent|lent|bill|recharge)\b", re.I)
-Q_AMOUNT = re.compile(r"(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k|thousand|lakhs?|lac|l)?\b(?!\s*(?:am|pm|%|st|nd|rd|th))", re.I)
+# These read text with single spaces only (quick_entry), so " ?" is enough and stays fast on any input.
+Q_AMOUNT = re.compile(r"(?:₹|rs\.?|inr)? ?(?<!\d)(\d[\d,]{0,15}(?:\.\d{1,2})?) ?(k|thousand|lakhs?|lac|l)?\b(?! ?(?:am|pm|%|st|nd|rd|th))", re.I)
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 FILLER = re.compile(r"\b(i|have|has|had|just|today|yesterday|ago|day|days|last|this|morning|evening|night|on|for|at|to|from|"
@@ -373,13 +374,13 @@ def _money_in(text: str) -> re.Match | None:
 
     def value(m) -> float:
         return float(m.group(1).replace(",", "")) * WORD_NUMBERS.get((m.group(2) or "").lower(), 1)
-    marked = [m for m in found if m.group(2) or re.match(r"\s*(?:₹|rs\b|inr)", m.group(0), re.I)
-              or re.match(r"\s*(?:rupees?|rs|inr|bucks|/-)", text[m.end():], re.I)]
+    marked = [m for m in found if m.group(2) or re.match(r" ?(?:₹|rs\b|inr)", m.group(0), re.I)
+              or re.match(r" ?(?:rupees?|rs|inr|bucks|/-)", text[m.end():], re.I)]
     if marked:
         return max(marked, key=value)
     # "for 300" at the end, or before words that don't name a thing.
-    priced = [m for m in found if re.search(r"\b(?:for|at|cost(?:ing)?)\s*$", text[:m.start()], re.I)
-              and re.match(r"\s*(?:$|[.,!]|each\b|today|yesterday|this|last|on\b|from\b|at\b|in\b|via|using|by\b|with)", text[m.end():], re.I)]
+    priced = [m for m in found if re.search(r"\b(?:for|at|cost(?:ing)?) ?$", text[:m.start()], re.I)
+              and re.match(r" ?(?:$|[.,!]|each\b|today|yesterday|this|last|on\b|from\b|at\b|in\b|via|using|by\b|with)", text[m.end():], re.I)]
     return priced[-1] if priced else max(found, key=value)
 
 
@@ -390,6 +391,7 @@ def quick_entry(text: str, today: date | None = None) -> dict | None:
     stripped = re.sub(r"\b\d{1,2}\s+days?\s+ago\b", " ", clean, flags=re.I)
     stripped = re.sub(r"\b\d{1,2}(?:st|nd|rd|th)?\s+(?:" + "|".join(MONTHS) + r")[a-z]*\b", " ", stripped, flags=re.I)
     stripped = re.sub(r"\b(?:" + "|".join(MONTHS) + r")[a-z]*\s+\d{1,2}(?:st|nd|rd|th)?\b", " ", stripped, flags=re.I)
+    stripped = " ".join(stripped.split())
     match = _money_in(stripped)
     if not match:
         return None
@@ -397,7 +399,8 @@ def quick_entry(text: str, today: date | None = None) -> dict | None:
     if not 0 < amount <= 1e8:
         return None
     credit = bool(IN_WORDS.search(clean)) and not OUT_WORDS.search(clean[:max(1, IN_WORDS.search(clean).start())])
-    if credit and re.search(r"\bgot\b.*\b(?:for|at)\s*(?:₹|rs\.?|inr)?\s*$", stripped[:match.start()], re.I):
+    before = stripped[:match.start()]
+    if credit and re.search(r"\bgot\b", before, re.I) and re.search(r"\b(?:for|at) ?(?:₹|rs\.?|inr)? ?$", before, re.I):
         credit = False  # "got 2 shirts for 1200" is a purchase
     words = (stripped[:match.start()] + " " + stripped[match.end():])
     words = IN_VERBS.sub(" ", OUT_WORDS.sub(" ", words))

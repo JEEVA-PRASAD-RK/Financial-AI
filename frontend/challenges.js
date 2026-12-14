@@ -24,7 +24,7 @@
 
   function challengeCard(c, kind) {
     const pct = Math.round((c.progress || 0) * 100);
-    const capType = /under|cap/i.test(c.title) || /^cap_|delivery_cap/.test(c.template);
+    const capType = /under|cap/i.test(c.title) || /^(?:delivery_)?cap_/.test(c.template);
     const statusLine = {
       active: 'In progress', upcoming: 'Starts ' + E.dayLabel(c.start_date),
       awaiting: 'Ended. Add a statement covering ' + when(c) + ', or check in yourself.',
