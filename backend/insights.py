@@ -1,7 +1,7 @@
 """Read-side helpers over a user's saved data.
 
 * Monthly income/expense totals across every saved statement (charts).
-* Budget status for the latest statement (alerts).
+* Budget status for the month, from every source (alerts).
 * A compact plain-text summary of the user's finances that the AI Advisor
   gets in its system prompt, so it can answer "how am I doing?" with real
   numbers.
@@ -10,13 +10,26 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
-from datetime import date, datetime
+import threading
+from collections import Counter, OrderedDict
+from functools import lru_cache
+from datetime import date, datetime, timedelta
 
 from . import crypto, db
 
+logger = logging.getLogger(__name__)
+
 MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
+
+# Saved statements, newest *period* first. A statement is as recent as the last
+# transaction on it, not as recent as its upload: an old January–March statement
+# uploaded today must not push April–June aside. Statements with no readable
+# dates fall back to the day they were uploaded.
+LATEST_FIRST = "ORDER BY COALESCE(period_end, DATE(uploaded_at)) DESC, uploaded_at DESC, id DESC"
+KEEP_STATEMENTS = 12
 
 
 def parse_txn_date(raw, fallback_year: int) -> date | None:
@@ -45,10 +58,92 @@ def parse_txn_date(raw, fallback_year: int) -> date | None:
         return None
 
 
-def _statements(user_id: int, limit: int = 12) -> list[dict]:
+MAX_QUIET_DAYS = 10
+
+
+def _upload_day(uploaded) -> date:
+    if isinstance(uploaded, datetime):
+        return uploaded.date()
+    if isinstance(uploaded, date):
+        return uploaded
+    return date.today()
+
+
+def statement_txn_date(raw, uploaded=None) -> date | None:
+    """The date of a statement row. A date written without a year ("05 Mar")
+    belongs to the latest such day on or before the upload, so a December
+    statement uploaded in January lands in December of the year before."""
+    day = _upload_day(uploaded)
+    when = parse_txn_date(raw, day.year)
+    if when and when > day + timedelta(days=1):
+        earlier = parse_txn_date(raw, day.year - 1)
+        if earlier and earlier != when:  # only years we guessed move back
+            when = earlier
+    return when
+
+
+def statement_period(transactions, uploaded=None) -> tuple[date | None, date | None]:
+    """First and last transaction day on a statement. Days after the upload
+    (misread dates) don't count: they would make an old statement look new."""
+    latest_possible = _upload_day(uploaded) + timedelta(days=1)
+    days = [d for d in (statement_txn_date(t.get("date"), uploaded) for t in transactions or [] if isinstance(t, dict))
+            if d and d <= latest_possible]
+    return (min(days), max(days)) if days else (None, None)
+
+
+def store_statement(cur, user_id: int, *, label: str, total_income, total_expense, transactions: list,
+                    cat_totals_json: str, source: str = "upload") -> dict:
+    """Insert a statement, then keep the KEEP_STATEMENTS with the newest
+    periods. Returns {id, kept, period_start, period_end}; kept is False when
+    the statement is older than every one already saved and the history is full."""
+    start, end = statement_period(transactions)
+    cur.execute(
+        "INSERT INTO user_statements (user_id, period_label, total_income, total_expense, transactions_json,"
+        " cat_totals_json, source, period_start, period_end) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (user_id, label, total_income, total_expense, crypto.seal(json.dumps(transactions)),
+         cat_totals_json, source, start, end),
+    )
+    new_id = cur.lastrowid
+    cur.execute(
+        "DELETE FROM user_statements WHERE user_id=%s AND id NOT IN ("
+        f" SELECT id FROM (SELECT id FROM user_statements WHERE user_id=%s {LATEST_FIRST} LIMIT %s) keep)",
+        (user_id, user_id, KEEP_STATEMENTS),
+    )
+    kept = True
+    if cur.rowcount:
+        cur.execute("SELECT id FROM user_statements WHERE id=%s", (new_id,))
+        kept = bool(cur.fetchall())
+    return {"id": new_id, "kept": kept, "period_start": start, "period_end": end}
+
+
+def backfill_statement_periods(batch: int = 200) -> int:
+    """Work out period_start/period_end for statements saved before those
+    columns existed. Safe to rerun; rows with no readable dates stay empty."""
+    done, last_id = 0, 0
+    while True:
+        rows = db.execute(
+            "SELECT id, uploaded_at, transactions_json FROM user_statements "
+            "WHERE period_end IS NULL AND id > %s ORDER BY id LIMIT %s",
+            (last_id, batch), fetch=True,
+        ) or []
+        if not rows:
+            break
+        for row in rows:
+            last_id = row["id"]
+            start, end = statement_period(_transactions(row), row.get("uploaded_at"))
+            if end:
+                db.execute("UPDATE user_statements SET period_start=%s, period_end=%s WHERE id=%s",
+                           (start, end, row["id"]))
+                done += 1
+    if done:
+        logger.info("Worked out the dates of %s saved statement(s).", done)
+    return done
+
+
+def _statements(user_id: int, limit: int = KEEP_STATEMENTS) -> list[dict]:
     return db.execute(
-        "SELECT id, uploaded_at, period_label, transactions_json, cat_totals_json, total_income, total_expense "
-        "FROM user_statements WHERE user_id=%s ORDER BY uploaded_at DESC, id DESC LIMIT %s",
+        "SELECT id, uploaded_at, period_label, period_start, period_end, transactions_json, cat_totals_json,"
+        f" total_income, total_expense FROM user_statements WHERE user_id=%s {LATEST_FIRST} LIMIT %s",
         (user_id, limit), fetch=True,
     ) or []
 
@@ -74,10 +169,25 @@ def _signed_amount(txn: dict) -> float:
     return amount
 
 
-def monthly_totals(user_id: int, months: int = 6) -> list[dict]:
+def data_gaps(user_id: int, txns: list[dict]) -> list[tuple[date, date]]:
+    """Stretches nobody told us about: more than MAX_QUIET_DAYS between two
+    transactions, and no statement that spans them. "Nothing spent" and "no
+    statement for November" look the same in the rows; they are not the same."""
+    days = sorted({t["date"] for t in txns})
+    holes = [(a, b) for a, b in zip(days, days[1:]) if (b - a).days > MAX_QUIET_DAYS]
+    if not holes:
+        return []
+    periods = [(r["period_start"], r["period_end"]) for r in db.execute(
+        "SELECT period_start, period_end FROM user_statements WHERE user_id=%s AND period_end IS NOT NULL",
+        (user_id,), fetch=True) or []]
+    return [(a + timedelta(days=1), b - timedelta(days=1)) for a, b in holes
+            if not any(start <= a and b <= end for start, end in periods)]
+
+
+def monthly_totals(user_id: int, months: int = 6, txns: list[dict] | None = None) -> list[dict]:
     """Income/expense per calendar month across statements and manual entries."""
     buckets: dict[str, dict] = {}
-    for txn in all_transactions(user_id):
+    for txn in all_transactions(user_id) if txns is None else txns:
         bucket = buckets.setdefault(txn["date"].strftime("%Y-%m"), {"income": 0.0, "expense": 0.0, "count": 0})
         if txn["amount"] >= 0:
             bucket["income"] += txn["amount"]
@@ -89,20 +199,44 @@ def monthly_totals(user_id: int, months: int = 6) -> list[dict]:
             for k, v in ordered]
 
 
-def latest_category_totals(user_id: int) -> dict[str, float]:
-    rows = _statements(user_id, limit=1)
-    if not rows:
-        return {}
-    try:
-        totals = json.loads(rows[0].get("cat_totals_json") or "{}")
-    except ValueError:
-        return {}
-    return {str(k): float(v or 0) for k, v in totals.items() if isinstance(v, (int, float, str))}
+def month_key(day: date) -> str:
+    return f"{day.year}-{day.month:02d}"
 
 
-def budget_status(user_id: int) -> list[dict]:
+def current_month(txns: list[dict], today: date | None = None) -> str | None:
+    """The month that "this month" means: the calendar month once something is
+    recorded in it, otherwise the latest month with data (people often upload
+    last month's statement)."""
+    if not txns:
+        return None
+    now = month_key(today or date.today())
+    months = {month_key(t["date"]) for t in txns}
+    return now if now in months else max((m for m in months if m < now), default=min(months))
+
+
+def category_totals(txns: list[dict], month: str) -> dict[str, float]:
+    """Money spent per category in one month ("2026-12")."""
+    totals: dict[str, float] = {}
+    for t in txns:
+        if t["amount"] < 0 and month_key(t["date"]) == month:
+            totals[t["cat"]] = totals.get(t["cat"], 0.0) - t["amount"]
+    return {cat: round(value, 2) for cat, value in totals.items()}
+
+
+def month_category_totals(user_id: int, txns: list[dict] | None = None) -> dict[str, float]:
+    txns = all_transactions(user_id) if txns is None else txns
+    month = current_month(txns)
+    return category_totals(txns, month) if month else {}
+
+
+def budget_status(user_id: int, txns: list[dict] | None = None) -> list[dict]:
+    """This month's spending against each budget, from every source."""
     budgets = db.execute("SELECT category, amount FROM user_budgets WHERE user_id=%s", (user_id,), fetch=True) or []
-    spent = latest_category_totals(user_id)
+    if not budgets:
+        return []
+    txns = all_transactions(user_id) if txns is None else txns
+    month = current_month(txns)
+    spent = category_totals(txns, month) if month else {}
     status = []
     for row in budgets:
         limit = float(row["amount"] or 0)
@@ -110,7 +244,7 @@ def budget_status(user_id: int) -> list[dict]:
             continue
         used = float(spent.get(row["category"], 0) or 0)
         status.append({"category": row["category"], "limit": limit, "spent": round(used, 2),
-                       "pct": round(used / limit * 100) if limit else 0})
+                       "pct": round(used / limit * 100) if limit else 0, "month": month})
     return sorted(status, key=lambda s: -s["pct"])
 
 
@@ -124,24 +258,29 @@ def _inr(value) -> str:
 def financial_context(user_id: int) -> str:
     """Plain-text snapshot of the user's saved finances for the AI prompt."""
     lines: list[str] = []
+    txns = all_transactions(user_id)
     statements = _statements(user_id, limit=1)
     if statements:
         s = statements[0]
+        if s.get("period_end"):
+            when = f"{s['period_start'].strftime('%d %b %Y')} to {s['period_end'].strftime('%d %b %Y')}"
+        else:
+            when = f"uploaded {s['uploaded_at'].strftime('%d %b %Y')}" if s.get("uploaded_at") else "date unknown"
         lines.append(
-            f"Latest bank statement ({s.get('period_label') or 'uploaded'}, "
-            f"{s['uploaded_at'].strftime('%d %b %Y') if s.get('uploaded_at') else 'date unknown'}): "
+            f"Latest bank statement ({s.get('period_label') or 'uploaded'}, {when}): "
             f"credits {_inr(s.get('total_income'))}, debits {_inr(s.get('total_expense'))}."
         )
-        top = sorted(latest_category_totals(user_id).items(), key=lambda kv: -kv[1])[:6]
-        if top:
-            lines.append("Top spending categories: " + ", ".join(f"{k} {_inr(v)}" for k, v in top) + ".")
-    trend = monthly_totals(user_id, months=3)
+    month = current_month(txns)
+    top = sorted(category_totals(txns, month).items(), key=lambda kv: -kv[1])[:6] if month else []
+    if top:
+        lines.append(f"Top spending categories in {month}: " + ", ".join(f"{k} {_inr(v)}" for k, v in top) + ".")
+    trend = monthly_totals(user_id, months=3, txns=txns)
     if len(trend) > 1:
         lines.append("Recent months (income/expense): " + "; ".join(
             f"{m['month']} {_inr(m['income'])}/{_inr(m['expense'])}" for m in trend) + ".")
-    budgets = budget_status(user_id)
+    budgets = budget_status(user_id, txns)
     if budgets:
-        lines.append("Budgets (spent of limit): " + ", ".join(
+        lines.append(f"Budgets for {budgets[0].get('month') or 'this month'} (spent of limit): " + ", ".join(
             f"{b['category']} {_inr(b['spent'])} of {_inr(b['limit'])} ({b['pct']}%)" for b in budgets[:8]) + ".")
     nw = db.execute(
         "SELECT entry_type, category, name, current_value, raw_meta FROM assets_liabilities WHERE user_id=%s",
@@ -171,43 +310,142 @@ def financial_context(user_id: int) -> str:
 
 
 # ── Transactions across statements ──────────────────────────────────────────
-def all_transactions(user_id: int) -> list[dict]:
-    """Every saved transaction once (statements overlap), oldest first.
+# Merged transactions are kept in memory for a short while, because one page
+# asks for them many times. They stay in this process only (statements are
+# encrypted everywhere else) and are reused only while a cheap check of the
+# stored rows shows that nothing changed, so no write has to clear them.
+_merged: "OrderedDict[int, tuple[tuple, list[dict]]]" = OrderedDict()
+_merged_lock = threading.Lock()
+MAX_CACHED_ROWS = 150_000
 
-    Each item: {date, desc, amount (signed), cat}.
+
+def _stamp(user_id: int) -> tuple | None:
+    """Changes whenever any saved transaction of this person changes."""
+    try:
+        statements = db.execute(
+            f"SELECT id, CRC32(transactions_json) AS crc FROM user_statements WHERE user_id=%s {LATEST_FIRST} LIMIT %s",
+            (user_id, KEEP_STATEMENTS), fetch=True) or []
+        manual = db.execute(
+            "SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS newest, COALESCE(BIT_XOR(CRC32(CONCAT_WS('|', id, txn_date,"
+            " description, amount, category, source, ref))), 0) AS crc FROM manual_transactions WHERE user_id=%s",
+            (user_id,), fetch=True) or []
+        return (tuple((r["id"], r["crc"]) for r in statements),
+                tuple((r["n"], r["newest"], r["crc"]) for r in manual))
+    except Exception:  # older schema or a test double: just don't cache
+        return None
+
+
+def all_transactions(user_id: int) -> list[dict]:
+    """Every saved transaction once, oldest first.
+
+    Each item: {date, desc, amount (signed), cat, source}.
     """
-    seen: set[tuple] = set()
+    stamp = _stamp(user_id)
+    if stamp is not None:
+        with _merged_lock:
+            hit = _merged.get(user_id)
+            if hit and hit[0] == stamp:
+                _merged.move_to_end(user_id)
+                return [dict(t) for t in hit[1]]
+    txns = _merge_transactions(user_id)
+    if stamp is not None and len(txns) <= MAX_CACHED_ROWS:
+        with _merged_lock:
+            _merged[user_id] = (stamp, txns)
+            _merged.move_to_end(user_id)
+            while sum(len(rows) for _, rows in _merged.values()) > MAX_CACHED_ROWS:
+                _merged.popitem(last=False)
+        return [dict(t) for t in txns]
+    return txns
+
+
+def _merge_transactions(user_id: int) -> list[dict]:
     out: list[dict] = []
+    counted: Counter = Counter()
     for row in _statements(user_id):
-        fallback_year = (row.get("uploaded_at") or datetime.now()).year
+        # Statements can overlap, so a row already taken from another statement
+        # is skipped. Two equal rows inside one statement are two payments (two
+        # ₹20 teas on the same day) and both count.
+        in_this: Counter = Counter()
         for txn in _transactions(row):
-            when = parse_txn_date(txn.get("date"), fallback_year)
+            when = statement_txn_date(txn.get("date"), row.get("uploaded_at"))
             if when is None:
                 continue
             amount = _signed_amount(txn)
+            if not amount:
+                continue
             desc = str(txn.get("desc") or txn.get("description") or "").strip()
             key = (when.isoformat(), desc[:60], round(amount, 2))
-            if key in seen or not amount:
+            in_this[key] += 1
+            if in_this[key] <= counted[key]:
                 continue
-            seen.add(key)
             out.append({"date": when, "desc": desc, "amount": amount, "cat": str(txn.get("cat") or "Others"),
                         "source": "statement"})
-    # SMS, receipts, manual and e-mail-alert rows. A row the statement already
-    # has (same amount within a day) is the same payment: count it once.
-    on_statement = {(t["date"].toordinal() + shift, round(t["amount"], 2)) for t in out for shift in (-1, 0, 1)}
-    for row in _manual_rows(user_id):
-        amount = round(float(row["amount"]), 2)
-        if (row["txn_date"].toordinal(), amount) in on_statement:
-            continue
-        out.append({"date": row["txn_date"], "desc": row["description"], "amount": amount,
-                    "cat": row["category"] or "Others", "source": row["source"], "manual_id": row["id"]})
+        counted |= in_this
+    out.extend(_not_on_statement(_manual_rows(user_id), out))
     return sorted(out, key=lambda t: t["date"])
+
+
+AUTOMATIC = {"sms", "phone_sms", "phone_alert", "email", "alert", "receipt"}
+
+
+def _payee_words(text: str) -> set[str]:
+    return {w for w in re.split(r"[^a-z]+", (text or "").lower())
+            if len(w) >= 3 and w not in _NOISE and w not in _PLAIN_WORDS}
+
+
+def _not_on_statement(manual: list[dict], statement: list[dict]) -> list[dict]:
+    """SMS, receipt, e-mail and hand-typed rows that no statement row already covers.
+
+    A statement row covers at most one of them: the same amount within a day,
+    and the same bank reference or payee. A hand-typed entry is dropped only
+    when its name matches too; a plain "₹500" on the statement never hides it."""
+    by_amount: dict[float, list[dict]] = {}
+    for t in statement:
+        by_amount.setdefault(round(t["amount"], 2), []).append(t)
+    used: set[int] = set()
+    pending = []
+    for row in manual:
+        ref = re.sub(r"\D", "", str(row.get("ref") or ""))
+        pending.append((row, round(float(row["amount"]), 2), ref if len(ref) >= 6 else "", _payee_words(row["description"])))
+
+    def score(row, ref, words, t) -> int:
+        gap = abs((t["date"] - row["txn_date"]).days)
+        if ref and ref in re.sub(r"[^\d ]", " ", t["desc"]):
+            return 3 if gap <= 3 else 0
+        if gap > 1:
+            return 0
+        theirs = _payee_words(t["desc"])
+        glued = re.sub(r"[^a-z]", "", t["desc"].lower())
+        if words and (words & theirs or any(len(w) >= 5 and w in glued for w in words)):
+            return 2
+        if row["source"] not in AUTOMATIC:
+            return 0
+        if not words or not theirs:
+            return 1  # one side has no name to compare
+        return 1 if row["source"] == "receipt" and gap == 0 else 0  # shops often trade under another name
+
+    out = []
+    covered: set[int] = set()
+    for wanted in (3, 2, 1):  # surest matches first
+        for i, (row, amount, ref, words) in enumerate(pending):
+            if i in covered:
+                continue
+            for t in by_amount.get(amount, ()):
+                if id(t) not in used and score(row, ref, words, t) == wanted:
+                    used.add(id(t))
+                    covered.add(i)
+                    break
+    for i, (row, amount, _ref, _words) in enumerate(pending):
+        if i not in covered:
+            out.append({"date": row["txn_date"], "desc": row["description"], "amount": amount,
+                        "cat": row["category"] or "Others", "source": row["source"], "manual_id": row["id"]})
+    return out
 
 
 def _manual_rows(user_id: int) -> list[dict]:
     try:
         return db.execute(
-            "SELECT id, txn_date, description, amount, category, source FROM manual_transactions "
+            "SELECT id, txn_date, description, amount, category, source, ref FROM manual_transactions "
             "WHERE user_id=%s ORDER BY txn_date DESC LIMIT 2000", (user_id,), fetch=True) or []
     except Exception:  # table not there yet (older schema)
         return []
@@ -230,24 +468,34 @@ _NOISE = {"upi", "dr", "cr", "neft", "imps", "rtgs", "pos", "ach", "nach", "by",
           "november", "december"}
 
 
+# Words bank messages use when they don't name who was paid.
+_PLAIN_WORDS = {"bank", "cash", "paid", "spend", "spent", "sms", "wdl", "withdrawal", "purchase", "yesb", "hdfc", "icici", "sbin",
+                "utib", "okaxis", "okicici", "oksbi", "okhdfcbank", "ybl", "ibl", "axl", "com"}
+
+
+# The same descriptions are looked at again on every visit, for every card on Home.
+_WORD = re.compile(r"[a-z]{3,}")
+_HINT = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(SUBSCRIPTION_HINTS, key=len, reverse=True))) + r")\b")
+_HINT_ORDER = {hint: i for i, hint in enumerate(SUBSCRIPTION_HINTS)}
+
+
+@lru_cache(maxsize=50_000)
 def merchant_of(desc: str) -> str:
-    words = [w for w in re.split(r"[^a-z]+", (desc or "").lower()) if len(w) >= 3 and w not in _NOISE]
+    words = [w for w in _WORD.findall((desc or "").lower()) if w not in _NOISE]
     return " ".join(words[:2])
 
 
+@lru_cache(maxsize=50_000)
 def _subscription_name(desc: str) -> str | None:
-    text = (desc or "").lower()
-    for hint, name in SUBSCRIPTION_HINTS.items():
-        if re.search(r"\b" + re.escape(hint) + r"\b", text):
-            return name
-    return None
+    found = _HINT.findall((desc or "").lower())
+    return SUBSCRIPTION_HINTS[min(found, key=_HINT_ORDER.__getitem__)] if found else None
 
 
-def recurring_bills(user_id: int, today: date | None = None) -> list[dict]:
+def recurring_bills(user_id: int, today: date | None = None, txns: list[dict] | None = None) -> list[dict]:
     """Debits that repeat every month (or are known subscriptions), with the next due date."""
     today = today or date.today()
     groups: dict[str, list[dict]] = {}
-    for txn in all_transactions(user_id):
+    for txn in all_transactions(user_id) if txns is None else txns:
         if txn["amount"] >= 0:
             continue
         name = _subscription_name(txn["desc"])
@@ -292,23 +540,40 @@ def _days_in_month(d: date) -> int:
     return (nxt - date(d.year, d.month, 1)).days
 
 
-def spending_forecast(user_id: int) -> dict | None:
-    """'At this pace you'll spend ₹X this month', for the latest month in the data."""
-    txns = all_transactions(user_id)
-    if not txns:
+# Paid once a month: never multiplied up by "spent so far ÷ days so far".
+FIXED_CATEGORIES = {"Rent & Utilities", "Loan / EMI", "Insurance", "Investment", "Mobile & Internet", "Education"}
+
+
+def spending_forecast(user_id: int, txns: list[dict] | None = None, bills: list[dict] | None = None) -> dict | None:
+    """'You'll spend about ₹X this month', for the current month in the data.
+
+    Everyday spending continues at the same daily pace; rent, EMIs and other
+    monthly bills count once, plus any that are still due before month end."""
+    txns = all_transactions(user_id) if txns is None else txns
+    month = current_month(txns)
+    if not month:
         return None
-    last_day = max(t["date"] for t in txns)
-    month = (last_day.year, last_day.month)
-    in_month = [t for t in txns if (t["date"].year, t["date"].month) == month]
+    in_month = [t for t in txns if month_key(t["date"]) == month]
+    last_day = max(t["date"] for t in in_month)
     spent = sum(-t["amount"] for t in in_month if t["amount"] < 0)
     income = sum(t["amount"] for t in in_month if t["amount"] > 0)
     days = _days_in_month(last_day)
     elapsed = max(1, last_day.day)
-    projected = spent if elapsed >= days else spent / elapsed * days
-    prev = (month[0] - (month[1] == 1), 12 if month[1] == 1 else month[1] - 1)
-    prev_spent = sum(-t["amount"] for t in txns if (t["date"].year, t["date"].month) == prev and t["amount"] < 0)
+    bills = recurring_bills(user_id, txns=txns) if bills is None else bills
+    keys = {b["key"] for b in bills}
+    everyday = sum(-t["amount"] for t in in_month
+                   if t["amount"] < 0 and t["cat"] not in FIXED_CATEGORIES and not _is_recurring(t, keys))
+    year, number = last_day.year, last_day.month
+    previous = month_key(date(year, number, 1) - timedelta(days=1))
+    still_due = 0.0
+    for bill in bills:
+        paid = date.fromisoformat(bill["last_date"])
+        if month_key(paid) == previous and min(paid.day, days) > elapsed:
+            still_due += bill["amount"]
+    projected = spent if elapsed >= days else spent + everyday / elapsed * (days - elapsed) + still_due
+    prev_spent = sum(-t["amount"] for t in txns if month_key(t["date"]) == previous and t["amount"] < 0)
     return {
-        "month": f"{month[0]}-{month[1]:02d}",
+        "month": month,
         "spent": round(spent, 2),
         "income": round(income, 2),
         "projected": round(projected, 2),
@@ -379,6 +644,9 @@ def _week_category_change(txns: list[dict], bill_keys: set[str] | None = None) -
     Monthly bills are left out: rent landing in one week and not the other is
     not a change in habits.
     """
+    if txns:  # older rows cannot change the answer
+        since = max(t["date"] for t in txns).toordinal() - 60
+        txns = [t for t in txns if t["date"].toordinal() > since]
     if bill_keys:
         txns = [t for t in txns if not _is_recurring(t, bill_keys)]
     if not txns:
@@ -408,11 +676,11 @@ def _week_category_change(txns: list[dict], bill_keys: set[str] | None = None) -
 
 def money_pulse(user_id: int, first_name: str = "") -> dict:
     txns = all_transactions(user_id)
-    forecast = spending_forecast(user_id)
-    budgets = budget_status(user_id)
+    all_bills = recurring_bills(user_id, txns=txns)
+    forecast = spending_forecast(user_id, txns, all_bills)
+    budgets = budget_status(user_id, txns)
     limit_total = sum(b["limit"] for b in budgets)
     spent_total = sum(b["spent"] for b in budgets)
-    all_bills = recurring_bills(user_id)
     bills = [b for b in all_bills if b["days_left"] <= 10]
     goals = db.execute("SELECT name, target, saved, target_date FROM user_goals WHERE user_id=%s ORDER BY sort_order LIMIT 6",
                        (user_id,), fetch=True) or []

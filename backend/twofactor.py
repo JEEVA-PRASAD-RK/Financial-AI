@@ -24,12 +24,13 @@ import struct
 import time
 from urllib.parse import quote
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException, Request
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 from pydantic import BaseModel, Field
 
-from . import db
+from . import crypto, db
 from .auth import get_current_user
 from .config import get_jwt_secret_key
 from .limits import WindowLimiter
@@ -107,9 +108,8 @@ def qr_svg(uri: str) -> str:
 
 
 # ── Secret storage (encrypted with a key derived from the JWT secret) ──────
-def _fernet() -> Fernet:
-    key = hashlib.sha256((get_jwt_secret_key() + ":totp").encode()).digest()
-    return Fernet(base64.urlsafe_b64encode(key))
+def _fernet():
+    return crypto.keyring("totp")  # FIN_AI_DATA_KEY when set, else a key from the JWT secret
 
 
 def encrypt(secret: str) -> str:

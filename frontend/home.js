@@ -42,7 +42,8 @@
       cards: [{ kind: 'good', title: '18% less on Food & Dining', body: '₹2,150 in the last week vs ₹2,620 the week before.' }] },
     netWorth: 482000, netWorthNote: 'Up ₹12,400 this month',
     bill: { name: 'Netflix', amount: 649, days_left: 3 },
-    score: { score: 742, band: 'Good', change: null, fix_first: { part: 'emergency', gain: 48, action: 'Build it up to six months of spending.' },
+    score: { score: 742, band: 'Good', change: null, steps: [{ title: 'Get health cover', detail: 'One hospital bill can undo years of saving. Many families start with ₹5–10 lakh of cover.', gain: 54, actions: [{ label: 'How to choose', href: 'investment-detail.html?type=insurance' }] },
+        { title: 'Put aside ₹2,900 a week', detail: 'In six months that covers 6 months of spending if money stops coming in.', gain: 48, actions: [{ label: 'Plan it', href: 'calculators.html' }] }],
       parts: { savings: { points: 135, max: 150 }, emergency: { points: 72, max: 120 }, debt: { points: 110, max: 120 }, insurance: { points: 45, max: 90 }, consistency: { points: 80, max: 120 } } }
   };
 
@@ -160,23 +161,35 @@
     var card = $('score'), tone = sc.score >= 700 ? 'good' : sc.score >= 580 ? 'fair' : 'low';
     card.disabled = false;
     $('deck').setAttribute('data-score', tone);
-    card.setAttribute('aria-label', 'Finace Score ' + sc.score + ' of 900, ' + sc.band + '. Show details');
+    card.setAttribute('aria-label', sc.score === null ? 'Finace Score, not enough data yet. Show details'
+      : 'Finace Score ' + sc.score + ' of 900, ' + sc.band + '. Show details');
+    var steps = sc.steps || [], toGain = steps.reduce(function (sum, s) { return sum + s.gain; }, 0);
+    $('score-gain').textContent = toGain ? '+' + toGain + ' to gain' : '';
     $('score-parts').innerHTML = Object.keys(SCORE_NAMES).map(function (k) {
       var p = sc.parts[k];
-      return '<li><div><span>' + SCORE_NAMES[k] + '</span><span>' + p.points + '/' + p.max + '</span></div>' +
+      return '<li title="' + esc(p.detail || '') + '"><div><span>' + SCORE_NAMES[k] + '</span><span>' + p.points + '/' + p.max + '</span></div>' +
         '<span class="meter"><i style="width:' + Math.round(p.points / p.max * 100) + '%"></i></span></li>';
     }).join('');
-    var lines = [];
-    if (sc.fix_first) lines.push('<b>Fix first: ' + SCORE_NAMES[sc.fix_first.part].toLowerCase() + ', up to +' + sc.fix_first.gain + '</b><span>' + esc(sc.fix_first.action) + '</span>');
-    if (sc.change) lines.push('<span class="score-change">' + (sc.change > 0 ? 'Up ' : 'Down ') + Math.abs(sc.change) + ' since last month</span>');
-    $('score-fix').innerHTML = lines.join('');
-    $('score-fix').hidden = !lines.length;
-    playScore(sc.score);
+    $('score-steps').innerHTML = (sc.score === null ? '<li><div><b>Add a bank statement</b><p>Your income and spending start the score.</p></div><div class="step-act"><a href="dashboard.html">Add one</a></div></li>' : '') +
+      steps.map(function (s) {
+        return '<li><div><b>' + esc(s.title) + '</b><p>' + esc(s.detail) + '</p></div><span class="step-gain">+' + s.gain + '</span><div class="step-act">' +
+          s.actions.map(function (a) {
+            return a.cover ? '<button type="button" data-cover="' + esc(JSON.stringify(a.cover)) + '">' + esc(a.label) + '</button>' : '<a href="' + esc(a.href) + '">' + esc(a.label) + '</a>';
+          }).join('') + '</div></li>';
+      }).join('');
+    $('score-change').textContent = sc.change ? (sc.change > 0 ? 'Up ' : 'Down ') + Math.abs(sc.change) + ' since last month' : '';
+    if (sc.score === null) $('score-num').textContent = '—'; else playScore(sc.score);
   }
   $('score').addEventListener('click', function () {
     var open = this.getAttribute('aria-expanded') !== 'true';
     this.setAttribute('aria-expanded', String(open));
     $('score-more').classList.toggle('on', open);
+  });
+  $('score-steps').addEventListener('click', function (event) {
+    var button = event.target.closest('button[data-cover]');
+    if (!button) return;
+    button.disabled = true;
+    post('/score/cover', JSON.parse(button.dataset.cover)).then(renderScore).catch(function () { button.disabled = false; });
   });
 
   /* ── Streak and weekly challenge ───────────────────── */
@@ -189,6 +202,7 @@
       return;
     }
     $('streak-title').textContent = s.current > 0 ? s.current + '-day streak' : 'No streak yet';
+    // "28 Oct to 30 Nov" without a statement: those days are skipped, not won.
     $('streak-note').textContent = s.lag_days > 1 ? 'As of ' + window.finaceEngage.dayLabel(s.as_of) + ', add newer data'
       : s.status === 'frozen' ? 'A streak freeze saved it'
       : 'Stay under ' + inr(s.allowance) + ' a day';
@@ -196,7 +210,7 @@
     if (!last.length) return;
     days.hidden = false;
     days.setAttribute('role', 'img');
-    days.setAttribute('aria-label', last.filter(function (d) { return d.state !== 'over'; }).length + ' of the last ' + last.length + ' days inside budget');
+    days.setAttribute('aria-label', last.filter(function (d) { return d.state === 'under' || d.state === 'frozen'; }).length + ' of the last ' + last.length + ' days inside budget');
     days.innerHTML = last.map(function (d) { return '<i class="' + esc(d.state) + '"></i>'; }).join('');
   }
   function renderChallenge(ch) {
@@ -314,7 +328,7 @@
     if (!visible.length) {
       var empty = document.createElement('li');
       empty.className = 'notif-pop-empty';
-      empty.textContent = currentUser ? 'No alerts yet. Open Notifications to generate this month’s reminders.' : 'Sign in to see your alerts.';
+      empty.textContent = currentUser ? 'No alerts right now.' : 'Sign in to see your alerts.';
       list.appendChild(empty);
       return;
     }
@@ -442,7 +456,8 @@
       server.forEach(function (n) { ids[n.id] = true; });
       var all = readStoredNotifications();
       var others = all.filter(function (n) { return !isCurrentUsersNotification(n); });
-      var localOnly = all.filter(function (n) { return isCurrentUsersNotification(n) && !ids[n.id]; });
+      // Reminders come from the server: one it no longer has belongs to a deleted loan or a past month.
+      var localOnly = all.filter(function (n) { return isCurrentUsersNotification(n) && n.type === 'nw_update' && !ids[n.id]; });
       try { localStorage.setItem(NOTIFICATION_STORAGE_KEY, JSON.stringify(others.concat(server, localOnly))); } catch (_) {}
       refreshNotificationPopover();
     }).catch(function () {});

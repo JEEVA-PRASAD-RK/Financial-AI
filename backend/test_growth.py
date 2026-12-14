@@ -1,4 +1,5 @@
 """Bills, forecast, goal plans, pulse cards, two-factor codes and the PDF report."""
+from backend import no_real_db  # noqa: F401  (must come first)
 import json
 import unittest
 from datetime import date, datetime
@@ -65,7 +66,8 @@ class InsightTests(unittest.TestCase):
         self.assertEqual(f["day"], 15)
         spent = 649 + 2400 + 600 + 22000 + 900
         self.assertEqual(f["spent"], spent)
-        self.assertEqual(f["projected"], round(spent / 15 * 30, 2))
+        # Food goes on at the same pace; rent and Netflix are paid once a month.
+        self.assertEqual(f["projected"], round(spent + (2400 + 600 + 900) / 15 * 15, 2))
         self.assertEqual(f["last_month"], 649 + 22000 + 9999)
 
     def test_pulse_has_cards(self):

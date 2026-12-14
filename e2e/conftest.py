@@ -74,7 +74,9 @@ def account():
     user_id = db.execute("INSERT INTO users (full_name, email, dob, password_hash, is_verified) VALUES (%s,%s,%s,%s,1)",
                          ("Eva Tester", email, "1995-01-01", hashed))
     yield {"id": user_id, "email": email, "password": password}
-    db.execute("DELETE FROM users WHERE id=%s", (user_id,))
+    from backend.features import erase_user
+    erase_user(user_id, email)  # the same clean-up as "Delete account", so nothing is left behind
+    db.execute("DELETE FROM user_events WHERE user_id=%s", (user_id,))
 
 
 @pytest.fixture()
@@ -87,6 +89,12 @@ def console_errors(page):
 
 @pytest.fixture()
 def signed_in(page, web, account):
+    # Every test signs in again; start each with a clean count so the sign-in limit doesn't stop the run.
+    import hashlib
+    from backend import db
+    known = [account["email"], f"{account['email']}|127.0.0.1", "127.0.0.1"]
+    db.execute("DELETE FROM auth_rate_limits WHERE scope LIKE 'login%%' AND subject_hash IN (%s,%s,%s)",
+               tuple(hashlib.sha256(k.encode()).hexdigest() for k in known))
     page.goto(f"{web}/auth.html")
     page.evaluate("try { localStorage.setItem('finace_cookie_consent', JSON.stringify({version: 1})) } catch (e) {}")
     if page.locator("#reveal-toggle").is_visible():

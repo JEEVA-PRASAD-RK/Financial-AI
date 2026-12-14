@@ -20,6 +20,7 @@ import sys
 import os
 import argparse
 import json
+from datetime import date
 from pathlib import Path
 from dataclasses import dataclass, asdict
 from typing import Optional
@@ -43,34 +44,56 @@ class Transaction:
 
 # ─────────────────────────── CATEGORISATION ──────────────────────────────────
 
-CATEGORY_RULES = [
-    (r"salary|payroll|ctc|stipend|fellowship|wage|hike|increment|eternal\s*limited", "Salary / Income"),
-    (r"zomato|swiggy|food|restaurant|cafe|hotel|biryani|pizza|dine|eat|mess|canteen|tiffin|bakery|tea\s*lion|ambi\s*hotel|mangos|karupatti|avenue\s*food|street\s*of\s*arabia|pizza\s*hut|udankudi|dominos|domino|saheera\s*foo|as\s*saheera", "Food & Dining"),
-    (r"petrol|fuel|diesel|bpcl|hpcl|iocl|petrol\s*bunk|bp\s*petrol|bheru\s*elec", "Fuel & Energy"),
-    (r"ola|uber|rapido|metro|bus|train|irctc|railway|flight|airline|cab|auto|paytm\s*travel", "Transport"),
-    (r"netflix|prime|spotify|hotstar|zee5|youtube|movie|cinema|pvr|inox|game|steam|apple\s*media", "Entertainment"),
-    (r"apollo|pharmeasy|1mg|medplus|pharmacy|hospital|clinic|doctor|lab|diagnostic|medicine|health", "Healthcare"),
-    (r"airtel|jio|bsnl|\bvi\b|vodafone|tata\s*sky|dth|recharge|mobile\s*bill|broadband|internet|google\s*india\s*digital", "Mobile & Internet"),
-    (r"rent|electricity|water\s*bill|gas\s*bill|maintenance|society|flat|landlord|sms.chg|amc.chg|atm.amc", "Rent & Utilities"),
-    (r"amazon|flipkart|myntra|meesho|nykaa|ajio|store|mart|supermarket|grocer|big\s*bazaar|cotton\s*house|ecom.uni|unipinindia|ecom-uni", "Shopping"),
-    (r"emi|loan|finance|lendingkart|mpokket|krazybee|navi\s*lim|l.?t\s*fin|bajaj\s*fin|nach|ecs|samukh|l\s*and\s*t", "Loan / EMI"),
-    (r"sip|mutual\s*fund|zerodha|groww|upstox|invest|nse|bse|share|stock|demat|\bfd\b|fixed\s*deposit|\brd\b|recurring", "Investment"),
-    (r"insurance|lic|policy|premium|irdai", "Insurance"),
-    (r"school|college|university|course|tuition|exam\s*fee|jeppiaar|library|exam\s*cell", "Education"),
-    (r"atm.wdl|atm.wd|atm\s*withdrawal|atm_amc|atl/|atm.nfs|atm.cash|cash\s*withdrawal|cash\s*deposit|cdm|tran\s*date.*atm|bna.*chennai|bnasemmancherry|chrg.atm|chrg.pos", "Cash / ATM"),
-    (r"interest\s*cr|interest\s*credit|savings\s*interest|monthly\s*savings|int\.pd|credit\s*interest", "Interest Income"),
-    (r"npci\s*cr|post\s*matri|festival\s*allow|festival\s*allowance", "Income / Receipts"),
-    (r"neft|rtgs|imps|fund\s*transfer|self\s*transfer|ift/|bank\s*transfer", "Bank Transfer"),
-    (r"tax|gst|tds|income\s*tax|it\s*dept|government|govt", "Tax / Government"),
-    (r"refund|cashback|reward|bonus|rebate", "Refund / Cashback"),
-    (r"google\s*pay|gpay|phonepe|paytm\b|bhim|upi", "UPI Payment"),
-    (r"slice|mobiler", "Loan / EMI"),
+# (category, distinctive names, whole words). A distinctive name counts anywhere,
+# even glued to other text ("SWIGGYLTD", "IRCTCAPP"). A whole word must stand
+# alone: "ctc" must not match IRCTC, nor "emi" PREMIUM, nor "tea" TEAM. The first
+# rule that fits wins, so the more specific ones come first.
+_RULES = [
+    ("Salary / Income", r"payroll|stipend|fellowship|eternal\s*limited", r"salary|salaries|sal\s*cr(?:edit)?|ctc|wages?|hike|increment"),
+    ("Insurance", r"insurance|irdai|policybazaar|acko|star\s*health|hdfc\s*life|icici\s*pru|sbi\s*life|max\s*life", r"lic|policy|premium"),
+    ("Investment", r"mutual\s*fund|zerodha|groww|upstox|angel\s*one|kuvera|smallcase|coinswitch|coindcx|demat|fixed\s*deposit|recurring\s*deposit|indian\s*clearing\s*corp",
+     r"sip|invest(?:ment|ments|ing)?|nse|bse|shares?|stocks?|fd|rd\s*(?:a/?c|instal\w*)|ppf|nps"),
+    ("Entertainment", r"netflix|spotify|hotstar|youtube|sonyliv|bookmyshow|apple\s*media|prime\s*video|amazon\s*prime|cinepolis",
+     r"prime|zee5|movies?|cinemas?|pvr|inox|games?|gaming|steam|concert|theatre|theater|multiplex"),
+    ("Food & Dining", r"zomato|swiggy|starbucks|mcdonald|dominos|domino|burger\s*king|restaurant|biryani|bakery|chai\s*point|chaayos|barista|cafe\s*coffee|haldiram|"
+                      r"saravana\s*bhavan|tea\s*lion|ambi\s*hotel|karupatti|avenue\s*food|street\s*of\s*arabia|pizza\s*hut|udankudi|saheera|eatclub|eatfit|behrouz|faasos",
+     r"foods?|cafe|coffees?|hotel|kfc|pizzas?|dine|dining|eat|eats|mess|canteen|tiffins?|tea|teas|chai|chais|juice|snacks?|lunch|dinner|breakfast|mangos?|idli|dosa|bhavan|sweets?|ice\s*creams?"),
+    ("Shopping", r"blinkit|grofers|zepto|bigbasket|big\s*basket|jiomart|dunzo|instamart|dmart|avenue\s*supermart|flipkart|myntra|meesho|nykaa|decathlon|tanishq|taneira|"
+                 r"croma|reliance\s*(?:retail|digital|trends|fresh|smart)|westside|pantaloons|lifestyle\s*int|shoppers\s*stop|big\s*bazaar|cotton\s*house|ikea|lenskart|"
+                 r"firstcry|ekart|supermarket|hypermarket|grocer|unipinindia|ecom.uni",
+     r"amazon|ajio|h\s*&\s*m|zara|zudio|max\s*fashion|stores?|mart|mall|shopping|clothes|shoes|shirts?|vegetables?|milk|kirana|rice|atta|dal|fruits?|groceries"),
+    ("Fuel & Energy", r"indian\s*oil|bharat\s*petro|hindustan\s*petro|petrol|bheru\s*elec", r"fuel|diesel|bpcl|hpcl|iocl|cng|petroleum|ev\s*charging"),
+    ("Transport", r"irctc|indian\s*railway|railway|rapido|redbus|abhibus|makemytrip|goibibo|cleartrip|ixigo|indigo\s*air|interglobe|air\s*india|airline|fastag|namma\s*yatri|paytm\s*travel|blusmart",
+     r"ola|olacabs|uber|metro|bmtc|mtc|ksrtc|tnstc|bus|buses|trains?|flights?|cabs?|auto|taxi|toll|parking"),
+    ("Healthcare", r"pharmeasy|netmeds|medplus|pharmacy|pharma\b|hospital|clinic|diagnostic|practo|cult\.?fit|thyrocare",
+     r"apollo|1mg|doctor|dr\.\s*\w+|labs?|medicines?|medicals?|health|healthcare|dental|dentist|gym"),
+    ("Rent & Utilities", r"electricity|bescom|tangedco|tneb|mahadiscom|msedcl|adani\s*elec|tata\s*power|torrent\s*power|bses|water\s*bill|gas\s*bill|indane|hp\s*gas|bharat\s*gas|"
+                         r"mahanagar\s*gas|landlord|house\s*owner|sms.chg|amc.chg|atm.amc|nobroker",
+     r"rent|rental|maintenance|society|flat|lpg|bwssb"),
+    ("Mobile & Internet", r"airtel|bsnl|vodafone|tata\s*sky|tata\s*play|recharge|mobile\s*bill|broadband|act\s*fibernet|google\s*india\s*digital|google\s*cloud",
+     r"jio|jiofiber|vi|dth|internet(?!\s*banking)|wifi|postpaid|prepaid"),
+    ("Loan / EMI", r"lendingkart|mpokket|krazybee|northarc|northern\s*arc|navi\s*lim|l.?t\s*fin|bajaj\s*fin|kreditbee|moneyview|samukh|mobiler",
+     r"emis?|loans?|finance|finserv|nach|ecs|l\s*and\s*t|slice"),
+    ("Education", r"school|college|university|tuition|exam\s*fee|jeppiaar|library|exam\s*cell|udemy|coursera|byju|unacademy", r"courses?|fees"),
+    ("Cash / ATM", r"atm.wdl|atm.wd|atm\s*withdrawal|atl/|atm.nfs|atm.cash|cash\s*withdrawal|cash\s*deposit|tran\s*date.*atm|bna.*chennai|bnasemmancherry|chrg.atm|chrg.pos", r"cdm|atm"),
+    ("Interest Income", r"interest\s*cr|interest\s*credit|savings\s*interest|monthly\s*savings|int\.pd|credit\s*interest", r""),
+    ("Income / Receipts", r"npci\s*cr|post\s*matri|festival\s*allow", r"dividends?"),
+    ("Refund / Cashback", r"cashback|cash\s*back", r"refund(?:ed)?|rewards?|bonus|rebate"),
+    ("Bank Transfer", r"fund\s*transfer|self\s*transfer|bank\s*transfer", r"neft|rtgs|imps|ift"),
+    ("Tax / Government", r"income\s*tax|it\s*dept|government|passport\s*seva", r"tax|gst|tds|govt|challan"),
+    ("UPI Payment", r"google\s*pay|phonepe", r"gpay|paytm|bhim|upi"),
 ]
+# Letters on either side break a whole word; digits, "/", "_" and "@" don't.
+CATEGORY_RULES = [
+    (re.compile("|".join(p for p in (names, rf"(?<![a-z])(?:{words})(?![a-z])" if words else "") if p)), category)
+    for category, names, words in _RULES
+]
+
 
 def categorise(text: str) -> str:
     t = text.lower()
     for pattern, category in CATEGORY_RULES:
-        if re.search(pattern, t):
+        if pattern.search(t):
             return category
     return "Others"
 
@@ -79,7 +102,7 @@ def categorise(text: str) -> str:
 def parse_amount(text) -> float:
     if not text or str(text).strip() in ("-", "", "Nil", "nil", "N/A", "None", "nan"):
         return 0.0
-    cleaned = re.sub(r"[₹,\s]", "", str(text))
+    cleaned = re.sub(r"[₹,\s]", "", str(text)).replace("−", "-")
     cleaned = re.sub(r"(?i)(cr|dr)\s*$", "", cleaned).strip()
     cleaned = re.sub(r"^INR\s*", "", cleaned, flags=re.IGNORECASE)
     try:
@@ -164,12 +187,22 @@ def norm_date(raw: str) -> str:
             return f"{a}-{b}-{c}"
     return raw
 
+def _real_date(value: str) -> bool:
+    try:
+        date.fromisoformat(value)
+        return True
+    except ValueError:
+        return False
+
 AMOUNT_PAT = re.compile(r"[\d,]+\.\d{2}")
 
 # ─────────────────────────── BANK DETECTOR ───────────────────────────────────
 
 def detect_bank(text: str, fname: str) -> str:
     t, f = text[:3000].lower(), fname.lower()
+    # Slice rows name the other side's bank ("IDIB000…", "IDFB0…"), so look for Slice itself first.
+    if "slice.bank.in" in text.lower() or "slice small finance bank" in text.lower():
+        return "Slice (Small Finance Bank)"
     if "paytm" in f:                                       return "Paytm UPI"
     if "slice" in f:                                       return "Slice (Small Finance Bank)"
     if "canara" in t or "canara" in f:                     return "Canara Bank"
@@ -188,7 +221,6 @@ def detect_bank(text: str, fname: str) -> str:
 def extract_holder(text: str) -> str:
     patterns = [
         r"(?:account\s*holder\s*name|customer\s*name)\s*[:\-]?\s*([A-Z][A-Za-z\s\.]{2,35})",
-        r"^(T\s+PRAGADEESH|T\s+Pragadeesh|Prithvirajan\s*\.|REJU\s+V|R\s*K\s+Jeevaprasad|Deepak\s+K)",
         r"mr\.?\s+([A-Z][A-Za-z\s\.]{2,30})\b",
     ]
     for p in patterns:
@@ -541,8 +573,10 @@ def parse_indian_bank_pdf(pdf_path: str) -> list[Transaction]:
 
 # ─────────────────────────── TEXT FALLBACK ───────────────────────────────────
 
+# Paise are required, or any number would count, except after a ₹ sign: "₹379" is money.
 AMOUNT_TOKEN = re.compile(
-    r"(?<![\w/.\-:])(?:₹\s*)?[-+]?(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d{1,7})\.\d{2}(?:\s*(?:Cr|Dr)\b)?(?![\w/\-:])",
+    r"(?<![\w/.\-:])[-+−]?₹\s*[-+]?\d[\d,]*(?:\.\d{1,2})?(?:\s*(?:Cr|Dr)\b)?(?![\w/:])"
+    r"|(?<![\w/.\-:])[-+]?(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+|\d{1,7})\.\d{2}(?:\s*(?:Cr|Dr)\b)?(?![\w/\-:])",
     re.I,
 )
 
@@ -675,6 +709,8 @@ def parse_text_lines(text: str) -> list[Transaction]:
     delimited = parse_delimited(text)
     if len(delimited) >= 1:
         return delimited
+    # Narrow columns in a PDF can run together: "02/02/2026UPI/SWIGGY".
+    text = re.sub(r"^(\s*\d{1,2}[/-]\d{1,2}[/-]\d{4})(?=[A-Za-z])", r"\1 ", text, flags=re.M)
     txns = []
     lines = [l.strip() for l in text.split("\n") if l.strip()]
     i = 0
@@ -707,33 +743,32 @@ def ocr_pdf(pdf_path: str) -> str:
 
 # ─────────────────────────── SLICE PARSER ────────────────────────────────────
 
+# One row: "02 Jan '26 UPI-Debit-1234…-Navi Bill Pay 20260102000000001 -₹379 ₹621.00":
+# date, details, reference, the payment (whole rupees have no ".00"; money in has
+# no sign) and the balance after it.
+SLICE_ROW = re.compile(
+    r"^\s*(\d{1,2}\s+[A-Za-z]{3}\s+'?\d{2,4})\s+(\S.*?)\s+\d{13,}\s+"
+    r"([+\-−]?)\s*₹\s*([\d,]+(?:\.\d{1,2})?)\s+[\-−]?₹\s*([\d,]+(?:\.\d{1,2})?)\s*$", re.M)
+
+
 def parse_slice(text: str) -> list[Transaction]:
     txns = []
-    pat = re.compile(
-        r"(\d{2}\s+[A-Za-z]{3}\s+'?\d{2})\s+"
-        r"(.+?)\s+"
-        r"\d{13,}\s+"
-        r"([+\-]₹[\d,]+(?:\.\d{2})?)\s+"
-        r"(₹[\d,]+(?:\.\d{2})?)",
-        re.DOTALL,
-    )
-    for m in pat.finditer(text):
-        date_raw, desc, amt_str, bal_str = m.groups()
-        sign  = -1 if amt_str.startswith("-") else 1
-        amt   = parse_amount(re.sub(r"[+\-₹,]", "", amt_str))
-        bal   = parse_amount(re.sub(r"[₹,]", "", bal_str))
-        debit = amt if sign == -1 else 0.0
-        cred  = amt if sign ==  1 else 0.0
-        desc  = re.sub(r"\s+", " ", desc).strip()[:160]
+    rows = list(SLICE_ROW.finditer(text))
+    for row, after in zip(rows, rows[1:] + [None]):
+        date_raw, desc, sign, amount, balance = row.groups()
+        # The lines below a row carry on its details ("…navircbp.recharge@icici").
+        more = text[row.end():after.start() if after else len(text)]
+        more = re.split(r"Need help\?|Generated on", more)[0]
+        value = parse_amount(amount)
+        debit = value if sign in ("-", "−") else 0.0
+        desc = re.sub(r"\s+", " ", desc).strip()[:160]
         txns.append(Transaction(
             date=norm_date(date_raw), description=desc,
-            debit=debit, credit=cred, balance=bal,
-            txn_type="DEBIT" if debit > 0 else "CREDIT",
-            category=categorise(desc),
+            debit=debit, credit=0.0 if debit else value, balance=parse_amount(balance),
+            txn_type="DEBIT" if debit else "CREDIT",
+            category=categorise(f"{desc} {more}"),
         ))
-    if len(txns) < 3:
-        txns = parse_text_lines(text)
-    return txns
+    return txns or parse_text_lines(text)
 
 # ─────────────────────────── PAYTM PARSER ────────────────────────────────────
 
@@ -1016,15 +1051,17 @@ def parse_pdf(pdf_path: str) -> list[Transaction]:
 
     all_txns = reconcile_with_balance(all_txns)
 
-    # Deduplicate
-    seen: dict = {}
+    # The same row read twice has the same running balance. Two equal payments
+    # (two ₹20 teas on one day) have different balances, so both stay. Without
+    # a balance there is no way to tell, and rows are kept as printed.
+    seen: set = set()
     unique = []
     for t in all_txns:
-        k = (t.date, t.description[:60], round(t.debit, 2), round(t.credit, 2))
-        count = seen.get(k, 0)
-        seen[k] = count + 1
-        if count == 0:
-            unique.append(t)
+        k = (t.date, t.description[:60], round(t.debit, 2), round(t.credit, 2), round(t.balance, 2))
+        if t.balance and k in seen:
+            continue
+        seen.add(k)
+        unique.append(t)
 
     # Filter junk
     SKIP_DESC = re.compile(
@@ -1039,6 +1076,8 @@ def parse_pdf(pdf_path: str) -> list[Transaction]:
             continue
         if len(t.description.strip()) < 2:
             continue
+        if not _real_date(t.date):  # "31 Feb" is a misread: the row above is closest
+            t.date = clean[-1].date if clean else ""
         t.bank = bank
         t.account_holder = holder
         t.source_file = path.name
@@ -1166,6 +1205,44 @@ if __name__ == "__main__":
 
 # ─────────────────────────── FASTAPI INTEGRATION ─────────────────────────────
 
+PASSWORD_HEADER = "X-Pdf-Password"  # tells the page to ask for the PDF's password
+
+
+class PdfLocked(Exception):
+    """The PDF needs a password ("required"), or the one given is wrong ("wrong")."""
+
+
+def unlock_pdf(data: bytes, password: str = "") -> bytes:
+    """The PDF without its password. Banks lock statements with a date of birth
+    or account number. The password is used here once and never stored."""
+    from pypdf import PdfReader, PdfWriter
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if not reader.is_encrypted:
+            return data
+        if not reader.decrypt(password or ""):
+            raise PdfLocked("wrong" if password else "required")
+        out = io.BytesIO()
+        PdfWriter(clone_from=reader).write(out)
+        return out.getvalue()
+    except PdfLocked:
+        raise
+    except Exception:
+        return data  # damaged or unusual: let the statement reader try it
+
+
+def pdf_locked_error(locked: PdfLocked):
+    from fastapi import HTTPException
+    wrong = str(locked) == "wrong"
+    return HTTPException(422, "That password didn't open this PDF. Check it and try again." if wrong
+                         else "This PDF is locked. Enter its password to read it.", headers={PASSWORD_HEADER: str(locked)})
+
+
+def page_count(pdf_path: str) -> int:
+    with pdfplumber.open(pdf_path) as pdf:
+        return len(pdf.pages)
+
+
 def parse_bank_pdf_to_finace_format(pdf_path: str) -> dict:
     """
     Parse a bank PDF and return in Finace dashboard format:
@@ -1191,7 +1268,7 @@ def parse_bank_pdf_to_finace_format(pdf_path: str) -> dict:
         "total_income":      total_income,
         "total_expense":     total_expense,
         "transaction_count": len(transactions),
-        "pages_processed":   len(transactions),
+        "pages_processed":   page_count(pdf_path),
     }
 
 
@@ -1221,7 +1298,7 @@ def get_fastapi_router():
             return result
 
         @router.post("/statement/parse-ocr")
-        async def parse_ocr(file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
+        async def parse_ocr(file: UploadFile = File(...), password: str = Form("", max_length=128), current_user: dict = Depends(get_current_user)):
             if not (file.filename or "").lower().endswith(".pdf"):
                 raise HTTPException(400, "Only PDF bank statements are supported. Paste CSV/TXT content instead.")
             data = await file.read(max_pdf_bytes + 1)
@@ -1229,6 +1306,10 @@ def get_fastapi_router():
                 raise HTTPException(413, "Statements can be up to 10 MB.")
             if not data.startswith(b"%PDF"):
                 raise HTTPException(400, "That file is not a valid PDF.")
+            try:
+                data = await run_in_threadpool(unlock_pdf, data, password)
+            except PdfLocked as locked:
+                raise pdf_locked_error(locked) from None
             with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
                 tmp.write(data)
                 tmp_path = tmp.name

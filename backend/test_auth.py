@@ -1,3 +1,4 @@
+from backend import no_real_db  # noqa: F401  (must come first)
 import asyncio
 import calendar
 import sys
@@ -8,9 +9,9 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
-from fastapi import HTTPException
+import jwt
+from fastapi import BackgroundTasks, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials
-from jose import jwt
 from httpx import ASGITransport, AsyncClient
 from starlette.requests import Request
 
@@ -242,6 +243,28 @@ def mailer_mock(side_effect=None):
     return mailer
 
 
+def run_register(*args, request=None):
+    """Call /register and then run what it leaves for after the reply."""
+    tasks, response = BackgroundTasks(), Response()
+
+    async def go():
+        result = await main.register(request or test_request(), response, tasks, *args,
+                                     ref="", consent="on", cf_turnstile_response="")
+        await tasks()
+        return result
+    return asyncio.run(go())
+
+
+def run_with_tasks(route, *args):
+    tasks = BackgroundTasks()
+
+    async def go():
+        result = await route(test_request(), tasks, *args)
+        await tasks()
+        return result
+    return asyncio.run(go())
+
+
 class AuthFlowTests(unittest.TestCase):
     def setUp(self):
         self.user = {
@@ -257,7 +280,7 @@ class AuthFlowTests(unittest.TestCase):
         for _ in range(20):
             self.assertRegex(main.gen_otp(), r"^\d{6}$")
 
-    def test_registration_commits_only_after_mail_delivery(self):
+    def test_registration_saves_the_account_and_sends_a_code(self):
         conn = FakeTransactionConnection()
         mailer = mailer_mock()
         with (
@@ -265,29 +288,31 @@ class AuthFlowTests(unittest.TestCase):
             patch.object(db, "_open", return_value=conn),
             patch.object(main, "_enforce_auth_rate_limit"),
         ):
-            result = asyncio.run(main.register(
-                test_request(), "A User", "Test.User@gmail.com ", "1990-01-01", "Teal-Harbor-2931", ref="", consent="on", cf_turnstile_response=""
-            ))
+            result = run_register("A User", "Test.User@gmail.com ", "1990-01-01", "Teal-Harbor-2931")
         self.assertEqual(result["email"], "test.user@gmail.com")
         self.assertTrue(conn.committed)
         self.assertEqual(len(conn.users), 1)
         self.assertRegex(conn.otps[0]["otp"], r"^[0-9a-f]{64}$")  # stored hashed, never the digits
         self.assertEqual(mailer.send_message.await_count, 1)
 
-    def test_registration_delivery_failure_rolls_back_account_and_otp(self):
-        conn = FakeTransactionConnection()
-        with (
-            patch.object(main, "mailer", mailer_mock(OSError("SMTP unavailable"))),
-            patch.object(db, "_open", return_value=conn),
-            patch.object(main, "_enforce_auth_rate_limit"),
-        ):
-            with self.assertRaises(HTTPException) as raised:
-                asyncio.run(main.register(
-                    test_request(), "A User", "test.user@gmail.com", "1990-01-01", "Teal-Harbor-2931", ref="", consent="on", cf_turnstile_response=""
-                ))
-        self.assertEqual(raised.exception.status_code, 503)
-        self.assertEqual(conn.users, [])
-        self.assertEqual(conn.otps, [])
+    def test_registration_replies_the_same_when_mail_fails_or_account_exists(self):
+        """The reply must not show whether an address is registered."""
+        failing, taken = FakeTransactionConnection(), FakeTransactionConnection()
+        taken.users.append({"id": 1, "full_name": "Owner", "email": "test.user@gmail.com", "dob": None,
+                            "password_hash": "kept", "created_at": utcnow(), "is_verified": 1})
+        replies = []
+        for conn, mailer in ((failing, mailer_mock(OSError("SMTP unavailable"))), (taken, mailer_mock())):
+            with (
+                patch.object(main, "mailer", mailer),
+                patch.object(db, "_open", return_value=conn),
+                patch.object(main, "_enforce_auth_rate_limit"),
+            ):
+                replies.append(run_register("A User", "test.user@gmail.com", "1990-01-01", "Teal-Harbor-2931"))
+        self.assertEqual(replies[0], replies[1])
+        self.assertEqual(len(failing.users), 1)  # they can press Resend
+        self.assertEqual(taken.users[0]["password_hash"], "kept")
+        self.assertEqual(taken.otps, [])
+        self.assertEqual(mailer.send_message.await_count, 0)
 
     def test_reregistering_unverified_account_replaces_earlier_password(self):
         """Account pre-hijacking: an attacker registers the victim's email first.
@@ -303,9 +328,7 @@ class AuthFlowTests(unittest.TestCase):
             patch.object(db, "_open", return_value=conn),
             patch.object(main, "_enforce_auth_rate_limit"),
         ):
-            asyncio.run(main.register(
-                test_request(), "Real Owner", "victim@gmail.com", "1992-05-04", "Owner-Lantern-8841", ref="", consent="on", cf_turnstile_response=""
-            ))
+            run_register("Real Owner", "victim@gmail.com", "1992-05-04", "Owner-Lantern-8841")
         stored = conn.users[0]
         self.assertEqual(stored["full_name"], "Real Owner")
         self.assertTrue(main.verify_password("Owner-Lantern-8841", stored["password_hash"]))
@@ -318,17 +341,37 @@ class AuthFlowTests(unittest.TestCase):
             ("Name", "a@b.co", "2999-01-01", "password123"),
             ("Name", "a@b.co", "1990-01-01", "short"),
         ):
-            with self.assertRaises(HTTPException) as raised:
-                asyncio.run(main.register(test_request(), *args, ref="", consent="on", cf_turnstile_response=""))
+            with patch.object(main, "_enforce_auth_rate_limit"), self.assertRaises(HTTPException) as raised:
+                run_register(*args)
             self.assertEqual(raised.exception.status_code, 400, args)
 
     def test_otp_email_escapes_user_supplied_name(self):
         mailer = mailer_mock()
         with patch.object(main, "mailer", mailer):
             asyncio.run(main.email_otp("a@b.co", "123456", '<a href="https://evil.test">Claim</a>'))
-        body = mailer.send_message.await_args.args[0].body
+        body = mailer.send_message.await_args.args[0].alternative_body
         self.assertNotIn('<a href="https://evil.test">', body)
         self.assertIn("&lt;a href=", body)
+
+    def test_otp_email_has_the_code_in_the_subject_and_a_plain_text_part(self):
+        mailer = mailer_mock()
+        with patch.object(main, "mailer", mailer):
+            asyncio.run(main.email_otp("a@b.co", "123456", "Asha"))
+        message = mailer.send_message.await_args.args[0]
+        self.assertIn("123456", message.subject)
+        self.assertIn("123456", message.body)
+        self.assertNotIn("<", message.body)
+        self.assertIn("123456", message.alternative_body)
+        self.assertIn("<", message.alternative_body)
+
+    def test_a_code_is_sent_again_when_the_mail_server_hiccups(self):
+        async def no_wait(_):
+            return None
+        mailer = mailer_mock()
+        mailer.send_message.side_effect = [ConnectionError("busy"), None]
+        with patch.object(main, "mailer", mailer), patch.object(main.asyncio, "sleep", no_wait):
+            asyncio.run(main._deliver_otp("a@b.co", "123456", "Asha"))
+        self.assertEqual(mailer.send_message.await_count, 2)
 
     def test_resend_commits_new_otp_and_invalidates_previous_code(self):
         conn = FakeTransactionConnection()
@@ -345,32 +388,36 @@ class AuthFlowTests(unittest.TestCase):
             patch.object(db, "_open", return_value=conn),
             patch.object(main, "_enforce_auth_rate_limit"),
         ):
-            result = asyncio.run(main.resend_otp(test_request(), "test.user@gmail.com"))
+            result = run_with_tasks(main.resend_otp, "test.user@gmail.com")
         self.assertIn("eligible account", result["message"])
         self.assertTrue(conn.committed)
         self.assertTrue(conn.otps[0]["used"])
         self.assertFalse(conn.otps[1]["used"])
 
-    def test_resend_delivery_failure_preserves_previous_otp(self):
-        conn = FakeTransactionConnection()
-        conn.users.append({
-            "id": 1, "full_name": "Test User", "email": "test.user@gmail.com",
-            "is_verified": 0,
-        })
-        conn.otps.append({
-            "id": 1, "email": "test.user@gmail.com", "otp": "111111",
-            "expires_at": utcnow() + timedelta(minutes=5), "used": False,
-        })
+    def test_resend_for_unknown_address_gives_the_same_reply_and_sends_nothing(self):
+        conn, mailer = FakeTransactionConnection(), mailer_mock()
         with (
-            patch.object(main, "mailer", mailer_mock(OSError("SMTP unavailable"))),
+            patch.object(main, "mailer", mailer),
             patch.object(db, "_open", return_value=conn),
             patch.object(main, "_enforce_auth_rate_limit"),
         ):
-            with self.assertRaises(HTTPException) as raised:
-                asyncio.run(main.resend_otp(test_request(), "test.user@gmail.com"))
-        self.assertEqual(raised.exception.status_code, 503)
-        self.assertFalse(conn.otps[0]["used"])
-        self.assertEqual(len(conn.otps), 1)
+            result = run_with_tasks(main.resend_otp, "nobody@gmail.com")
+        self.assertIn("eligible account", result["message"])
+        self.assertEqual(conn.otps, [])
+        self.assertEqual(mailer.send_message.await_count, 0)
+
+    def test_under_eighteens_cannot_register(self):
+        today = utcnow().date()
+        with self.assertRaises(HTTPException) as raised:
+            main._validate_dob(f"{today.year - 17}-01-01")
+        self.assertIn("18", raised.exception.detail)
+        self.assertEqual(main._validate_dob(f"{today.year - 18}-01-01").year, today.year - 18)
+
+    def test_password_made_of_the_name_is_refused(self):
+        for password in ("ashaverma12", "Verma.Asha1", "asha-verma"):
+            self.assertIn("name", main.security.password_problem(password, name="Asha Verma") or "", password)
+        with patch.object(main.security, "breach_count", return_value=0):
+            self.assertIsNone(main.security.password_problem("Teal-Harbor-2931", name="Asha Verma"))
 
     def test_correct_registration_otp_verifies_user_and_is_consumed(self):
         otp = {"id": 3, "email": self.user["email"], "otp": security.otp_digest(self.user["email"], "012345"),
@@ -519,7 +566,7 @@ class AuthFlowTests(unittest.TestCase):
         epoch = calendar.timegm(changed_at.timetuple())
         old = jwt.encode({"sub": "7", "iat": epoch - 60, "exp": utcnow() + timedelta(hours=1)},
                          "test-secret", algorithm="HS256")
-        new = jwt.encode({"sub": "7", "iat": epoch + 5, "exp": utcnow() + timedelta(hours=1)},
+        new = jwt.encode({"sub": "7", "iat": epoch, "exp": utcnow() + timedelta(hours=1)},
                          "test-secret", algorithm="HS256")
         with (
             patch.object(auth, "get_jwt_secret_key", return_value="test-secret"),

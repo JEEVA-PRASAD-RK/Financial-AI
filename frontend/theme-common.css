@@ -244,7 +244,7 @@ html[data-theme] :is(
 
 html[data-theme] :is(
   .card-head, .card-header, .card-head-title, .modal-header, .modal-footer,
-  .suggestion-header, .suggestion-content, .calc-section, .card-content,
+  .suggestion-header, .suggestion-content, .calc-section,
   .modal-body, .dm-field, .ai-result-box, .computed-box, .lm-filters,
   .lm-table-header, .empty-icon, .empty-state .empty-icon
 ) {
@@ -359,7 +359,7 @@ html[data-theme] #guest-banner button {
   color: var(--theme-muted) !important;
 }
 
-html[data-theme] button[onclick*="index.html"] {
+html[data-theme] button[data-on-click*="index.html"] {
   background: var(--theme-accent) !important;
   border: 1px solid var(--theme-border-strong) !important;
   color: var(--theme-on-accent) !important;
@@ -847,13 +847,13 @@ html[data-theme] body.capitalio-page :is(.btn-primary,.btn-submit,.btn-add,.prim
   background: var(--cap-btn-hover) !important;
   transform: translateY(-1px);
 }
-html[data-theme] body.capitalio-page button[onclick*="index.html"] {
+html[data-theme] body.capitalio-page button[data-on-click*="index.html"] {
   border: 1px solid var(--cap-edge) !important;
   background: var(--cap-btn) !important;
   color: var(--cap-on-btn) !important;
   box-shadow: 0 3px 10px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.18) !important;
 }
-html[data-theme] body.capitalio-page button[onclick*="index.html"]:hover { background: var(--cap-btn-hover) !important; transform: translateY(-1px); }
+html[data-theme] body.capitalio-page button[data-on-click*="index.html"]:hover { background: var(--cap-btn-hover) !important; transform: translateY(-1px); }
 html[data-theme] body.capitalio-page :is(.btn-cancel,.btn-secondary,.cancel-btn,.modal-close,.secondary,.action-btn:not(.primary),.edit-btn) {
   border: 1px solid var(--cap-border) !important;
   background: var(--cap-raised) !important;
@@ -1474,17 +1474,17 @@ html[data-theme] body.capitalio-page .sb-logout[style*="display:none"],
 html[data-theme] body.capitalio-page .sb-logout[style*="display: none"],
 html[data-theme] body.capitalio-page .sb-logout[hidden] { display: none !important; }
 
-/* The "Ask AI" CTA rule above (button[onclick*="index.html"]) also turned the
+/* The "Ask AI" CTA rule above (button[data-on-click*="index.html"]) also turned the
    sidebar "AI Chatbot" item into a bright button, but only on pages whose nav
    uses <button>s. Keep nav items looking like nav items on every page. */
-html[data-theme] body.capitalio-page .nav-item[onclick*="index.html"]:not(.active) {
+html[data-theme] body.capitalio-page .nav-item[data-on-click*="index.html"]:not(.active) {
   border: 1px solid transparent !important;
   background: transparent !important;
   color: var(--cap-muted) !important;
   box-shadow: none !important;
   transform: none !important;
 }
-html[data-theme] body.capitalio-page .nav-item[onclick*="index.html"]:not(.active):hover {
+html[data-theme] body.capitalio-page .nav-item[data-on-click*="index.html"]:not(.active):hover {
   background: var(--cap-hover) !important;
   color: var(--cap-text) !important;
 }
@@ -1656,4 +1656,16 @@ html.nav-open .ai-advisor-wrap { visibility: hidden; }
   html:root body aside.sidebar.sidebar, html.nav-open:root body aside.sidebar.sidebar, .nav-scrim, .nav-fab, .nav-fold, .nav-fold.on,
   .nav-chev, .nav-brand, html.nav-open .nav-brand, .nav-brand .logo-flip, .nav-word *, html.nav-open .nav-word * { transition: none !important; }
   .nav-brand .logo-tilt { animation: none !important; }
+}
+
+/* Small hover and focus colours that used to be inline handlers. */
+[data-hover-teal]:hover { border-color: var(--teal) !important; color: var(--teal) !important; }
+[data-focus-teal]:focus { border-color: var(--teal) !important; }
+/* Clickable cards reached with the keyboard (finace-actions.js) need to show where you are. */
+[data-on-click][tabindex]:focus-visible { outline: 2px solid var(--accent, #7c5cff); outline-offset: 2px; }
+
+/* Longer Hindi and Tamil words wrap instead of pushing the page sideways. */
+@media (max-width: 640px) {
+  html[data-theme] body.capitalio-page .tn-meta { flex-wrap: wrap; white-space: normal; line-height: 1.3; }
+  .ticker-strip, .ticker-items { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 }

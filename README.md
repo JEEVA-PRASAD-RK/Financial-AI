@@ -58,7 +58,7 @@ Open http://127.0.0.1:5517/auth.html. The frontend calls the API at `http://127.
 
 Database changes are versioned in `backend/migrations.py` and applied automatically at startup (`GET /health` reports `schema_version`).
 
-Tests: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage`
+Tests: see [Tests](#tests) below.
 
 Weekly emails go out on Mondays from 9:00 (server time) to users who switched them on; set `FIN_AI_WEEKLY_EMAILS=false` to stop the sender on a server. Only one worker sends at a time (MySQL lock).
 
@@ -75,16 +75,17 @@ This starts MySQL, Redis, the API and the website; open http://localhost:5517/au
 
 ### Tests
 
-- Backend: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools backend.test_images backend.test_security`
+- Backend: `.venv\Scripts\python -m unittest backend.test_auth backend.test_features backend.test_parser backend.test_growth backend.test_engage backend.test_tools backend.test_images backend.test_security backend.test_phone backend.test_fixes`
 - Frontend syntax: `node scripts/check-frontend.mjs`
+- Phone app's message reader: `gradlew testDebugUnitTest` in `android/`
 - Browser (needs Finace running): `.venv\Scripts\python -m playwright install chromium` once, then `.venv\Scripts\python -m pytest e2e`. A throwaway account is created and removed; the AI chat is faked so no credits are spent.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs all three on every push, with a MySQL service.
+GitHub Actions (`.github/workflows/ci.yml`) runs the backend, frontend and browser tests on every push, with a MySQL service.
 
 ### Optional features: what to set up
 
 - **Phone notifications:** `python -m backend.push keys` prints a key pair; put the three lines in `backend/.env`. Notifications need HTTPS in production (localhost works for development). On iPhone they work after "Add to Home Screen".
-- **Forward-to-import:** pick a domain or subdomain for incoming mail (for example `in.yourdomain.com`), point its MX record at an inbound-parse service (SendGrid Inbound Parse or Mailgun Routes), and set the webhook URL to `https://<api>/inbound/email?secret=<FIN_AI_INBOUND_SECRET>`. Set `FIN_AI_IMPORT_DOMAIN` and `FIN_AI_INBOUND_SECRET`. Password-protected PDF statements can't be read; users upload those instead.
+- **Forward-to-import:** pick a domain or subdomain for incoming mail (for example `in.yourdomain.com`), point its MX record at an inbound-parse service (SendGrid Inbound Parse or Mailgun Routes), and set the webhook URL to `https://finace:<FIN_AI_INBOUND_SECRET>@<api>/inbound/email` (the part before `@` is sent as a Basic-auth password, so it stays out of web-server logs; a service that can add headers can send `X-Finace-Inbound-Secret` instead). Set `FIN_AI_IMPORT_DOMAIN` and `FIN_AI_INBOUND_SECRET`. Password-protected PDF statements can't be read from e-mail; users upload those on the website, which asks for the password.
 - **Live bank data (Account Aggregator):** needs an agreement with an AA partner such as Setu or Finvu (an RBI-licensed consent flow). Not built yet: the SMS, receipt and e-mail imports cover fresh data until then.
 - **Team dashboard:** add team e-mails to `FIN_AI_ADMIN_EMAILS` (or set `users.is_admin = 1`); they get a "Team" item in the menu.
 - **Statement encryption key:** set `FIN_AI_DATA_KEY` (a Fernet key) in production so rotating the JWT secret never locks old statements.

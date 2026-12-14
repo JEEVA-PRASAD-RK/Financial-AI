@@ -45,8 +45,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+class Server(http.server.ThreadingHTTPServer):
+    # Python's default lets only 5 requests wait. A page asks for more than that at
+    # once, and Windows refuses the rest: a logo or script was missing now and then.
+    request_queue_size = 256
+
+
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 5517
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Handler, directory=str(FRONTEND)))
+    server = Server(("127.0.0.1", port), functools.partial(Handler, directory=str(FRONTEND)))
     print(f"Finace website on http://localhost:{port}  (Ctrl+C to stop)")
     server.serve_forever()

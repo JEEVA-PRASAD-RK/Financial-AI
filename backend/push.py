@@ -21,6 +21,7 @@ import logging
 import os
 import sys
 from datetime import date, datetime, timedelta
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -72,6 +73,8 @@ def send_to_user(user_id: int, title: str, body: str, url: str = "Home.html", ta
     payload = json.dumps({"title": title[:80], "body": body[:180], "url": url, "tag": tag})
     reached = 0
     for s in subs:
+        if not allowed_endpoint(s["endpoint"]):
+            continue
         try:
             webpush(subscription_info={"endpoint": s["endpoint"], "keys": {"p256dh": s["p256dh"], "auth": s["auth"]}},
                     data=payload, vapid_private_key=os.getenv("FIN_AI_VAPID_PRIVATE_KEY", "").strip(),
@@ -191,6 +194,23 @@ class SubscriptionIn(BaseModel):
     keys: Keys
 
 
+# Browsers hand out addresses at these push services only. Anything else could
+# point our server at a machine on its own network.
+PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "jmt17.google.com", "push.services.mozilla.com",
+              "push.apple.com", "notify.windows.com")
+
+
+def allowed_endpoint(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return False
+    host = (parts.hostname or "").lower()
+    return (parts.scheme == "https" and port in (None, 443) and not parts.username and not parts.password
+            and any(host == h or host.endswith("." + h) for h in PUSH_HOSTS))
+
+
 class EndpointIn(BaseModel):
     endpoint: str = Field(min_length=20, max_length=2000)
 
@@ -210,6 +230,8 @@ def status(current_user: dict = Depends(get_current_user)):
 def subscribe(body: SubscriptionIn, current_user: dict = Depends(get_current_user)):
     if not configured():
         raise HTTPException(503, detail="Notifications aren't set up on the server yet.")
+    if not allowed_endpoint(body.endpoint):
+        raise HTTPException(400, detail="This browser's notification service isn't supported.")
     h = hashlib.sha256(body.endpoint.encode()).hexdigest()
     db.execute("INSERT INTO push_subscriptions (user_id, endpoint_hash, endpoint, p256dh, auth) VALUES (%s,%s,%s,%s,%s) "
                "ON DUPLICATE KEY UPDATE user_id=VALUES(user_id), p256dh=VALUES(p256dh), auth=VALUES(auth)",

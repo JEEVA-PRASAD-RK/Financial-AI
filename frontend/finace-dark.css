@@ -368,14 +368,14 @@ label { color: var(--mu) !important; font-size: .75rem !important }
 .stat-label { color: var(--mu)   !important }
 
 /* ── AI FLOAT BUTTON ──────────────────────────────────────── */
-.ai-float-btn, [onclick*="index.html"] {
+.ai-float-btn, [data-on-click*="index.html"] {
   background: linear-gradient(135deg,var(--teal),#006B66) !important;
   border: none !important; color: #fff !important;
   border-radius: 14px !important;
   box-shadow: 0 8px 28px rgba(0,212,200,0.35) !important;
   font-family: 'Outfit', sans-serif !important; font-weight: 700 !important;
 }
-[onclick*="index.html"]:hover { transform: translateY(-2px) !important; box-shadow: 0 12px 36px rgba(0,212,200,0.45) !important }
+[data-on-click*="index.html"]:hover { transform: translateY(-2px) !important; box-shadow: 0 12px 36px rgba(0,212,200,0.45) !important }
 
 /* ── ANIMATIONS ───────────────────────────────────────────── */
 @keyframes fadeUp { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }

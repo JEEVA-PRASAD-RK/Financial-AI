@@ -1,4 +1,5 @@
 """SMS import, receipts, tax, cards, score, encryption, push keys, admin helpers."""
+from backend import no_real_db  # noqa: F401  (must come first)
 import json
 import unittest
 from datetime import date
@@ -123,17 +124,49 @@ class CardTests(unittest.TestCase):
 
 
 class ScoreTests(unittest.TestCase):
-    def test_score_range_and_fix_first(self):
-        parts = {k: {"value": v, "detail": "", "action": f"do {k}", "known": True}
-                 for k, v in {"savings": 1, "emergency": 0.2, "debt": 1, "insurance": 0.6, "consistency": 0.8}.items()}
-        with mock.patch.object(score, "components", return_value=parts), \
+    def parts(self, **known):
+        values = {"savings": 1, "emergency": 0.2, "debt": 1, "insurance": 0.6, "consistency": 0.8}
+        return {k: {"value": v, "detail": "", "known": known.get(k, True)} for k, v in values.items()}
+
+    def test_score_counts_every_part(self):
+        with mock.patch.object(score, "components", return_value=self.parts(insurance=False)), \
              mock.patch.object(score.db, "execute", return_value=[]):
             r = score.compute(1, TODAY)
         expected = round(300 + 600 * (0.25 + 0.2 * 0.2 + 0.2 + 0.15 * 0.6 + 0.2 * 0.8))
-        self.assertEqual(r["score"], expected)
-        self.assertEqual(r["fix_first"]["part"], "emergency")
-        self.assertEqual(r["band"], score.band(expected))
-        self.assertTrue(300 <= r["score"] <= 900)
+        self.assertEqual((r["score"], r["band"]), (expected, score.band(expected)))
+        self.assertAlmostEqual(300 + sum(p["points"] for p in r["parts"].values()), expected, delta=2)
+
+    def test_no_income_or_spending_gives_no_score(self):
+        with mock.patch.object(score, "components", return_value=self.parts(savings=False)):
+            self.assertIsNone(score.compute(1, TODAY)["score"])
+
+    def real_parts(self, profile, entries=(), txns=()):
+        months = [{"month": "2020-01", "income": 50000, "expense": 48000}]
+        with mock.patch.object(score, "_profile", return_value=profile), mock.patch.object(score.db, "execute", return_value=list(entries)), \
+             mock.patch.object(score.insights, "all_transactions", return_value=list(txns)), \
+             mock.patch.object(score.insights, "monthly_totals", return_value=months), \
+             mock.patch.object(score.engage, "streak", return_value={}):
+            return score.components(1, TODAY)
+
+    def test_insurance_and_savings_are_the_first_steps(self):
+        steps = score.next_steps(self.real_parts({}))
+        self.assertEqual([s["title"] for s in steps], ["Get health cover", "Put aside ₹1,900 a week", "Get term life cover", "Save ₹3,000 more a month"])
+        self.assertEqual([s["gain"] for s in steps], [54, 20, 36, 30])
+        self.assertIn("₹60 lakh", steps[2]["detail"])
+
+    def test_cover_that_is_there_is_not_asked_for(self):
+        self.assertEqual(self.real_parts({"has_insurance": "Both"})["insurance"]["steps"], [])
+        paid = [{"date": TODAY, "desc": "STAR HEALTH PREMIUM", "amount": -900, "cat": "Insurance"}]
+        titles = [s["title"] for s in self.real_parts({"has_insurance": "No"}, txns=paid)["insurance"]["steps"]]
+        self.assertEqual(titles, ["Get term life cover"])
+        single = self.real_parts({"has_insurance": "Yes — Health", "needs_life_cover": 0})["insurance"]
+        self.assertEqual((single["value"], single["steps"]), (1.0, []))
+
+    def test_an_answer_keeps_the_other_one(self):
+        with mock.patch.object(score, "_profile", return_value={"has_insurance": "Yes — Life", "needs_life_cover": 1}), \
+             mock.patch.object(score, "compute", return_value={}), mock.patch.object(score.db, "execute") as execute:
+            score.set_cover(score.CoverIn(health=True), {"id": 1})
+        self.assertEqual(execute.call_args.args[1], (1, "Both", True))
 
 
 class CryptoTests(unittest.TestCase):

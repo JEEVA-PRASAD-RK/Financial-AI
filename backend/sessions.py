@@ -4,7 +4,8 @@
   read it, so an XSS bug can no longer steal a session from localStorage.
 * ``finace_refresh``: random token (default 30 days), stored only as a hash,
   sent only to ``/auth/*``. Each use rotates it; reusing an old one revokes
-  the whole family (a sign the token was copied).
+  the whole family (a sign the token was copied), except within a few seconds:
+  two open tabs often renew at the same moment.
 * Requests authenticated by cookie must also send ``X-Requested-With`` on
   unsafe methods, which cross-site forms can't add (CSRF protection on top
   of SameSite=Lax).
@@ -39,6 +40,7 @@ def _int_env(name: str, default: int) -> int:
 
 ACCESS_MINUTES = _int_env("FIN_AI_ACCESS_MINUTES", 30)
 REFRESH_DAYS = _int_env("FIN_AI_REFRESH_DAYS", 30)
+REUSE_GRACE = timedelta(seconds=10)  # two tabs renewing together, or a lost reply
 
 
 def cookie_secure() -> bool:
@@ -79,16 +81,24 @@ def _insert_refresh(cursor, user_id: int, family_id: str, user_agent: str | None
     return raw
 
 
-def start(response: Response, user_id: int, access_token: str, user_agent: str | None = None) -> None:
-    """Begin a new session family and set both cookies."""
+def new_family() -> str:
+    return secrets.token_hex(16)
+
+
+def start(response: Response, user_id: int, access_token: str, user_agent: str | None = None,
+          family_id: str | None = None) -> bool:
+    """Begin a new session family and set both cookies. The access token carries
+    the same family id, so ending the family ends the access token too."""
+    started = True
     try:
         with db.transaction() as cursor:
-            refresh = _insert_refresh(cursor, user_id, secrets.token_hex(16), user_agent)
+            refresh = _insert_refresh(cursor, user_id, family_id or new_family(), user_agent)
     except Exception:
         # Older databases without the refresh_tokens table: access cookie only.
         logger.warning("Could not create a refresh token; session will last %s minutes.", ACCESS_MINUTES)
-        refresh = None
+        refresh, started = None, False
     set_cookies(response, access_token, refresh)
+    return started
 
 
 class _ReuseDetected(Exception):
@@ -100,8 +110,8 @@ class _ReuseDetected(Exception):
         self.user_id = user_id
 
 
-def rotate(raw_refresh: str | None, user_agent: str | None) -> tuple[dict, str]:
-    """Validate and rotate a refresh token. Returns (user row, new refresh token)."""
+def rotate(raw_refresh: str | None, user_agent: str | None) -> tuple[dict, str, str]:
+    """Validate and rotate a refresh token. Returns (user row, new refresh token, family id)."""
     if not raw_refresh:
         raise HTTPException(status_code=401, detail="Your session has ended. Please sign in again.")
     try:
@@ -115,7 +125,7 @@ def rotate(raw_refresh: str | None, user_agent: str | None) -> tuple[dict, str]:
         raise HTTPException(status_code=401, detail="Your session has ended. Please sign in again.") from None
 
 
-def _rotate(raw_refresh: str, user_agent: str | None) -> tuple[dict, str]:
+def _rotate(raw_refresh: str, user_agent: str | None) -> tuple[dict, str, str]:
     now = utcnow()
     with db.transaction() as cursor:
         cursor.execute(
@@ -126,7 +136,7 @@ def _rotate(raw_refresh: str, user_agent: str | None) -> tuple[dict, str]:
         row = cursor.fetchone()
         if row is None or row["expires_at"] <= now:
             raise HTTPException(status_code=401, detail="Your session has ended. Please sign in again.")
-        if row["revoked_at"] is not None:
+        if row["revoked_at"] is not None and not _just_rotated(cursor, row, now):
             # A rotated token came back: someone else may hold a copy. End them all.
             cursor.execute(
                 "UPDATE refresh_tokens SET revoked_at=%s WHERE family_id=%s AND revoked_at IS NULL",
@@ -141,9 +151,20 @@ def _rotate(raw_refresh: str, user_agent: str | None) -> tuple[dict, str]:
         user = cursor.fetchone()
         if user is None:
             raise HTTPException(status_code=401, detail="Authenticated account is unavailable.")
-        cursor.execute("UPDATE refresh_tokens SET revoked_at=%s WHERE token_hash=%s", (now, row["token_hash"]))
+        cursor.execute("UPDATE refresh_tokens SET revoked_at=%s WHERE token_hash=%s AND revoked_at IS NULL", (now, row["token_hash"]))
         new_raw = _insert_refresh(cursor, user["id"], row["family_id"], user_agent)
-    return user, new_raw
+    return user, new_raw, row["family_id"]
+
+
+def _just_rotated(cursor, row: dict, now: datetime) -> bool:
+    """True when this token was renewed seconds ago and the session is still open.
+
+    After sign-out (or a theft alert) the family has no open token left, so an
+    old token can't bring the session back."""
+    if now - row["revoked_at"] > REUSE_GRACE:
+        return False
+    cursor.execute("SELECT COUNT(*) AS n FROM refresh_tokens WHERE family_id=%s AND revoked_at IS NULL", (row["family_id"],))
+    return bool((cursor.fetchone() or {}).get("n"))
 
 
 def revoke(raw_refresh: str | None) -> None:

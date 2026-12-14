@@ -18,6 +18,7 @@ import logging
 import os
 import threading
 from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
 from typing import Any, Iterator
 
 import mysql.connector
@@ -57,6 +58,9 @@ _pool_lock = threading.Lock()
 # The pool raises immediately when it is empty; this semaphore makes callers
 # wait (up to ACQUIRE_TIMEOUT) for a connection to be returned instead.
 _slots = threading.BoundedSemaphore(POOL_SIZE)
+
+
+MAX_AMOUNT = 9_999_999_999.99  # the smallest money column is DECIMAL(12,2)
 
 
 def _get_pool() -> pooling.MySQLConnectionPool:
@@ -107,6 +111,29 @@ def connection() -> Iterator[Any]:
         yield conn
     finally:
         release(conn)
+
+
+_unit: ContextVar[Any] = ContextVar("db_unit", default=None)
+
+
+@contextmanager
+def all_or_nothing() -> Iterator[None]:
+    """Every execute() inside runs on one connection and is saved together at
+    the end, or not at all if something fails."""
+    if _unit.get() is not None:
+        yield
+        return
+    with connection() as conn:
+        conn.start_transaction()
+        token = _unit.set(conn)
+        try:
+            yield
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            _unit.reset(token)
 
 
 @contextmanager
@@ -162,23 +189,33 @@ def execute(sql: str, params=None, fetch: bool = False):
     Returns the fetched rows when ``fetch`` is true, otherwise the
     ``lastrowid`` of the statement.
     """
+    shared = _unit.get()
+    if shared is not None:
+        return _run(shared, sql, params, fetch)
     with connection() as conn:
-        cursor = conn.cursor(dictionary=True)
-        try:
-            cursor.execute(sql, params or ())
-            if fetch:
-                return cursor.fetchall()
+        return _run(conn, sql, params, fetch, commit=not fetch)
+
+
+def _run(conn, sql: str, params, fetch: bool, commit: bool = False):
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(sql, params or ())
+        if fetch:
+            return cursor.fetchall()
+        if commit:
             conn.commit()
-            return cursor.lastrowid
-        finally:
-            cursor.close()
+        return cursor.lastrowid
+    finally:
+        cursor.close()
 
 
 __all__ = [
     "ACQUIRE_TIMEOUT",
     "BUSY_DETAIL",
+    "MAX_AMOUNT",
     "POOL_SIZE",
     "acquire",
+    "all_or_nothing",
     "async_transaction",
     "connection",
     "execute",

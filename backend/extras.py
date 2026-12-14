@@ -24,6 +24,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import db, insights, llm
 from .auth import get_current_user
+from .checks import Words
 from .limits import WindowLimiter
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,7 @@ def forecast(current_user: dict = Depends(get_current_user)):
 
 # ── Household budgets ───────────────────────────────────────────────────────
 class HouseholdIn(BaseModel):
-    name: str = Field(min_length=1, max_length=60)
+    name: Words = Field(min_length=1, max_length=60)
 
 
 class JoinIn(BaseModel):
@@ -70,8 +71,8 @@ class JoinIn(BaseModel):
 
 
 class BudgetIn(BaseModel):
-    category: str = Field(min_length=1, max_length=100)
-    amount: float = Field(ge=0, le=1e10)
+    category: Words = Field(min_length=1, max_length=100)
+    amount: float = Field(ge=0, le=db.MAX_AMOUNT)
 
 
 class BudgetsIn(BaseModel):
@@ -103,22 +104,27 @@ def household_view(user_id: int) -> dict:
     ) or []
     budgets = {r["category"]: float(r["amount"] or 0) for r in (db.execute(
         "SELECT category, amount FROM household_budgets WHERE household_id=%s", (home["id"],), fetch=True) or [])}
+    is_owner = home["owner_id"] == user_id
     spent: dict[str, float] = {}
     member_view = []
+    # Everyone is counted over the same month, whoever recorded something last.
+    histories = {m["id"]: insights.all_transactions(m["id"]) for m in members}
+    month = insights.current_month([t for txns in histories.values() for t in txns])
     for m in members:
-        totals = insights.latest_category_totals(m["id"])
+        totals = insights.category_totals(histories[m["id"]], month) if month else {}
         for cat, value in totals.items():
             spent[cat] = spent.get(cat, 0.0) + float(value or 0)
         # Members see each other's total only, never individual transactions.
         member_view.append({"name": (m["full_name"] or "Member").split(" ")[0], "role": m["role"],
-                            "is_you": m["id"] == user_id, "spent": round(sum(totals.values()), 2)})
+                            "is_you": m["id"] == user_id, "spent": round(sum(totals.values()), 2),
+                            # Only the owner can remove people, so only the owner is told who is who.
+                            **({"id": m["id"]} if is_owner and m["id"] != user_id else {})})
     categories = sorted(set(budgets) | {c for c, v in spent.items() if v > 0}, key=lambda c: -spent.get(c, 0))
     rows = [{"category": c, "limit": budgets.get(c, 0.0), "spent": round(spent.get(c, 0.0), 2),
              "pct": round(spent.get(c, 0.0) / budgets[c] * 100) if budgets.get(c) else None} for c in categories]
-    is_owner = home["owner_id"] == user_id
     return {"household": {
-        "name": home["name"], "is_owner": is_owner, "invite_code": home["invite_code"],
-        "members": member_view, "budgets": rows,
+        "name": home["name"], "is_owner": is_owner, "invite_code": home["invite_code"] if is_owner else None,
+        "members": member_view, "budgets": rows, "month": month,
         "total_limit": round(sum(budgets.values()), 2), "total_spent": round(sum(spent.values()), 2),
         "budgeted_spent": round(sum(spent.get(c, 0.0) for c in budgets), 2),
     }}
@@ -154,6 +160,22 @@ def join_household(body: JoinIn, current_user: dict = Depends(get_current_user))
         raise HTTPException(409, detail="That household is full (8 people).")
     db.execute("INSERT INTO household_members (household_id, user_id, role) VALUES (%s,%s,'member')",
                (rows[0]["id"], current_user["id"]))
+    return household_view(current_user["id"])
+
+
+@router.delete("/household/members/{member_id}")
+def remove_member(member_id: int, current_user: dict = Depends(get_current_user)):
+    """The owner removes someone. The invite code changes too, or they could walk back in."""
+    home = _membership(current_user["id"])
+    if not home or home["owner_id"] != current_user["id"]:
+        raise HTTPException(403, detail="Only the household owner can remove people.")
+    if member_id == current_user["id"]:
+        raise HTTPException(400, detail="To leave the household yourself, use Leave.")
+    with db.transaction() as cur:
+        cur.execute("DELETE FROM household_members WHERE household_id=%s AND user_id=%s", (home["id"], member_id))
+        if cur.rowcount != 1:
+            raise HTTPException(404, detail="That person isn't in your household.")
+        cur.execute("UPDATE households SET invite_code=%s WHERE id=%s", (_new_code(), home["id"]))
     return household_view(current_user["id"])
 
 
@@ -230,7 +252,7 @@ def weekly_facts(user_id: int) -> dict:
     bills = [b for b in insights.recurring_bills(user_id) if b["days_left"] <= 7]
     goals = db.execute("SELECT name, target, saved FROM user_goals WHERE user_id=%s ORDER BY sort_order LIMIT 3",
                        (user_id,), fetch=True) or []
-    top = sorted(insights.latest_category_totals(user_id).items(), key=lambda kv: -kv[1])[:3]
+    top = sorted(insights.month_category_totals(user_id).items(), key=lambda kv: -kv[1])[:3]
     return {"pulse": p, "bills": bills, "goals": goals, "top": top}
 
 
@@ -394,10 +416,10 @@ def build_monthly_pdf(user: dict, month: str | None) -> tuple[bytes, str]:
     for t in rows:
         if t["amount"] < 0:
             cats[t["cat"]] = cats.get(t["cat"], 0) - t["amount"]
-    budgets = {b["category"]: b["limit"] for b in insights.budget_status(user["id"])}
+    budgets = {b["category"]: b["limit"] for b in insights.budget_status(user["id"], txns)}
     goals = db.execute("SELECT name, target, saved, target_date FROM user_goals WHERE user_id=%s ORDER BY sort_order",
                        (user["id"],), fetch=True) or []
-    bills = insights.recurring_bills(user["id"])
+    bills = insights.recurring_bills(user["id"], txns=txns)
 
     accent = colors.HexColor("#4F46E5")
     ink = colors.HexColor("#14181F")

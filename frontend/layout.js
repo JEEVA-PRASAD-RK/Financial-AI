@@ -255,8 +255,13 @@
       brand.classList.add(kind);
     }
     // On phones the page scrolls under the logo, so it steps aside.
-    function onScroll() { root.classList.toggle('nav-scrolled', window.scrollY > 24); }
-    window.addEventListener('scroll', onScroll, { passive: true });
+    // Some pages scroll inside their main column instead of the window.
+    function onScroll(event) {
+      var box = event && event.target && event.target !== document ? event.target : null;
+      if (box && !(box.matches && box.matches('.main, main, .main-content, .content'))) return;
+      root.classList.toggle('nav-scrolled', (box ? box.scrollTop : window.scrollY) > 24);
+    }
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
     onScroll();
     // The header moves down when the sign-in strip appears above it.
     var header = document.querySelector('.top-nav');

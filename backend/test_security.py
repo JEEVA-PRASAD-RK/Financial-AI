@@ -1,4 +1,5 @@
 """Security features: codes, passwords, re-authentication, headers, caps, alerts."""
+from backend import no_real_db  # noqa: F401  (must come first)
 import asyncio
 import os
 import time

@@ -1,4 +1,5 @@
 """Pictures in the AI chat: conversion, safety, and what the model receives."""
+from backend import no_real_db  # noqa: F401  (must come first)
 import asyncio
 import base64
 import io

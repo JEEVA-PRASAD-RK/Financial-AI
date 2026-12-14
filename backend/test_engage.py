@@ -1,4 +1,5 @@
 """Streaks, challenges, Wrapped and invite rewards."""
+from backend import no_real_db  # noqa: F401  (must come first)
 import json
 import unittest
 from datetime import date, timedelta
@@ -31,6 +32,21 @@ class StreakTests(unittest.TestCase):
         self.assertEqual(r["days"][3]["state"], "frozen")
         self.assertEqual(r["current"], 5)
         self.assertEqual(r["freezes_used"], 1)
+
+    def test_days_without_a_statement_are_left_out(self):
+        r = engage.replay_streak({}, day(0), day(19), allowance=500, freezes=0, gaps=[(day(5), day(14))])
+        self.assertEqual(r["current"], 10)  # twenty days, ten of them nobody knows about
+        self.assertEqual([d["state"] for d in r["days"]].count("unknown"), 10)
+
+    def test_a_freeze_does_not_rescue_days_before_it_was_earned(self):
+        daily = {day(3): 9000, day(8): 9000}
+        r = engage.replay_streak(daily, day(0), day(9), allowance=500, freezes=[day(6)])
+        self.assertEqual([r["days"][i]["state"] for i in (3, 8)], ["over", "frozen"])
+
+    def test_monthly_costs_do_not_raise_the_daily_budget(self):
+        budgets = [{"category": "Others", "amount": 3000}, {"category": "Loan / EMI", "amount": 60000}, {"category": "Housing", "amount": 30000}]
+        with mock.patch.object(engage, "_budget_rows", return_value=budgets):
+            self.assertAlmostEqual(engage.daily_allowance(1, {"debits": [], "data_start": None, "data_end": None})[0], 3000 * 12 / 365, delta=0.5)
 
     def test_no_data_means_no_streak(self):
         with mock.patch.object(engage, "_context", return_value={"txns": [], "debits": [], "data_end": None, "data_start": None}), \
@@ -84,6 +100,13 @@ class ChallengeTests(unittest.TestCase):
         ev = engage.evaluate(self.row(rule, day(10), day(16)), self.CTX, today=day(22))
         self.assertEqual(ev["status"], "completed")  # 5 of 7 days had no spending
         self.assertEqual(ev["note"], "5 of 2 no-spend days")
+
+    def test_uncovered_days_do_not_win_a_challenge(self):
+        row = {"rule_json": json.dumps({"type": "no_spend_days", "count": 2}), "start_date": day(1), "end_date": day(5), "status": "active"}
+        ctx = {**self.CTX, "gaps": [(day(2), day(4))], "debits": [debit(day(5), "SHOP", 50)]}
+        r = engage.evaluate(row, ctx, today=day(21))
+        self.assertEqual((r["status"], r["note"]), ("awaiting", "1 of 2 no-spend days"))
+        self.assertEqual(engage.evaluate(row, {**ctx, "gaps": []}, today=day(21))["status"], "completed")
 
     def test_suggestions_come_from_habits(self):
         ctx = dict(self.CTX)

@@ -4,7 +4,8 @@
   (monthly budgets / days, or a little under the user's own usual day when
   no budgets are set). An over-budget day doesn't reset the streak; it cools
   it (halves it). A streak freeze, earned by inviting friends, absorbs one
-  over-budget day. Badges at 7, 30 and 100 days.
+  over-budget day, from the day it was earned. Days no statement covers are
+  neither good nor bad: they are left out. Badges at 7, 30 and 100 days.
 * Weekly challenges picked from the user's own habits ("No food delivery
   this weekend; you'd save about ₹1,400"). Checked against statement data
   when it covers the challenge window; after the window ends the user may
@@ -34,8 +35,11 @@ from .auth import get_current_user
 router = APIRouter()
 
 BADGES = (7, 30, 100)
-MAX_FREEZES = 10
-STREAK_WINDOW_DAYS = 120
+MAX_FREEZES = 50
+STREAK_WINDOW_DAYS = 730  # long enough that a badge, once earned, stays
+MEASURED_DAYS = 30  # "inside your daily budget X% of recent days"
+# Paid once a month, whatever you do that day: not part of a daily budget.
+MONTHLY_COSTS = insights.FIXED_CATEGORIES | {"Housing", "Rent"}
 DELIVERY = re.compile(r"swiggy|zomato|eatsure|domino|pizza\s*hut|kfc|mcdonald|faasos|box8|behrouz|zepto\s*cafe|blinkit", re.I)
 WATCH_CATEGORIES = ("Shopping", "Food & Dining", "Entertainment", "Transport")
 
@@ -51,15 +55,29 @@ def _round_to(value: float, step: int = 50) -> int:
 # ── Shared data prep ────────────────────────────────────────────────────────
 def _context(user_id: int) -> dict:
     txns = insights.all_transactions(user_id)
-    bills = insights.recurring_bills(user_id) if txns else []
+    bills = insights.recurring_bills(user_id, txns=txns) if txns else []
     bill_keys = {b["key"] for b in bills}
-    debits = [t for t in txns if t["amount"] < 0 and not insights._is_recurring(t, bill_keys)]
+    debits = [t for t in txns if t["amount"] < 0 and t["cat"] not in MONTHLY_COSTS
+              and not insights._is_recurring(t, bill_keys)]
     return {
         "txns": txns,
-        "debits": debits,  # day-to-day spending: rent and subscriptions left out
+        "debits": debits,  # day-to-day spending: rent, loans and subscriptions left out
+        "gaps": insights.data_gaps(user_id, txns) if txns else [],
         "data_end": max((t["date"] for t in txns), default=None),
         "data_start": min((t["date"] for t in txns), default=None),
     }
+
+
+def _in_gap(day: date, gaps) -> bool:
+    return any(a <= day <= b for a, b in gaps)
+
+
+def _measured_days(ctx: dict, start: date, end: date) -> int:
+    """Days between two dates that the statements really cover."""
+    if end < start:
+        return 0
+    hidden = sum(max(0, (min(b, end) - max(a, start)).days + 1) for a, b in ctx.get("gaps") or [])
+    return (end - start).days + 1 - hidden
 
 
 def _budget_rows(user_id: int) -> list[dict]:
@@ -68,13 +86,13 @@ def _budget_rows(user_id: int) -> list[dict]:
 
 def daily_allowance(user_id: int, ctx: dict) -> tuple[float, set | None, str]:
     """(allowance per day, categories that count or None for all, how it was set)."""
-    budgets = [b for b in _budget_rows(user_id) if float(b["amount"] or 0) > 0]
+    budgets = [b for b in _budget_rows(user_id) if float(b["amount"] or 0) > 0 and b["category"] not in MONTHLY_COSTS]
     if budgets:
         return (sum(float(b["amount"]) for b in budgets) / 30.44,
                 {b["category"] for b in budgets}, "budgets")
     if not ctx["debits"]:
         return 0.0, None, "none"
-    span = max(7, (ctx["data_end"] - ctx["data_start"]).days + 1)
+    span = max(7, _measured_days(ctx, ctx["data_start"], ctx["data_end"]))
     usual = sum(-t["amount"] for t in ctx["debits"]) / span
     # A touch under the usual day: reachable, but still a nudge.
     return max(100.0, round(usual * 0.95, 0)), None, "usual"
@@ -89,17 +107,23 @@ def _daily_spend(debits: list[dict], categories: set | None) -> dict[date, float
 
 
 # ── Streak ──────────────────────────────────────────────────────────────────
-def replay_streak(daily: dict[date, float], start: date, end: date, allowance: float, freezes: int) -> dict:
+def replay_streak(daily: dict[date, float], start: date, end: date, allowance: float, freezes, gaps=()) -> dict:
+    """freezes: how many there are, or the days they were earned on."""
+    earned = [date.min] * freezes if isinstance(freezes, int) else sorted(freezes)
     current = best = used = 0
     days: list[dict] = []
     best_by_month: dict[str, int] = {}
     day = start
     while day <= end:
         spent = round(daily.get(day, 0.0), 2)
+        if _in_gap(day, gaps):
+            days.append({"date": day.isoformat(), "spent": 0.0, "state": "unknown"})
+            day += timedelta(days=1)
+            continue
         if spent <= allowance:
             current += 1
             state = "under"
-        elif used < freezes:
+        elif used < len(earned) and earned[used] <= day:
             used += 1
             state = "frozen"  # a freeze kept the streak safe
         else:
@@ -113,22 +137,26 @@ def replay_streak(daily: dict[date, float], start: date, end: date, allowance: f
     return {"current": current, "best": best, "freezes_used": used, "days": days, "best_by_month": best_by_month}
 
 
-def _freezes(user_id: int) -> int:
-    rows = db.execute("SELECT streak_freezes FROM user_settings WHERE user_id=%s", (user_id,), fetch=True)
-    return int(rows[0]["streak_freezes"] or 0) if rows else 0
+def _freezes(user_id: int) -> list[date]:
+    """The days this person earned a streak freeze."""
+    rows = db.execute("SELECT freeze_dates FROM user_settings WHERE user_id=%s", (user_id,), fetch=True)
+    return sorted(date.fromisoformat(d) for d in str(rows[0]["freeze_dates"] or "").split(",") if d) if rows else []
 
 
 def streak(user_id: int, today: date | None = None, ctx: dict | None = None) -> dict:
     today = today or date.today()
     ctx = ctx or _context(user_id)
     allowance, categories, basis = daily_allowance(user_id, ctx)
-    freezes = _freezes(user_id)
+    earned = _freezes(user_id) or []
+    freezes, gaps = len(earned), ctx.get("gaps") or []
     if not ctx["txns"] or basis == "none":
         return {"has_data": False, "current": 0, "best": 0, "freezes_left": freezes,
                 "badges": [{"days": d, "earned": False} for d in BADGES], "next_badge": BADGES[0], "days": []}
     end = ctx["data_end"]
     start = max(ctx["data_start"], end - timedelta(days=STREAK_WINDOW_DAYS - 1))
-    result = replay_streak(_daily_spend(ctx["debits"], categories), start, end, allowance, freezes)
+    result = replay_streak(_daily_spend(ctx["debits"], categories), start, end, allowance, earned, gaps)
+    measured = [d for d in result["days"] if d["state"] != "unknown"][-MEASURED_DAYS:]
+    last_gap = max(gaps, default=None)
     last_state = result["days"][-1]["state"] if result["days"] else "under"
     next_badge = next((d for d in BADGES if result["best"] < d), None)
     return {
@@ -144,6 +172,11 @@ def streak(user_id: int, today: date | None = None, ctx: dict | None = None) -> 
         "badges": [{"days": d, "earned": result["best"] >= d} for d in BADGES],
         "next_badge": next_badge,
         "days": result["days"][-14:],
+        "measured_days": len(measured),
+        "inside_rate": sum(d["state"] != "over" for d in measured) / len(measured) if measured else None,
+        # Days with no statement: not counted, and worth asking for.
+        "missing": {"from": last_gap[0].isoformat(), "to": last_gap[1].isoformat(),
+                    "days": (last_gap[1] - last_gap[0]).days + 1} if last_gap else None,
         "best_by_month": result["best_by_month"],
     }
 
@@ -166,7 +199,7 @@ def suggestions(user_id: int, today: date | None = None, ctx: dict | None = None
     if debits:
         end = ctx["data_end"]
         recent = [t for t in debits if (end - t["date"]).days < 56]
-        span_days = max(7, min(56, (end - ctx["data_start"]).days + 1))
+        span_days = max(7, _measured_days(ctx, max(ctx["data_start"], end - timedelta(days=55)), end))
         weeks = span_days / 7
         delivery = [t for t in recent if DELIVERY.search(t["desc"])]
         weekend_delivery = sum(-t["amount"] for t in delivery if t["date"].weekday() >= 5) / weeks
@@ -212,7 +245,9 @@ def evaluate(row: dict, ctx: dict, today: date) -> dict:
     """Progress for one challenge row, plus its resolved status."""
     rule = json.loads(row["rule_json"] or "{}")
     start, end = row["start_date"], row["end_date"]
-    data_end = ctx["data_end"]
+    data_end, gaps = ctx["data_end"], ctx.get("gaps") or []
+    # The result is only known when the statements cover every day of it...
+    covered = bool(data_end and data_end >= end and _measured_days(ctx, start, end) == (end - start).days + 1)
     window = [t for t in ctx["debits"] if start <= t["date"] <= end]
     kind = rule.get("type")
     if kind == "merchant_zero":
@@ -232,14 +267,16 @@ def evaluate(row: dict, ctx: dict, today: date) -> dict:
         spend_days = {t["date"] for t in window}
         last = min(end, data_end) if data_end else start - timedelta(days=1)
         days = [start + timedelta(days=i) for i in range(max(0, (last - start).days + 1))]
-        count = sum(1 for d in days if d not in spend_days)
+        count = sum(1 for d in days if d not in spend_days and not _in_gap(d, gaps))
         ok, progress = count >= target, min(1.0, count / target)
         note = f"{count} of {target} no-spend days"
+    # ...unless the days that are covered settle it already.
+    settled = covered or (ok if kind == "no_spend_days" else not ok)
     status = row["status"]
     if status in ("active", "invited"):
         if today < start:
             status = "upcoming" if row["status"] == "active" else status
-        elif data_end and data_end >= end and row["status"] == "active":
+        elif data_end and data_end >= end and settled and row["status"] == "active":
             status = "completed" if ok else "failed"
         elif today > end and row["status"] == "active":
             status = "awaiting"
@@ -286,6 +323,19 @@ def challenges(user_id: int, today: date | None = None, ctx: dict | None = None)
         "suggestions": suggestions(user_id, today, ctx),
         "completed_count": len(done), "saved_total": round(sum(h["saving"] for h in done), 2),
     }
+
+
+def reopen_challenges(user_id: int) -> None:
+    """Judge again what was judged from wrong amounts; what the person checked in stays."""
+    db.execute("UPDATE user_challenges SET status='active', resolved_at=NULL "
+               "WHERE user_id=%s AND self_reported=0 AND status IN ('completed','failed')", (user_id,))
+    idea = next((i for i in suggestions(user_id) if i["template"] == "no_spend_days_2"), None)
+    ctx = _context(user_id)
+    start = ctx["data_start"]
+    if start and ctx["debits"]:
+        usual_day = sum(-t["amount"] for t in ctx["debits"]) / max(7, _measured_days(ctx, start, ctx["data_end"]))
+        db.execute("UPDATE user_challenges SET saving=%s WHERE user_id=%s AND template='no_spend_days_2' AND self_reported=0",
+                   (idea["saving"] if idea else _round_to(usual_day * 2), user_id))
 
 
 def _household_members(user_id: int) -> tuple[int | None, list[int]]:
@@ -385,7 +435,10 @@ def wrapped(user_id: int, month: str | None = None, today: date | None = None, f
     spend_days = {t["date"] for t in ctx["debits"] if _month_key(t["date"]) == month}
     last_day = min(_month_end(month), data_end)
     first_day = date(y, m, 1)
-    no_spend = sum(1 for i in range((last_day - first_day).days + 1) if first_day + timedelta(days=i) not in spend_days)
+    no_spend = sum(1 for i in range((last_day - first_day).days + 1)
+                   if first_day + timedelta(days=i) not in spend_days
+                   and first_day + timedelta(days=i) >= ctx["data_start"]
+                   and not _in_gap(first_day + timedelta(days=i), ctx.get("gaps") or []))
     if no_spend:
         stats.append({"big": str(no_spend), "text": "no-spend days"})
     done = db.execute(
@@ -443,8 +496,10 @@ def referrer_for(code: str | None) -> int | None:
 
 
 def _grant_freeze(user_id: int) -> None:
-    db.execute("INSERT INTO user_settings (user_id, streak_freezes) VALUES (%s, 1) "
-               "ON DUPLICATE KEY UPDATE streak_freezes=LEAST(streak_freezes + 1, %s)", (user_id, MAX_FREEZES))
+    db.execute("INSERT INTO user_settings (user_id, streak_freezes, freeze_dates) VALUES (%s, 1, CURDATE()) "
+               "ON DUPLICATE KEY UPDATE freeze_dates=IF(streak_freezes >= %s, freeze_dates, "
+               "CONCAT_WS(',', NULLIF(freeze_dates, ''), CURDATE())), streak_freezes=LEAST(streak_freezes + 1, %s)",
+               (user_id, MAX_FREEZES, MAX_FREEZES))
 
 
 def on_account_verified(user_id: int, today: date | None = None) -> None:
@@ -544,4 +599,4 @@ def get_invite(current_user: dict = Depends(get_current_user)):
     code = ensure_referral_code(current_user["id"])
     invited = db.execute("SELECT COUNT(*) AS n FROM users WHERE referred_by=%s AND is_verified=1",
                          (current_user["id"],), fetch=True)
-    return {"code": code, "invited": invited[0]["n"] if invited else 0, "freezes": _freezes(current_user["id"])}
+    return {"code": code, "invited": invited[0]["n"] if invited else 0, "freezes": len(_freezes(current_user["id"]))}

@@ -281,6 +281,9 @@ html[data-theme] body.capitalio-page .ai-advisor-fab { border-color: var(--accen
 .sk-dot { height: 12px; border-radius: 4px; background: var(--green); opacity: .85; }
 .sk-dot.frozen { background: #5AA9E6; }
 .sk-dot.over { background: var(--red); opacity: .7; }
+.sk-dot.unknown { background: transparent; box-shadow: inset 0 0 0 1px var(--border-hi, var(--border)); }
+.sk-missing { margin-top: 8px; font-size: .78rem; color: var(--tx-sec); }
+.sk-missing b { margin: 0 8px 0 4px; color: var(--tx-pri); font-weight: 600; }
 .sk-meta { margin-top: 8px; color: var(--tx-muted); font-size: .72rem; }
 .sk-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .sk-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px dashed var(--border2); border-radius: 999px; color: var(--tx-muted); font-size: .78rem; font-weight: 600; filter: grayscale(1); opacity: .65; }

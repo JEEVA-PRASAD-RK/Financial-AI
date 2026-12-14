@@ -1,0 +1,15 @@
+# Secret scan settings (.github/workflows/security.yml). Everything the scanner
+# knows by default, minus three places it mistakes for keys.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Not secrets"
+regexTarget = "line"
+regexes = [
+  '''TOKEN_ALPHABET\s*=''',                 # the letters an import address is made from
+  '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',   # the published RFC 6238 example key, used by a test
+]
+paths = [
+  '''frontend/theme-toggle-bundle/.*\.js$''',  # built file with hash-like names
+]

@@ -55,7 +55,8 @@ reproduce it and what an attacker could do. We aim to reply within 3 days.
 
 ## Known gaps
 
-- Pages still use inline scripts and `onclick` handlers, so the CSP allows `'unsafe-inline'` scripts.
-  Moving them into `.js` files would let the CSP block injected scripts completely.
+- The CSP still allows `'unsafe-inline'` styles, because many pages use `style="…"` attributes.
+  Scripts must be files (`finace-actions.js` connects buttons to code), so injected markup can't
+  run anything, but it could still restyle a page.
 - Field-level encryption covers statements and chats; other profile fields (date of birth, net-worth
   entries) rely on disk and backup encryption.

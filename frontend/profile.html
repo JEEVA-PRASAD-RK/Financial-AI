@@ -3,6 +3,7 @@
 
 <head>
   <script src="theme-controller.js"></script>
+  <script src="finace-actions.js"></script>
   <script src="auth-session.js"></script>
   <script src="finace-i18n.js"></script>
   <script src="layout.js" defer></script>
@@ -11,13 +12,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <meta name="theme-color" content="#0B0B14" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="96x96" href="assets/brand/tab-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>My Profile — Finace</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <!-- Apply saved theme before page renders to avoid flash -->
-  <script>try{var t=localStorage.getItem('ft_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
   <style>
 /* ═══ Finace page kit — mirrors dashboard.html. All colours resolve to the shared --cap-* tokens
    from theme-common.css, so Lunar Metal / Obsidian Black follow the existing theme controller. ═══ */
@@ -303,14 +304,14 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
         <a class="nav-item" href="index.html"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2h7A2.5 2.5 0 0 1 16 4.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.5a2.5 2.5 0 0 1-1-2z"/><path d="M7 6.5h6M7 9.5h4"/></svg>AI Chatbot</a>
       </nav>
       <div class="sb-user">
-        <div class="sb-user-row profile-current" onclick="window.location.href='profile.html'" aria-current="page">
+        <div class="sb-user-row profile-current" data-on-click="go('profile.html')" aria-current="page">
           <div class="sb-av" id="sb-av">?</div>
           <div class="sb-profile-copy">
             <div class="sb-uname" id="sb-uname">Guest</div>
             <div class="sb-uemail" id="sb-uemail">—</div>
           </div>
         </div>
-        <button class="sb-logout" onclick="doLogout()">→ Logout</button>
+        <button class="sb-logout" data-on-click="doLogout()">→ Logout</button>
       </div>
     </aside>
 
@@ -331,7 +332,7 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
   <!-- LOGIN MODAL -->
   <div class="modal-overlay" id="tfa-modal" role="dialog" aria-modal="true" aria-labelledby="tfa-title">
     <div class="auth-modal">
-      <button class="auth-close" type="button" onclick="closeTwoFactor()" aria-label="Close">✕</button>
+      <button class="auth-close" type="button" data-on-click="closeTwoFactor()" aria-label="Close">✕</button>
       <div class="auth-content">
         <div class="auth-title" id="tfa-title">Two-factor sign-in</div>
         <div class="auth-err" id="tfa-err"></div>
@@ -342,18 +343,18 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
           <div class="tfa-key"><div class="tfa-secret" id="tfa-secret"></div><button class="tfa-copy" id="tfa-copy" type="button">Copy key</button></div>
           <p class="tfa-hint">Can't scan? Choose <b>Enter a setup key</b>, paste this key and keep <b>Time based</b>. Spaces don't matter; the key only uses letters A–Z and digits 2–7 (no 0, 1, 8 or 9).</p>
           <div class="auth-field"><label for="tfa-code">6-digit code</label><input type="text" id="tfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" /></div>
-          <button class="auth-submit" id="tfa-enable" type="button" onclick="enableTwoFactor()">Turn on</button>
+          <button class="auth-submit" id="tfa-enable" type="button" data-on-click="enableTwoFactor()">Turn on</button>
         </div>
         <div class="tfa-step" id="tfa-done" hidden>
           <p class="delete-note"><strong>Two-factor sign-in is on.</strong> Save these recovery codes somewhere safe (not on this phone). Each one works once if you lose your phone.</p>
           <div class="tfa-codes" id="tfa-codes"></div>
-          <button class="auth-submit" type="button" onclick="copyRecoveryCodes()">Copy codes</button>
+          <button class="auth-submit" type="button" data-on-click="copyRecoveryCodes()">Copy codes</button>
         </div>
         <div class="tfa-step" id="tfa-off" hidden>
           <p class="delete-note">To turn it off, enter a code from your app (or a recovery code)<span id="tfa-pass-note"> and your password</span>.</p>
           <div class="auth-field" id="tfa-pass-field"><label for="tfa-pass">Current password</label><input type="password" id="tfa-pass" autocomplete="current-password" /></div>
           <div class="auth-field"><label for="tfa-off-code">Code</label><input type="text" id="tfa-off-code" autocomplete="one-time-code" maxlength="12" placeholder="123456" /></div>
-          <button class="auth-submit danger-submit" type="button" onclick="disableTwoFactor()">Turn off</button>
+          <button class="auth-submit danger-submit" type="button" data-on-click="disableTwoFactor()">Turn off</button>
         </div>
       </div>
     </div>
@@ -361,7 +362,7 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
 
   <div class="modal-overlay" id="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
     <div class="auth-modal">
-      <button class="auth-close" type="button" onclick="closeDeleteModal()" aria-label="Close">✕</button>
+      <button class="auth-close" type="button" data-on-click="closeDeleteModal()" aria-label="Close">✕</button>
       <div class="auth-content">
         <div class="auth-title" id="delete-title">Delete your account?</div>
         <p class="delete-note">This permanently removes your profile, statements, budgets, goals, net worth entries, reminders, saved suggestions and AI chats. <strong>It cannot be undone.</strong> Download your data first if you want a copy.</p>
@@ -374,14 +375,14 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
           <label for="delete-confirm">Type DELETE to confirm</label>
           <input type="text" id="delete-confirm" placeholder="DELETE" autocomplete="off" autocapitalize="characters" />
         </div>
-        <button class="auth-submit danger-submit" id="delete-submit" type="button" onclick="deleteAccount()">Delete my account</button>
+        <button class="auth-submit danger-submit" id="delete-submit" type="button" data-on-click="deleteAccount()">Delete my account</button>
       </div>
     </div>
   </div>
 
   <div class="modal-overlay" id="login-modal">
     <div class="auth-modal">
-      <button class="auth-close" onclick="closeLoginModal()">✕</button>
+      <button class="auth-close" data-on-click="closeLoginModal()">✕</button>
       <div class="auth-logo">
         <div class="auth-logo-icon">💹</div>
         <div>
@@ -401,9 +402,9 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
           <label>Password</label>
           <input type="password" id="login-password" placeholder="••••••••" />
         </div>
-        <button class="auth-submit" onclick="doLogin()">Sign In</button>
+        <button class="auth-submit" data-on-click="doLogin()">Sign In</button>
         <div class="auth-switch">
-          Don't have an account? <a onclick="switchToRegister()">Create one</a>
+          Don't have an account? <a data-on-click="switchToRegister()">Create one</a>
         </div>
       </div>
     </div>
@@ -412,7 +413,7 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
   <!-- REGISTER MODAL -->
   <div class="modal-overlay" id="register-modal">
     <div class="auth-modal">
-      <button class="auth-close" onclick="closeRegisterModal()">✕</button>
+      <button class="auth-close" data-on-click="closeRegisterModal()">✕</button>
       <div class="auth-logo">
         <div class="sb-brand">
           <div class="sb-icon">
@@ -444,9 +445,9 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
             <label>Password</label>
             <input type="password" id="reg-password" placeholder="At least 8 characters" />
           </div>
-          <button class="auth-submit" onclick="doRegister()">Create Account</button>
+          <button class="auth-submit" data-on-click="doRegister()">Create Account</button>
           <div class="auth-switch">
-            Already have an account? <a onclick="switchToLogin()">Sign in</a>
+            Already have an account? <a data-on-click="switchToLogin()">Sign in</a>
           </div>
         </div>
       </div>
@@ -456,7 +457,7 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
     <!-- OTP MODAL -->
     <div class="modal-overlay" id="otp-modal">
       <div class="auth-modal">
-        <button class="auth-close" onclick="closeOtpModal()">✕</button>
+        <button class="auth-close" data-on-click="closeOtpModal()">✕</button>
         <div class="auth-logo">
           <div class="auth-logo-icon">💹</div>
           <div>
@@ -472,9 +473,9 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
             <label>Enter OTP</label>
             <input type="text" id="otp-code" placeholder="000000" maxlength="6" />
           </div>
-          <button class="auth-submit" onclick="verifyOtp()">Verify & Continue →</button>
+          <button class="auth-submit" data-on-click="verifyOtp()">Verify & Continue →</button>
           <div class="auth-switch">
-            <a onclick="resendOtp()">↺ Resend OTP</a>
+            <a data-on-click="resendOtp()">↺ Resend OTP</a>
           </div>
         </div>
       </div>
@@ -484,7 +485,7 @@ div[style*="position:fixed"][style*="bottom:28px"] > button[style*="00D4C8"] { b
 
     <script src="profile.js"></script>
     <div class="ai-advisor-wrap">
-      <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
+      <button class="ai-advisor-fab" type="button" data-on-click="go('index.html')"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
     </div>
 </body>
 

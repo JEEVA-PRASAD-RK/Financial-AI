@@ -12,6 +12,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <meta name="theme-color" content="#0B0B14" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="96x96" href="assets/brand/tab-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Home — Finace</title>
@@ -117,6 +119,7 @@
             <strong class="nn-num" id="score-num">—</strong>
           </span>
           <span class="score-name">Finace Score</span>
+          <small class="score-gain" id="score-gain"></small>
         </button>
 
         <a class="hc tile" href="dashboard.html"><small id="spent-label">Spent this month</small><strong class="nn-num" id="spent-val">—</strong><em id="spent-note"></em><span class="meter" id="spent-meter" hidden><i></i></span></a>
@@ -125,7 +128,8 @@
 
         <div class="score-more" id="score-more"><div><div class="score-more-in"><div class="hc score-panel">
           <ul class="score-parts" id="score-parts"></ul>
-          <div class="score-fix" id="score-fix"></div>
+          <div class="score-next"><b>What to do next</b><span id="score-change"></span></div>
+          <ul class="score-steps" id="score-steps"></ul>
         </div></div></div></div>
 
         <a class="hc mini streak" id="streak" href="challenges.html">

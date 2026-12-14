@@ -466,6 +466,28 @@ PHONE_2027_04 = [
 ]
 
 
+STATEMENT_PERIODS_2027_05 = [
+    # The first and last transaction day on each statement, so "latest" means
+    # the newest dates, not the newest upload. insights.backfill_statement_periods()
+    # fills these in for statements saved earlier.
+    "ALTER TABLE user_statements ADD COLUMN period_start DATE NULL DEFAULT NULL",
+    "ALTER TABLE user_statements ADD COLUMN period_end DATE NULL DEFAULT NULL",
+    "CREATE INDEX idx_stmt_user_period ON user_statements (user_id, period_end)",
+]
+
+
+FREEZE_DATES_2027_06 = [
+    # The day each streak freeze was earned, so it protects days after that, not old ones.
+    "ALTER TABLE user_settings ADD COLUMN freeze_dates VARCHAR(600) NOT NULL DEFAULT ''",
+    "UPDATE user_settings SET freeze_dates=TRIM(BOTH ',' FROM REPEAT(CONCAT(CURDATE(), ','), streak_freezes)) "
+    "WHERE streak_freezes > 0 AND freeze_dates=''",
+]
+
+
+# 0: nobody depends on this person's income, so missing life cover costs no points.
+LIFE_COVER_2027_07 = ["ALTER TABLE user_profiles ADD COLUMN needs_life_cover TINYINT(1) NOT NULL DEFAULT 1"]
+
+
 def _networth_tables() -> list[str]:
     from .networth import _TABLES  # local import: networth imports db too
     return list(_TABLES) + [
@@ -483,6 +505,9 @@ def migrations() -> list[tuple[int, str, list[str]]]:
         (5, "push, imports, score, tax, cards, splits, admin, activity", FEATURES_2027_02),
         (6, "security: hashed codes, 2FA replay guard, email change, consent, encrypted chats", SECURITY_2027_03),
         (7, "phone app: bank, account and balance on SMS rows, linked phones", PHONE_2027_04),
+        (8, "statements ordered by the dates they cover", STATEMENT_PERIODS_2027_05),
+        (9, "the day each streak freeze was earned", FREEZE_DATES_2027_06),
+        (10, "who needs life cover", LIFE_COVER_2027_07),
     ]
 
 

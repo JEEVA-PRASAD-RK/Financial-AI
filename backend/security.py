@@ -35,13 +35,15 @@ import hmac
 import html
 import logging
 import os
+import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 from pydantic import BaseModel, Field
 from starlette.datastructures import MutableHeaders
 
@@ -233,6 +235,15 @@ def password_problem(password: str, *, email: str = "", name: str = "") -> str |
     local = (email or "").split("@")[0].lower()
     if len(local) >= 4 and local in lowered:
         return "Your password shouldn't contain your email address."
+    if len(local) >= 4 and re.sub(r"[^a-z0-9]", "", local) in simple and len(simple) - len(local) < 6:
+        return "Your password shouldn't contain your email address."
+    # First and last name joined, in either order, with a few digits: "ashaverma12".
+    left = simple
+    for part in sorted((re.sub(r"[^a-z0-9]", "", p) for p in (name or "").lower().split()), key=len, reverse=True):
+        if len(part) >= 3:
+            left = left.replace(part, "", 1)
+    if len(left) < 5 and left != simple:
+        return "Your password shouldn't be mostly your name."
     for part in (name or "").lower().split():
         if len(part) >= 4 and part in lowered and len(lowered) - len(part) < 4:
             return "Your password shouldn't be mostly your name."
@@ -415,6 +426,57 @@ async def prove_human(body: HumanIn, request: Request, response: Response):
     response.set_cookie(HUMAN_COOKIE, token, max_age=HUMAN_HOURS * 3600, path="/", httponly=True,
                         secure=sessions.cookie_secure(), samesite=sessions.cookie_samesite())
     return {"ok": True}
+
+
+# ── Known devices and pending sign-ups ──────────────────────────────────────
+DEVICE_COOKIE, SIGNUP_COOKIE = "finace_device", "finace_signup"
+DEVICE_DAYS = 180
+
+
+def _signed_cookie(response: Response | None, name: str, claims: dict, seconds: int) -> None:
+    if response is None:
+        return
+    now = int(time.time())
+    token = jwt.encode({**claims, "typ": name, "iat": now, "exp": now + seconds}, get_jwt_secret_key() + ":" + name, algorithm="HS256")
+    response.set_cookie(name, token, max_age=seconds, path="/", httponly=True,
+                        secure=sessions.cookie_secure(), samesite=sessions.cookie_samesite())
+
+
+def _read_cookie(request: Request | None, name: str) -> dict | None:
+    token = request.cookies.get(name) if request is not None else None
+    if not token:
+        return None
+    try:
+        claims = jwt.decode(token, get_jwt_secret_key() + ":" + name, algorithms=["HS256"])
+    except JWTError:
+        return None
+    return claims if claims.get("typ") == name else None
+
+
+def _keyed(*parts: str) -> str:
+    return hmac.new(get_jwt_secret_key().encode(), "|".join(parts).encode(), hashlib.sha256).hexdigest()
+
+
+def remember_device(response: Response | None, email: str) -> None:
+    """Mark a browser that signed in, so strangers' wrong guesses can't lock its owner out."""
+    _signed_cookie(response, DEVICE_COOKIE, {"acct": _keyed("device", email.casefold())}, DEVICE_DAYS * 86400)
+
+
+def is_known_device(request: Request | None, email: str) -> bool:
+    claims = _read_cookie(request, DEVICE_COOKIE)
+    return bool(claims) and hmac.compare_digest(str(claims.get("acct")), _keyed("device", email.casefold()))
+
+
+def remember_signup(response: Response | None, email: str, password_hash: str) -> None:
+    _signed_cookie(response, SIGNUP_COOKIE, {"made": _keyed("signup", email.casefold(), password_hash)}, 24 * 3600)
+
+
+def signup_matches(request: Request | None, email: str, password_hash: str | None) -> bool:
+    """False only when this browser signed up with this address and someone else has signed up since."""
+    claims = _read_cookie(request, SIGNUP_COOKIE)
+    if not claims or not password_hash:
+        return True
+    return hmac.compare_digest(str(claims.get("made")), _keyed("signup", email.casefold(), password_hash))
 
 
 # ── AI spending caps ────────────────────────────────────────────────────────

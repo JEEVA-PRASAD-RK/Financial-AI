@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <script src="theme-controller.js"></script>
+  <script src="finace-actions.js"></script>
   <script src="auth-session.js"></script>
   <script src="finace-i18n.js"></script>
   <script src="layout.js" defer></script>
@@ -9,12 +10,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <meta name="theme-color" content="#0B0B14" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="96x96" href="assets/brand/tab-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="assets/brand/icon-192.png" />
   <title>Dashboard — Finace</title>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sora:wght@700;800&display=swap" rel="stylesheet">
-  <!-- Apply saved theme immediately to avoid flash -->
-  <script>try{var t=localStorage.getItem('ft_theme')||localStorage.getItem('finace_theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
   <link rel="stylesheet" href="app-shell.css" />
   <link rel="stylesheet" href="theme-common.css" />
   <link rel="stylesheet" href="theme-toggle-bundle/theme-toggle.css" />
@@ -30,7 +31,7 @@
       <div class="sb-brand">
         <div class="sb-icon">
           <img data-theme-logo data-logo-light="assets/brand/finace-logo-light.png" data-logo-dark="assets/brand/finace-logo-dark.png" alt="Finace"
-            onerror="this.style.display='none';this.parentElement.innerHTML='💼'" />
+            data-on-error="imageFallback(this,'💼')" />
         </div>
         <div>
           <div class="sb-name">Finace</div>
@@ -39,13 +40,13 @@
       </div>
       <nav class="sb-nav">
         <div class="sb-section">Menu</div>
-        <button class="nav-item" onclick="window.location.href='Home.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 8 7-5 7 5v8a1 1 0 0 1-1 1h-4v-5H8v5H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+        <button class="nav-item" data-on-click="go('Home.html')"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 8 7-5 7 5v8a1 1 0 0 1-1 1h-4v-5H8v5H4a1 1 0 0 1-1-1z"/></svg>Home</button>
         <button class="nav-item active" aria-current="page"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></svg>Dashboard</button>
-        <button class="nav-item" onclick="window.location.href='investment.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15.5 7.2 11l3 2.5L17 6"/><path d="M12.5 6H17v4.5"/></svg>Investments</button>
-        <button class="nav-item" onclick="window.location.href='suggestions.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 1.7 5.3L17 9l-5.3 1.7L10 16l-1.7-5.3L3 9l5.3-1.7z"/><path d="m16 13 .8 2.2L19 16l-2.2.8L16 19l-.8-2.2L13 16l2.2-.8z"/></svg>Suggestions</button>
-        <button class="nav-item" onclick="window.location.href='networth.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 5h10M6 5l-3 6h6zM14 5l-3 6h6zM7 17h6"/></svg>Net Worth</button>
-        <button class="nav-item" onclick="window.location.href='Notifications.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0c0 6 2 6 2 7H3c0-1 2-1 2-7M8 17a2 2 0 0 0 4 0"/></svg>Notifications</button>
-        <button class="nav-item" onclick="window.location.href='index.html'"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2h7A2.5 2.5 0 0 1 16 4.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.5a2.5 2.5 0 0 1-1-2z"/><path d="M7 6.5h6M7 9.5h4"/></svg>AI Chatbot</button>
+        <button class="nav-item" data-on-click="go('investment.html')"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15.5 7.2 11l3 2.5L17 6"/><path d="M12.5 6H17v4.5"/></svg>Investments</button>
+        <button class="nav-item" data-on-click="go('suggestions.html')"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 1.7 5.3L17 9l-5.3 1.7L10 16l-1.7-5.3L3 9l5.3-1.7z"/><path d="m16 13 .8 2.2L19 16l-2.2.8L16 19l-.8-2.2L13 16l2.2-.8z"/></svg>Suggestions</button>
+        <button class="nav-item" data-on-click="go('networth.html')"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 5h10M6 5l-3 6h6zM14 5l-3 6h6zM7 17h6"/></svg>Net Worth</button>
+        <button class="nav-item" data-on-click="go('Notifications.html')"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0c0 6 2 6 2 7H3c0-1 2-1 2-7M8 17a2 2 0 0 0 4 0"/></svg>Notifications</button>
+        <button class="nav-item" data-on-click="go('index.html')"><svg class="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2h7A2.5 2.5 0 0 1 16 4.5v6a2.5 2.5 0 0 1-2.5 2.5H9l-4 3v-3.5a2.5 2.5 0 0 1-1-2z"/><path d="M7 6.5h6M7 9.5h4"/></svg>AI Chatbot</button>
       </nav>
       <div class="sb-user">
         <div class="sb-user-row">
@@ -55,7 +56,7 @@
             <div class="sb-uemail" id="sb-uemail">Not logged in</div>
           </div>
         </div>
-        <button class="sb-logout" id="sb-logout-btn" style="display:none" onclick="doLogout()">→ Logout</button>
+        <button class="sb-logout" id="sb-logout-btn" style="display:none" data-on-click="doLogout()">→ Logout</button>
       </div>
     </aside>
 
@@ -89,30 +90,30 @@
             </h1>
             <p>Your complete financial snapshot — <span id="today-date" style="color:var(--teal);font-weight:600"></span></p>
           </div>
-          <button class="upload-btn" onclick="openUploadModal()">📄 Add Bank Statement</button>
+          <button class="upload-btn" data-on-click="openUploadModal()">📄 Add Bank Statement</button>
         </div>
 
         <!-- SUMMARY CARDS -->
         <div class="summary-strip">
-          <div class="sum-card accent" onclick="animateCard(this,'teal')">
+          <div class="sum-card accent" data-on-click="animateCard(this,'teal')">
             <div class="sum-icon ic-teal"><svg viewBox="0 0 19.4286 19.4286" fill="none" aria-hidden="true"><path d="M16.9536 13.6287C16.4223 10.432 14.7683 8.05163 13.3304 6.65348C12.912 6.24663 12.7028 6.0432 12.2406 5.85494C11.7785 5.66667 11.3813 5.66667 10.5868 5.66667H8.84178C8.04732 5.66667 7.65008 5.66667 7.18794 5.85494C6.7258 6.0432 6.51659 6.24663 6.09817 6.65348C4.66028 8.05163 3.00625 10.432 2.47493 13.6287C2.07961 16.007 4.27369 17.8095 6.72578 17.8095H12.7028C15.1549 17.8095 17.349 16.007 16.9536 13.6287Z" fill="currentColor"/><path d="M5.87441 3.59661C5.70739 3.35352 5.46532 3.02356 5.96537 2.94833C6.47936 2.87098 7.01307 3.22283 7.53549 3.2156C8.00811 3.20906 8.24889 2.99944 8.5072 2.70015C8.7792 2.38499 9.2004 1.61905 9.71429 1.61905C10.2282 1.61905 10.6494 2.38499 10.9214 2.70015C11.1797 2.99944 11.4204 3.20906 11.893 3.2156C12.4155 3.22283 12.9492 2.87098 13.4632 2.94833C13.9632 3.02356 13.7212 3.35352 13.5542 3.59661L12.799 4.69576C12.476 5.16594 12.3145 5.40104 11.9764 5.53386C11.6384 5.66667 11.2016 5.66667 10.3281 5.66667H9.10051C8.22695 5.66667 7.79013 5.66667 7.45212 5.53386C7.11411 5.40104 6.9526 5.16594 6.62956 4.69576L5.87441 3.59661Z" fill="currentColor"/></svg></div>
             <div class="sum-label">Statement Net</div>
             <div class="sum-val" id="sum-balance">—</div>
             <div class="sum-change" id="sum-balance-note">Income − Expenses</div>
           </div>
-          <div class="sum-card g-green" onclick="animateCard(this,'green')">
+          <div class="sum-card g-green" data-on-click="animateCard(this,'green')">
             <div class="sum-icon ic-green"><svg viewBox="0 0 19.4286 19.4286" fill="none" aria-hidden="true"><path d="M2.02381 9.71429C2.02381 6.08896 2.02381 4.2763 3.15005 3.15005C4.2763 2.02381 6.08896 2.02381 9.71429 2.02381C13.3396 2.02381 15.1523 2.02381 16.2786 3.15005C17.4048 4.2763 17.4048 6.08896 17.4048 9.71429C17.4048 13.3396 17.4048 15.1523 16.2786 16.2786C15.1523 17.4048 13.3396 17.4048 9.71429 17.4048C6.08896 17.4048 4.2763 17.4048 3.15005 16.2786C2.02381 15.1523 2.02381 13.3396 2.02381 9.71429Z" fill="currentColor"/><path d="M4.85082 9.29923C6.59542 9.35735 10.5514 9.09401 12.8016 5.52281M11.3271 5.09136L12.8454 4.847C13.0304 4.82343 13.3021 4.96953 13.3689 5.14368L13.7703 6.47004" stroke="#000" stroke-opacity=".55" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
             <div class="sum-label">Total Credits</div>
             <div class="sum-val" id="sum-income">—</div>
             <div class="sum-change" id="sum-income-change">Waiting for statement</div>
           </div>
-          <div class="sum-card g-red" onclick="animateCard(this,'red')">
+          <div class="sum-card g-red" data-on-click="animateCard(this,'red')">
             <div class="sum-icon ic-red"><svg style="transform:scaleY(-1)" viewBox="0 0 19.4286 19.4286" fill="none" aria-hidden="true"><path d="M2.02381 9.71429C2.02381 6.08896 2.02381 4.2763 3.15005 3.15005C4.2763 2.02381 6.08896 2.02381 9.71429 2.02381C13.3396 2.02381 15.1523 2.02381 16.2786 3.15005C17.4048 4.2763 17.4048 6.08896 17.4048 9.71429C17.4048 13.3396 17.4048 15.1523 16.2786 16.2786C15.1523 17.4048 13.3396 17.4048 9.71429 17.4048C6.08896 17.4048 4.2763 17.4048 3.15005 16.2786C2.02381 15.1523 2.02381 13.3396 2.02381 9.71429Z" fill="currentColor"/><path d="M4.85082 9.29923C6.59542 9.35735 10.5514 9.09401 12.8016 5.52281M11.3271 5.09136L12.8454 4.847C13.0304 4.82343 13.3021 4.96953 13.3689 5.14368L13.7703 6.47004" stroke="#000" stroke-opacity=".55" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
             <div class="sum-label">Total Debits</div>
             <div class="sum-val" id="sum-expense">—</div>
             <div class="sum-change" id="sum-expense-change">Waiting for statement</div>
           </div>
-          <div class="sum-card g-amber" onclick="animateCard(this,'amber')">
+          <div class="sum-card g-amber" data-on-click="animateCard(this,'amber')">
             <div class="sum-icon ic-amber"><svg viewBox="0 0 19.4286 19.4286" fill="none" aria-hidden="true"><path d="M8.92419 17.8095C12.4053 17.8095 15.3176 15.3746 16.0512 12.1151C16.2014 11.4475 16.2765 11.1136 16.0328 10.809C15.7891 10.5044 15.3947 10.5044 14.606 10.5044H8.92419M8.92419 17.8095C4.88967 17.8095 1.61905 14.5389 1.61905 10.5044C1.61905 7.0233 4.05393 4.11091 7.31349 3.3774C7.9811 3.22717 8.31494 3.15205 8.61957 3.39575C8.92419 3.63946 8.92419 4.03384 8.92419 4.82261V10.5044" fill="currentColor"/><path d="M17.4486 5.68809C16.7818 3.99571 15.4328 2.64676 13.7405 1.98005C12.8539 1.63077 12.4106 1.45612 11.8719 1.82283C11.3333 2.18953 11.3333 2.78932 11.3333 3.9889V5.63144C11.3333 6.79288 11.3333 7.3736 11.6941 7.73442C12.0549 8.09524 12.6357 8.09524 13.7971 8.09524H15.4396C16.6393 8.09524 17.2391 8.09524 17.6058 7.55664C17.9725 7.01804 17.7978 6.57472 17.4486 5.68809Z" fill="currentColor"/></svg></div>
             <div class="sum-label">Savings Rate</div>
             <div class="sum-val" id="sum-savings-rate">—</div>
@@ -128,7 +129,7 @@
               </div>
               <div style="display:flex;align-items:center;gap:7px">
                 <span class="card-tag tag-green" id="budgets-ok-tag">4 Active</span>
-                <button class="edit-btn" onclick="openBudgetEdit()">Edit <svg viewBox="0 0 16.7314 16.7314" fill="none" aria-hidden="true"><path d="M6.27429 4.63622C6.27429 4.63622 11.1113 4.25786 11.7924 4.939C12.4736 5.62014 12.0951 10.4571 12.0951 10.4571M11.5029 5.22857L4.53143 12.2" stroke="currentColor" stroke-width="1.04571" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <button class="edit-btn" data-on-click="openBudgetEdit()">Edit <svg viewBox="0 0 16.7314 16.7314" fill="none" aria-hidden="true"><path d="M6.27429 4.63622C6.27429 4.63622 11.1113 4.25786 11.7924 4.939C12.4736 5.62014 12.0951 10.4571 12.0951 10.4571M11.5029 5.22857L4.53143 12.2" stroke="currentColor" stroke-width="1.04571" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               </div>
             </div>
             <div class="card-body" id="budgets-body"></div>
@@ -139,7 +140,7 @@
               </div>
               <div style="display:flex;align-items:center;gap:7px">
                 <span class="card-tag tag-slate" id="goals-count-tag">3 Goals</span>
-                <button class="edit-btn" onclick="openGoalsEdit()">Edit <svg viewBox="0 0 16.7314 16.7314" fill="none" aria-hidden="true"><path d="M6.27429 4.63622C6.27429 4.63622 11.1113 4.25786 11.7924 4.939C12.4736 5.62014 12.0951 10.4571 12.0951 10.4571M11.5029 5.22857L4.53143 12.2" stroke="currentColor" stroke-width="1.04571" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <button class="edit-btn" data-on-click="openGoalsEdit()">Edit <svg viewBox="0 0 16.7314 16.7314" fill="none" aria-hidden="true"><path d="M6.27429 4.63622C6.27429 4.63622 11.1113 4.25786 11.7924 4.939C12.4736 5.62014 12.0951 10.4571 12.0951 10.4571M11.5029 5.22857L4.53143 12.2" stroke="currentColor" stroke-width="1.04571" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               </div>
             </div>
             <div class="card-body" id="goals-body"></div>
@@ -153,8 +154,8 @@
               <div class="card-title">Spending by Category
               </div>
               <div style="display:flex;align-items:center;gap:7px">
-                <span class="card-tag tag-slate">This Month</span>
-                <button class="edit-btn" onclick="openSpendingEdit()">Edit <svg viewBox="0 0 16.7314 16.7314" fill="none" aria-hidden="true"><path d="M6.27429 4.63622C6.27429 4.63622 11.1113 4.25786 11.7924 4.939C12.4736 5.62014 12.0951 10.4571 12.0951 10.4571M11.5029 5.22857L4.53143 12.2" stroke="currentColor" stroke-width="1.04571" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <span class="card-tag tag-slate" id="spending-tag">This Month</span>
+                <button class="edit-btn" data-on-click="openSpendingEdit()">Edit <svg viewBox="0 0 16.7314 16.7314" fill="none" aria-hidden="true"><path d="M6.27429 4.63622C6.27429 4.63622 11.1113 4.25786 11.7924 4.939C12.4736 5.62014 12.0951 10.4571 12.0951 10.4571M11.5029 5.22857L4.53143 12.2" stroke="currentColor" stroke-width="1.04571" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               </div>
             </div>
           <div class="card-body" id="spending-body"></div>
@@ -165,7 +166,7 @@
               </div>
               <div style="display:flex;align-items:center;gap:7px">
                 <span class="card-tag tag-slate" id="transactions-count">6 total</span>
-                <button class="tx-expand-btn" onclick="openTransactionsModal()">View All <svg viewBox="0 0 16.7314 16.7314" fill="none" aria-hidden="true"><path d="M6.27429 4.63622C6.27429 4.63622 11.1113 4.25786 11.7924 4.939C12.4736 5.62014 12.0951 10.4571 12.0951 10.4571M11.5029 5.22857L4.53143 12.2" stroke="currentColor" stroke-width="1.04571" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <button class="tx-expand-btn" data-on-click="openTransactionsModal()">View All <svg viewBox="0 0 16.7314 16.7314" fill="none" aria-hidden="true"><path d="M6.27429 4.63622C6.27429 4.63622 11.1113 4.25786 11.7924 4.939C12.4736 5.62014 12.0951 10.4571 12.0951 10.4571M11.5029 5.22857L4.53143 12.2" stroke="currentColor" stroke-width="1.04571" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               </div>
             </div>
             <div class="card-body" id="transactions-body"></div>
@@ -204,13 +205,13 @@
     <div class="budget-edit-box">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
         <div class="be-title">📊 Edit Category Colors</div>
-        <button onclick="closeSpendingEdit()" style="background:none;border:none;cursor:pointer;font-size:1rem;color:var(--tx-sec);padding:4px">✕</button>
+        <button data-on-click="closeSpendingEdit()" style="background:none;border:none;cursor:pointer;font-size:1rem;color:var(--tx-sec);padding:4px">✕</button>
       </div>
       <div class="be-sub">Customise the colour for each spending category.</div>
       <div id="spending-edit-fields" style="max-height:340px;overflow-y:auto;padding-right:4px"></div>
       <div class="be-actions">
-        <button class="be-cancel" onclick="closeSpendingEdit()">Cancel</button>
-        <button class="be-save" onclick="saveSpendingColors()">💾 Save</button>
+        <button class="be-cancel" data-on-click="closeSpendingEdit()">Cancel</button>
+        <button class="be-save" data-on-click="saveSpendingColors()">💾 Save</button>
       </div>
     </div>
   </div>
@@ -220,17 +221,15 @@
     <div class="budget-edit-box">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
         <div class="be-title">🌟 Edit Savings Goals</div>
-        <button onclick="closeGoalsEdit()" style="background:none;border:none;cursor:pointer;font-size:1rem;color:var(--tx-sec);padding:4px">✕</button>
+        <button data-on-click="closeGoalsEdit()" style="background:none;border:none;cursor:pointer;font-size:1rem;color:var(--tx-sec);padding:4px">✕</button>
       </div>
       <div class="be-sub">Add or edit your savings goals.</div>
       <div id="goals-edit-fields"></div>
-      <button onclick="addGoalField()"
-        style="width:100%;margin-top:9px;padding:8px;border-radius:9px;border:1px dashed var(--border2);background:transparent;color:var(--tx-sec);font-size:.8rem;font-weight:600;cursor:pointer;font-family:'Outfit',sans-serif;transition:all .2s"
-        onmouseover="this.style.borderColor='var(--teal)';this.style.color='var(--teal)'"
-        onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--tx-sec)'">+ Add New Goal</button>
+      <button data-on-click="addGoalField()"
+        style="width:100%;margin-top:9px;padding:8px;border-radius:9px;border:1px dashed var(--border2);background:transparent;color:var(--tx-sec);font-size:.8rem;font-weight:600;cursor:pointer;font-family:'Outfit',sans-serif;transition:all .2s" data-hover-teal>+ Add New Goal</button>
       <div class="be-actions">
-        <button class="be-cancel" onclick="closeGoalsEdit()">Cancel</button>
-        <button class="be-save" onclick="saveGoals()">💾 Save Goals</button>
+        <button class="be-cancel" data-on-click="closeGoalsEdit()">Cancel</button>
+        <button class="be-save" data-on-click="saveGoals()">💾 Save Goals</button>
       </div>
     </div>
   </div>
@@ -240,13 +239,13 @@
     <div class="budget-edit-box">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
         <div class="be-title">✏️ Edit Budget Limits</div>
-        <button onclick="closeBudgetEdit()" style="background:none;border:none;cursor:pointer;font-size:1rem;color:var(--tx-sec);padding:4px">✕</button>
+        <button data-on-click="closeBudgetEdit()" style="background:none;border:none;cursor:pointer;font-size:1rem;color:var(--tx-sec);padding:4px">✕</button>
       </div>
       <div class="be-sub">Set monthly spending limits for each category.</div>
       <div id="budget-edit-fields"></div>
       <div class="be-actions">
-        <button class="be-cancel" onclick="closeBudgetEdit()">Cancel</button>
-        <button class="be-save" onclick="saveBudgetLimits()">💾 Save Limits</button>
+        <button class="be-cancel" data-on-click="closeBudgetEdit()">Cancel</button>
+        <button class="be-save" data-on-click="saveBudgetLimits()">💾 Save Limits</button>
       </div>
     </div>
   </div>
@@ -256,13 +255,13 @@
     <div class="modal-box">
       <div class="modal-head">
         <div class="modal-title">📄 Add Bank Statement</div>
-        <button class="modal-close" onclick="closeUploadModal()">✕</button>
+        <button class="modal-close" data-on-click="closeUploadModal()">✕</button>
       </div>
       <div class="drop-zone" id="drop-zone"
-        onclick="document.getElementById('stmt-file').click()"
-        ondragover="handleDragOver(event)" ondragleave="handleDragLeave()" ondrop="handleDrop(event)">
+        data-on-click="clickOn('stmt-file')"
+        data-on-dragover="handleDragOver(event)" data-on-dragleave="handleDragLeave()" data-on-drop="handleDrop(event)">
         <input type="file" id="stmt-file" style="display:none"
-          accept=".pdf,.csv,.txt,.png,.jpg,.jpeg,.webp,.heic,.heif" onchange="handleFileSelect(this)" />
+          accept=".pdf,.csv,.txt,.png,.jpg,.jpeg,.webp,.heic,.heif" data-on-change="handleFileSelect(this)" />
         <div class="drop-icon">📂</div>
         <div class="drop-title">Drop your bank statement PDF here</div>
         <div class="drop-sub">or click to browse</div>
@@ -270,9 +269,7 @@
       </div>
       <div class="modal-divider">or paste text below</div>
       <textarea id="stmt-text" placeholder="Paste transactions here…"
-        style="width:100%;height:90px;border-radius:9px;padding:10px 12px;font-family:'Outfit',sans-serif;font-size:.8rem;resize:none;outline:none;transition:border-color .18s"
-        onfocus="this.style.borderColor='var(--teal)'"
-        onblur="this.style.borderColor='var(--border)'"></textarea>
+        style="width:100%;height:90px;border-radius:9px;padding:10px 12px;font-family:'Outfit',sans-serif;font-size:.8rem;resize:none;outline:none;transition:border-color .18s" data-focus-teal></textarea>
       <div class="parse-status" id="parse-status"></div>
       <div class="parsed-preview" id="parsed-preview">
         <div class="pp-row"><span class="pp-label">Total Credits (Income)</span><span class="pp-val" id="pp-income">—</span></div>
@@ -280,13 +277,13 @@
         <div class="pp-row"><span class="pp-label">Transactions found</span><span class="pp-val" id="pp-count">—</span></div>
         <div class="pp-row"><span class="pp-label">Largest debit</span><span class="pp-val" id="pp-largest">—</span></div>
         <div class="pp-ai" id="pp-ai" hidden>
-          <button type="button" class="pp-ai-btn" id="ai-check-btn" onclick="aiCheckStatement()">✨ Ask AI to look for missed rows</button>
+          <button type="button" class="pp-ai-btn" id="ai-check-btn" data-on-click="aiCheckStatement()">✨ Ask AI to look for missed rows</button>
           <span class="pp-ai-note">Optional. Uses AI credits and sends this statement's text to our AI provider. It only adds rows it can quote from the statement.</span>
         </div>
       </div>
       <div class="modal-actions">
-        <button class="modal-btn-cancel" onclick="closeUploadModal()">Cancel</button>
-        <button class="modal-btn-primary" id="apply-btn" onclick="applyStatement()">✓ Apply to Dashboard</button>
+        <button class="modal-btn-cancel" data-on-click="closeUploadModal()">Cancel</button>
+        <button class="modal-btn-primary" id="apply-btn" data-on-click="applyStatement()">✓ Apply to Dashboard</button>
       </div>
     </div>
   </div>
@@ -297,13 +294,13 @@
       <div class="tx-modal-head">
         <div class="tx-modal-title-row">
           <div class="tx-modal-title">💳 All Transactions <span id="tx-modal-count" style="font-size:.78rem;color:var(--tx-sec);font-weight:500"></span></div>
-          <button class="tx-modal-close" onclick="closeTxModal()">✕</button>
+          <button class="tx-modal-close" data-on-click="closeTxModal()">✕</button>
         </div>
         <div class="tx-modal-filters">
-          <button class="tx-filter-btn active" data-filter="all" onclick="setTxFilter('all',this)">All</button>
-          <button class="tx-filter-btn" data-filter="credit" onclick="setTxFilter('credit',this)">💚 Credits</button>
-          <button class="tx-filter-btn" data-filter="debit"  onclick="setTxFilter('debit',this)">🔴 Debits</button>
-          <input class="tx-search" type="text" placeholder="🔍 Search…" id="tx-search" oninput="filterTxSearch()" />
+          <button class="tx-filter-btn active" data-filter="all" data-on-click="setTxFilter('all',this)">All</button>
+          <button class="tx-filter-btn" data-filter="credit" data-on-click="setTxFilter('credit',this)">💚 Credits</button>
+          <button class="tx-filter-btn" data-filter="debit"  data-on-click="setTxFilter('debit',this)">🔴 Debits</button>
+          <input class="tx-search" type="text" placeholder="🔍 Search…" id="tx-search" data-on-input="filterTxSearch()" />
         </div>
       </div>
       <div class="tx-modal-body" id="tx-modal-body"></div>
@@ -316,7 +313,7 @@
 
   <!-- ═══ FAB ═══ -->
   <div class="ai-advisor-wrap">
-    <button class="ai-advisor-fab" type="button" onclick="window.location.href='index.html'"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
+    <button class="ai-advisor-fab" type="button" data-on-click="go('index.html')"><span aria-hidden="true">✦</span> Ask AI Advisor</button>
   </div>
 
   <script src="dashboard.js"></script>

@@ -91,10 +91,38 @@
   var current = lang();
   var dict = T[current] || null;
 
+  // Icons and arrows around a phrase stay ("💾 Save goals →"), and numbers are
+  // matched as '#', so "In 3 days" finds "In # days".
+  var EDGES = /^([^\p{L}\p{N}₹#]*)([\s\S]*?)([^\p{L}\p{N})%?!.…]*)$/u;
+  var NUMBERS = /\d[\d,]*(?:\.\d+)?/g;
+
+  function phrase(text) {
+    if (!/[A-Za-z]{2}/.test(text)) return null;
+    if (dict[text]) return dict[text];
+    var numbers = text.match(NUMBERS);
+    if (!numbers) return null;
+    var found = dict[text.replace(NUMBERS, '#')];
+    if (!found) return null;
+    var i = 0; // '#' takes the numbers in order; {2} is the second one where the order differs
+    return found.replace(/#(?!#)|\{(\d)\}/g, function (_, n) { return numbers[n ? n - 1 : i++]; });
+  }
+
   function t(text) {
     if (!dict) return text;
-    var trimmed = String(text).trim();
-    return dict[trimmed] ? String(text).replace(trimmed, dict[trimmed]) : text;
+    var clean = String(text).trim().replace(/\s+/g, ' ');
+    if (!clean) return text;
+    var found = phrase(clean);
+    if (!found && clean.indexOf(' · ') > 0) { // "14 Dec · Shopping": each part by itself
+      var joined = clean.split(' · ').map(function (part) { return phrase(part) || part; }).join(' · ');
+      if (joined !== clean) found = joined;
+    }
+    if (!found) {
+      var parts = EDGES.exec(clean);
+      var inner = parts && (parts[1] || parts[3]) ? phrase(parts[2]) : null;
+      if (!inner) return text;
+      found = parts[1] + inner + parts[3];
+    }
+    return String(text).replace(/^(\s*)[\s\S]*?(\s*)$/, function (_, before, after) { return before + found + after; });
   }
 
   function translate(root) {
@@ -103,16 +131,22 @@
       acceptNode: function (n) {
         var p = n.parentNode;
         if (!p || /^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(p.nodeName) || p.closest('[data-no-i18n], .md, .msg')) return NodeFilter.FILTER_REJECT;
-        return dict[n.nodeValue.trim()] ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+        return t(n.nodeValue) !== n.nodeValue ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
       }
     });
     var nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
-    nodes.forEach(function (n) { n.nodeValue = t(n.nodeValue); });
+    nodes.forEach(function (n) {
+      var p = n.parentNode;
+      // A choice without its own value sends its text: keep sending the English one.
+      if (p.nodeName === 'OPTION' && !p.hasAttribute('value')) p.setAttribute('value', p.textContent.trim());
+      n.nodeValue = t(n.nodeValue);
+    });
     (root.querySelectorAll ? root.querySelectorAll('[placeholder],[aria-label],[title]') : []).forEach(function (el) {
       ['placeholder', 'aria-label', 'title'].forEach(function (a) {
         var v = el.getAttribute(a);
-        if (v && dict[v.trim()]) el.setAttribute(a, t(v));
+        var translated = v && t(v);
+        if (v && translated !== v) el.setAttribute(a, translated);
       });
     });
   }
@@ -123,7 +157,8 @@
     var save = window.FINACE_API_BASE && window.finaceAuth && window.finaceAuth.getUser()
       ? fetch(window.FINACE_API_BASE + '/prefs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: code }) }).catch(function () {})
       : Promise.resolve();
-    return save.then(function () { location.reload(); });
+    // Where the browser can't store the choice, reloading would change nothing (and could loop).
+    return save.then(function () { if (lang() === code) location.reload(); });
   }
 
   if (dict) {
@@ -138,5 +173,17 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }
 
-  window.finaceI18n = { lang: function () { return current; }, set: set, t: t, languages: { en: 'English', hi: 'हिन्दी', ta: 'தமிழ்' } };
+  function add(phrases) {
+    if (!dict) return;
+    Object.keys(phrases).forEach(function (key) { if (!dict[key]) dict[key] = phrases[key]; });
+    if (document.body) translate(document.body);
+  }
+
+  window.finaceI18n = { lang: function () { return current; }, set: set, t: t, add: add, languages: { en: 'English', hi: 'हिन्दी', ta: 'தமிழ்' } };
+
+  if (dict) {
+    var more = document.createElement('script');
+    more.src = 'lang-' + current + '.js';
+    document.head.appendChild(more);
+  }
 })();

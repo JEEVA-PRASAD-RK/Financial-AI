@@ -431,3 +431,10 @@ textarea { border: 1px solid var(--border) !important; background: var(--bg-card
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Locked PDF: password box inside the upload status line. */
+.pdf-pass { flex: 1; display: grid; gap: 6px; color: var(--tx-pri); }
+.pdf-pass div { display: flex; gap: 8px; }
+.pdf-pass .be-input { flex: 1; min-width: 0; margin: 0; }
+.pdf-pass .upload-btn { flex: 0 0 auto; width: auto; }
+.pdf-pass small { color: var(--tx-sec); line-height: 1.4; }

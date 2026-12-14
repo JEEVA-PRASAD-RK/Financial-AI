@@ -13,9 +13,10 @@ from __future__ import annotations
 import json
 import re
 from datetime import date
+from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from . import db, insights
 from .auth import get_current_user
@@ -51,6 +52,13 @@ def fy_for(d: date) -> str:
 def fy_bounds(fy: str) -> tuple[date, date]:
     start = int(fy[:4])
     return date(start, 4, 1), date(start + 1, 3, 31)
+
+
+def valid_fy(fy: str) -> str:
+    """"2026-27": a year and the one after it."""
+    if not re.fullmatch(r"20\d{2}-\d{2}", fy or "") or int(fy[5:]) != (int(fy[2:4]) + 1) % 100:
+        raise ValueError("The tax year must look like 2026-27.")
+    return fy
 
 
 def rules_for(fy: str) -> tuple[str, dict]:
@@ -161,7 +169,7 @@ def advance_tax(today: date) -> dict:
 
 
 class TaxInputs(BaseModel):
-    fy: str = Field(pattern=r"^\d{4}-\d{2}$")
+    fy: Annotated[str, AfterValidator(valid_fy)]
     gross_income: float = Field(default=0, ge=0, le=1e10)
     other_income: float = Field(default=0, ge=0, le=1e10)
     hra_exemption: float = Field(default=0, ge=0, le=1e9)
@@ -197,7 +205,7 @@ def summary(user_id: int, fy: str | None = None, today: date | None = None) -> d
 
 
 @router.get("/tax")
-def get_tax(fy: str | None = None, current_user: dict = Depends(get_current_user)):
+def get_tax(fy: Annotated[str, AfterValidator(valid_fy)] | None = None, current_user: dict = Depends(get_current_user)):
     from .admin import record_event
     record_event(current_user["id"], "tax_viewed")
     return summary(current_user["id"], fy)

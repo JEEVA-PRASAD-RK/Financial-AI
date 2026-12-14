@@ -1,10 +1,11 @@
 import calendar
 import logging
 
+import jwt
 import mysql.connector
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+from jwt import PyJWTError as JWTError
 
 from . import db, sessions
 from .config import get_jwt_secret_key
@@ -22,12 +23,25 @@ def _unauthorized(detail: str) -> HTTPException:
     return HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"})
 
 
-def _fetch_user(user_id: int) -> dict | None:
+def _fetch_user(user_id: int, family_id: str | None = None) -> dict | None:
     global _session_revocation_supported
     with db.connection() as conn:
         if _session_revocation_supported:
             cursor = conn.cursor(dictionary=True)
             try:
+                if family_id:
+                    # The sign-in this token belongs to must still be open, so
+                    # signing out (here or from another device) works at once.
+                    cursor.execute(
+                        "SELECT id, email, full_name, password_changed_at, (SELECT COUNT(*) FROM refresh_tokens r "
+                        "WHERE r.family_id=%s AND r.user_id=users.id AND r.revoked_at IS NULL) AS open_sessions "
+                        "FROM users WHERE id=%s AND is_verified=1",
+                        (family_id, user_id),
+                    )
+                    user = cursor.fetchone()
+                    if user is not None and not user.pop("open_sessions", 1):
+                        return None
+                    return user
                 cursor.execute(
                     "SELECT id, email, full_name, password_changed_at FROM users "
                     "WHERE id=%s AND is_verified=1",
@@ -88,12 +102,14 @@ def get_current_user(
             raise JWTError("Token purpose is not valid for application access.")
         user_id = int(claims["sub"])
         issued_at = int(claims.get("iat") or 0)
+        family_id = str(claims.get("sid") or "") or None
     except (JWTError, KeyError, TypeError, ValueError):
         raise _unauthorized("Invalid or expired authentication token.") from None
 
-    user = _fetch_user(user_id)
+    user = _fetch_user(user_id, family_id) if family_id else _fetch_user(user_id)
     if user is None:
-        raise _unauthorized("Authenticated account is unavailable.")
+        raise _unauthorized("Your session has ended. Please sign in again." if family_id
+                            else "Authenticated account is unavailable.")
 
     # A password reset revokes every session issued before it.
     changed_at = user.pop("password_changed_at", None)

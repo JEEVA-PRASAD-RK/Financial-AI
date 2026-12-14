@@ -35,9 +35,10 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from . import crypto, db, insights, llm
+from . import db, insights, llm
 from .auth import get_current_user
-from .bank_parser import categorise, parse_bank_pdf_to_finace_format, parse_text_lines
+from .bank_parser import PdfLocked, categorise, parse_bank_pdf_to_finace_format, parse_text_lines, unlock_pdf
+from .checks import Day, Words
 from .limits import WindowLimiter
 
 logger = logging.getLogger(__name__)
@@ -49,16 +50,27 @@ MAX_RECEIPT_BYTES = 6 * 1024 * 1024
 MAX_EMAIL_BYTES = 12 * 1024 * 1024
 
 # ── Bank SMS / alert parsing ────────────────────────────────────────────────
+# The Finace phone app reads messages with the same rules (android/.../TransactionParser.java); change both together.
 AMOUNT = r"(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)"
-DEBIT_WORDS = re.compile(r"\b(debited|spent|paid|sent|withdrawn|withdrawal|purchase|deducted|dr\b|transferred to|used for)", re.I)
-CREDIT_WORDS = re.compile(r"\b(credited|received|deposited|refund(?:ed)?|cr\b|added to)", re.I)
+BARE_AMOUNT = re.compile(r"\b(?:debited|credited|withdrawn)\s+(?:by|with|for|of)\s+([\d,]+(?:\.\d{1,2})?)(?![\d/-])", re.I)  # SBI leaves out "Rs"
+DEBIT_WORDS = re.compile(r"\b(debited|spent|paid(?! you)|sent(?! you)|withdrawn|withdrawal|purchase|deducted|dr\b|transferred to|used for)", re.I)
+CREDIT_WORDS = re.compile(r"\b(paid you|sent you|credited|received|deposited|refund(?:ed)?|cr\b|added to)", re.I)
 SKIP = re.compile(r"\b(otp|one[\s-]?time password|will be debited|is due|due on|request(?:ed)? (?:money|payment)|declined|failed|"
-                  r"unsuccessful|reversed? within|e-?mandate|minimum amount|statement (?:is|has been) generated)", re.I)
+                  r"unsuccessful|reversed? within|e-?mandate|minimum amount|statement (?:is|has been) generated"
+                  # not yet, only maybe, or an offer
+                  r"|(?:will|shall|may|can|to) be (?:auto[- ]?)?(?:credited|debited|deducted|refunded|deposited)"
+                  r"|pre-?approved|eligible|apply now|use code|promo ?code|loan offer|personal loan of|instant loan"
+                  r"|cashback (?:offer|on your next)|(?:get|win|earn) (?:up ?to |flat )?(?:rs\b|inr\b|₹))", re.I)
+# The card company thanking you for paying its bill: the bank's own message already records it.
+CARD_BILL = re.compile(r"\b(?:paid|payment|received|credited)\b[^.;]{0,60}\b(?:towards|for|to|on)\s+(?:your\s+)?(?:[a-z]+\s+){0,3}credit\s+card\b", re.I)
 MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 PAYEE_PATTERNS = [
     re.compile(r"\bto\s+vpa\s+([\w.\-]+@[\w.\-]+)", re.I),
+    re.compile(r";\s*([A-Za-z][A-Za-z0-9 .&'\-]{1,40}?)\s+credited\b", re.I),  # ICICI: "debited ...; UBER INDIA credited"
+    re.compile(r"(?:^|[:.!?]\s*)([A-Za-z][A-Za-z0-9 .&'\-]{1,40}?)\s+(?:has\s+)?(?:paid|sent) you\b", re.I),
+    re.compile(r"\btowards\s+([A-Za-z0-9][A-Za-z0-9 &.*'_@\-]{1,40}?)(?=\s+(?:on|via|using|upi|ref|txn|avl|avbl|bal|\d)|[.,]|$)", re.I),
     re.compile(r"\bat\s+([A-Za-z0-9][A-Za-z0-9 &.*'_\-]{1,40}?)(?=\s+(?:on|via|using|txn|ref|avl|avbl|bal|\d)|[.,]|$)", re.I),
-    re.compile(r"\bto\s+([A-Za-z0-9][A-Za-z0-9 &.*'_@\-]{1,40}?)(?=\s+(?:on|via|using|upi|ref|txn|avl|avbl|bal|imps|neft|\d)|[.,]|$)", re.I),
+    re.compile(r"\bto\s+([A-Za-z0-9][A-Za-z0-9 &.*'_@\-]{1,40}?)(?=\s+(?:on|via|using|upi|ref|refno|txn|avl|avbl|bal|imps|neft|\d)|[.,]|$)", re.I),
     re.compile(r"\bfrom\s+(?:vpa\s+)?([A-Za-z0-9][A-Za-z0-9 &.*'_@\-]{1,40}?)(?=\s+(?:on|via|using|upi|ref|txn|avl|avbl|bal|imps|neft|\d)|[.,]|$)", re.I),
     re.compile(r"info[:\s]+([A-Za-z0-9/ .*@_\-]{3,50})", re.I),
 ]
@@ -97,8 +109,11 @@ _BANK_SENDER = [(name, re.compile(codes)) for name, _, codes in BANKS]
 TRAILER = re.compile(r"(?<![A-Za-z])[-–—]\s*([A-Za-z][A-Za-z&.]*(?:\s+[A-Za-z&.]+){0,3})\s*\.?\s*$")
 ACCOUNT = re.compile(r"\b(?:a/c|acct?|account|card)\s*(?:no\.?|number)?\s*(?:ending(?:\s*with)?|[:\-])?\s*"
                      r"(?:x+|\*+)?\s*(\d{3,16})\b", re.I)
-BALANCE = re.compile(r"\b(?:avl\.?|avbl\.?|avail(?:able)?|clear|closing)?\s*bal(?:ance)?\b\.?\s*(?:is|:|-)?\s*"
+BALANCE = re.compile(r"\b(?:avl\.?|avbl\.?|avail(?:able)?|clear|closing)?\s*bal(?:ance)?\b\.?(?:\s+in\s+[^.;]{0,30}?)?\s*(?:is|:|-)?\s*"
                      r"(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)", re.I)
+
+
+LIMIT = re.compile(r"\b(?:avl\.?|avbl\.?|available|total|credit)?\s*(?:limit|lmt)\b\.?\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)\s*[\d,]+(?:\.\d{1,2})?", re.I)
 
 
 def bank_of(text: str, sender: str | None = None) -> str | None:
@@ -172,10 +187,11 @@ def parse_sms(message: str, today: date | None = None, sender: str | None = None
     """One bank SMS or alert e-mail → {date, description, amount, category, ref, bank, account, balance} or None."""
     today = today or date.today()
     text = re.sub(r"\s+", " ", message or "").strip()
-    if len(text) < 15 or SKIP.search(text):
+    if len(text) < 15 or SKIP.search(text) or CARD_BILL.search(text):
         return None
     # "Avl Bal Rs 12,000" is the balance, never the payment, wherever it sits.
-    amounts = list(re.finditer(AMOUNT, BALANCE.sub(lambda m: " " * len(m.group(0)), text), re.I))
+    money = LIMIT.sub(" ; ", BALANCE.sub(" ; ", text))
+    amounts = list(re.finditer(AMOUNT, money, re.I)) or list(BARE_AMOUNT.finditer(money))
     if not amounts:
         return None
     debit = DEBIT_WORDS.search(text)
@@ -188,7 +204,8 @@ def parse_sms(message: str, today: date | None = None, sender: str | None = None
     amount = float(amounts[0].group(1).replace(",", ""))
     if amount <= 0 or amount > 1e8:
         return None
-    payee = _payee(text) or ("Bank credit" if is_credit else "Bank debit")
+    payee = ("ATM withdrawal" if not is_credit and re.search(r"\bwithdrawn\b|\bATM\b", text, re.I) else _payee(text)) \
+        or ("Bank credit" if is_credit else "Bank debit")
     ref_match = REF.search(text) or UPI_PATH_REF.search(text)
     ref = ref_match.group(1) if ref_match else ""
     description = payee if not ref else f"{payee} (ref {ref[-6:]})"
@@ -280,8 +297,8 @@ def import_sms(body: SmsIn, current_user: dict = Depends(get_current_user)):
 
 # ── Manual entries and receipts ─────────────────────────────────────────────
 class ManualIn(BaseModel):
-    date: date
-    description: str = Field(min_length=1, max_length=200)
+    date: Day
+    description: Words = Field(min_length=1, max_length=200)
     amount: float = Field(gt=0, le=1e8)
     kind: str = Field(default="debit", pattern="^(debit|credit)$")
     category: str = Field(default="", max_length=60)
@@ -303,6 +320,8 @@ def add_manual(body: ManualIn, current_user: dict = Depends(get_current_user)):
 
 @router.delete("/transactions/manual/{txn_id}")
 def delete_manual(txn_id: int, current_user: dict = Depends(get_current_user)):
+    if not db.execute("SELECT id FROM manual_transactions WHERE id=%s AND user_id=%s", (txn_id, current_user["id"]), fetch=True):
+        raise HTTPException(404, detail="That transaction isn't there any more.")
     db.execute("DELETE FROM manual_transactions WHERE id=%s AND user_id=%s", (txn_id, current_user["id"]))
     return {"deleted": True}
 
@@ -459,22 +478,24 @@ def save_statement(user_id: int, parsed: dict, label: str, source: str) -> int:
         if t.get("amount", 0) < 0:
             totals[t.get("cat") or "Others"] = round(totals.get(t.get("cat") or "Others", 0) + abs(t["amount"]), 2)
     with db.transaction() as cur:
-        cur.execute(
-            "DELETE FROM user_statements WHERE user_id=%s AND id NOT IN ("
-            " SELECT id FROM (SELECT id FROM user_statements WHERE user_id=%s ORDER BY uploaded_at DESC, id DESC LIMIT 11) keep)",
-            (user_id, user_id))
-        cur.execute(
-            "INSERT INTO user_statements (user_id, period_label, total_income, total_expense, transactions_json, cat_totals_json, source) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s)",
-            (user_id, label[:100], parsed.get("total_income", 0), parsed.get("total_expense", 0),
-             crypto.seal(json.dumps(txns)), json.dumps(totals), source))
-        return cur.lastrowid
+        return insights.store_statement(
+            cur, user_id, label=label[:100], total_income=parsed.get("total_income", 0),
+            total_expense=parsed.get("total_expense", 0), transactions=txns,
+            cat_totals_json=json.dumps(totals), source=source)["id"]
 
 
 def _inbound_secret_ok(request: Request) -> bool:
+    """The secret arrives in a header or as the Basic-auth password, never in the
+    address itself: addresses end up in web-server logs."""
     expected = os.getenv("FIN_AI_INBOUND_SECRET", "")
-    given = request.headers.get("x-finace-inbound-secret") or request.query_params.get("secret") or ""
-    return bool(expected) and hmac.compare_digest(given, expected)
+    given = request.headers.get("x-finace-inbound-secret") or ""
+    scheme, _, value = request.headers.get("authorization", "").partition(" ")
+    if not given and scheme.lower() == "basic":
+        try:
+            given = base64.b64decode(value).decode("utf-8").partition(":")[2]
+        except ValueError:
+            given = ""
+    return bool(expected) and hmac.compare_digest(given.encode(), expected.encode())
 
 
 @router.post("/inbound/email", include_in_schema=False)
@@ -506,6 +527,7 @@ async def inbound_email(request: Request):
                 tmp.write(data)
                 path = tmp.name
             try:
+                unlock_pdf(data)  # raises PdfLocked when it needs a password
                 parsed = await run_in_threadpool(parse_bank_pdf_to_finace_format, path)
                 if parsed["transactions"]:
                     await run_in_threadpool(save_statement, user_id, parsed, f"E-mail: {subject or name}", "email")
@@ -514,9 +536,9 @@ async def inbound_email(request: Request):
                 else:
                     log_import(user_id, "email", "empty", f"{name}: no transactions found")
             except Exception as exc:
-                locked = "password" in str(exc).lower() or "encrypt" in type(exc).__name__.lower()
+                locked = isinstance(exc, PdfLocked)
                 log_import(user_id, "email", "error",
-                           f"{name}: password-protected PDF, turn off the statement password or upload it on the Dashboard"
+                           f"{name}: password-protected PDF, upload it on the Dashboard and type its password"
                            if locked else f"{name}: could not read this statement")
             finally:
                 try:
