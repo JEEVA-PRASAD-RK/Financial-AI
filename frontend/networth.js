@@ -314,7 +314,7 @@
   }
   function renderCatGrid() {
     const cats = selType === 'asset' ? ASSET_CATS : LIAB_CATS;
-    document.getElementById('catGrid').innerHTML = cats.map(c => `<button type="button" class="cat-tile${selCat === c.id ? ' selected sel-' + selType : ''}" data-on-click="selectCat('${c.id}')"><span class="cat-tile-icon">${c.icon}</span><span style="line-height:1.2;text-align:center">${c.label.replace('\n', '<br>')}</span></button>`).join('');
+    document.getElementById('catGrid').innerHTML = cats.map(c => `<button type="button" class="cat-tile${selCat === c.id ? ' selected sel-' + selType : ''}" data-on-click="selectCat('${c.id}')"><span class="cat-tile-icon">${c.icon}</span><span style="line-height:1.2;text-align:center">${c.label.replaceAll('\n', '<br>')}</span></button>`).join('');
   }
   function selectCat(catId, renderFields = true) {
     selCat = catId; renderCatGrid();

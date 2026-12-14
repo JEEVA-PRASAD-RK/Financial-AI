@@ -4,11 +4,14 @@
   var STORAGE_KEY = 'ft_theme';
   var validThemes = ['light', 'dark'];
 
+  function themeLogo() {
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'assets/brand/finace-logo-dark.png' : 'assets/brand/finace-logo-light.png';
+  }
+
   function syncThemeLogos() {
-    var theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    var source = themeLogo();
     document.querySelectorAll('img[data-theme-logo]').forEach(function (logo) {
-      var source = logo.getAttribute(theme === 'dark' ? 'data-logo-dark' : 'data-logo-light');
-      if (!source || logo.getAttribute('src') === source) return;
+      if (logo.getAttribute('src') === source) return;
       if (!canFlip(logo)) { logo.setAttribute('src', source); return; }
       flipLogo(logo);
     });
@@ -27,8 +30,7 @@
     function done() { logo.finaceFlipping = false; syncThemeLogos(); }
     logo.animate([{ transform: front }, { transform: 'perspective(260px) rotateY(90deg)' }], { duration: 240, easing: 'ease-in' })
       .finished.then(function () {
-        var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-        logo.setAttribute('src', logo.getAttribute(dark ? 'data-logo-dark' : 'data-logo-light'));
+        logo.setAttribute('src', themeLogo());
         return logo.animate([{ transform: 'perspective(260px) rotateY(-90deg)' }, { transform: front }],
           { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1.2)' }).finished;
       }).then(done, done);

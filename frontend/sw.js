@@ -8,7 +8,7 @@
  *  - Anything else (the API, other sites, non-GET requests) is never touched,
  *    so financial data is never stored by the service worker.
  */
-const VERSION = 'finace-v10';
+const VERSION = 'finace-v11';
 const SHELL = [
   'Home.html', 'dashboard.html', 'transactions.html', 'index.html', 'auth.html',
   'app-shell.css', 'theme-common.css', 'auth-session.js', 'finace-actions.js', 'finace-i18n.js', 'layout.js', 'theme-controller.js', 'home.css', 'home.js',
