@@ -67,7 +67,7 @@ public final class Alerts {
         channels(context);
         boolean over = "over".equals(level);
         PendingIntent open = PendingIntent.getActivity(context, 0,
-                new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                new Intent(context, WebActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         int colour = over ? 0xFFE5484D : 0xFF5F3BF2;
         // A locked screen that hides private alerts shows only this.

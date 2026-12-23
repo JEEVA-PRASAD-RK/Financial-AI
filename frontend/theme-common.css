@@ -1633,8 +1633,10 @@ html.nav-open body { overflow: hidden !important; }
 html.nav-open .ai-advisor-wrap { visibility: hidden; }
 
 @media (max-width: 760px) {
-  :root { --nav-gutter: 0px; --logo-x: 16px; --logo-y: 10px; --logo-w: 36px; --logo-h: 50px; }
-  html:root body.capitalio-page .top-nav { min-height: 70px; padding-left: 66px !important; }
+  :root { --nav-gutter: 0px; --logo-x: 15px; --logo-y: 6px; --logo-w: 36px; --logo-h: 44px; }
+  html:root body.capitalio-page .top-nav { position: sticky !important; top: 0 !important; z-index: 9000 !important; min-height: 62px; padding-left: 66px !important; }
+  html:root .nav-brand { display: block !important; top: 6px !important; left: 15px !important; width: 36px !important; height: 44px !important; z-index: 9100 !important; opacity: 1 !important; pointer-events: auto !important; }
+  html:root .nav-word { display: none !important; }
   /* The logo sits in the page header, below the sign-in strip visitors see (--head-y,
      set by layout.js), and moves to the top of the menu while that is open. */
   html:not(.nav-open) .nav-brand { top: var(--head-y, var(--logo-y)); transition: z-index 0s .56s, opacity .2s ease, top .3s var(--nav-ease) .3s; }
@@ -1647,10 +1649,23 @@ html.nav-open .ai-advisor-wrap { visibility: hidden; }
   .top-nav:has(.btn-mark-all, .tb-back) .top-nav-right { display: contents !important; }
   .top-nav-right > :is(.btn-mark-all, .tb-back) { order: 2; }
   .top-nav-right > .tb-back, .top-nav-right > .btn-mark-all:first-child { margin-left: -50px; }
-  html.nav-scrolled:not(.nav-open) .nav-brand { opacity: 0; pointer-events: none; }
-  .nav-fab { top: auto; bottom: 18px; left: 16px; width: 52px; height: 52px; border-radius: 16px; box-shadow: 0 12px 28px rgba(0,0,0,.35); }
+  html.nav-scrolled:not(.nav-open) .nav-brand { opacity: 1; pointer-events: auto; }
+  .nav-fab { top: 54px; bottom: auto; left: 12px; z-index: 9101; width: 42px; height: 42px; border-radius: 13px; box-shadow: 0 8px 20px rgba(0,0,0,.28); }
+  html[data-theme] body.capitalio-page .content { padding: 10px 12px 24px !important; }
+  html[data-theme] body.capitalio-page .page-header-row { gap: 8px; margin-bottom: 12px; }
+  html[data-theme] body.capitalio-page .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; margin-bottom: 10px; }
+  html[data-theme] body.capitalio-page .sum-card { min-height: 0; gap: 8px; padding: 12px !important; }
+  html[data-theme] body.capitalio-page :is(.section-box,.profile-card,.profile-section,.chart-card,.table-container,.table-wrapper) { margin-bottom: 10px; }
+  html[data-theme] body.capitalio-page :is(.card-head,.card-header,.profile-card-header) { padding: 10px 12px; }
+  html[data-theme] body.capitalio-page :is(.card-content,.card-body,.profile-card-body) { padding: 10px 12px; }
+  html[data-theme] body.capitalio-home-page .home { gap: 10px; padding-bottom: 36px !important; }
   /* AI chat: float above the message box, not over its attach button. */
-  body:has(.chat-composer) .nav-fab { bottom: 178px; }
+  body:has(.chat-composer) .nav-fab { top: 54px; bottom: auto; }
+}
+@media (max-width: 760px) and (max-height: 760px) {
+  html[data-theme] body.capitalio-page .content { padding-top: 8px !important; }
+  html[data-theme] body.capitalio-page .page-header-row { margin-bottom: 8px; }
+  html[data-theme] body.capitalio-page .sum-card { padding: 9px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   html:root body aside.sidebar.sidebar, html.nav-open:root body aside.sidebar.sidebar, .nav-scrim, .nav-fab, .nav-fold, .nav-fold.on,

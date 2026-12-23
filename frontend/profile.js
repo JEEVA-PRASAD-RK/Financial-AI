@@ -359,7 +359,9 @@
       <label class="pf-switch"><input type="checkbox" id="amounts-toggle" data-on-change="savePhoneAmounts(this.checked)" /><i aria-hidden="true"></i><span>Show what I can still spend in the app, its alerts and its widget</span></label>
       <div id="pf-phone-list"><p>Loading…</p></div>
       <div class="pf-phone-code" id="pf-phone-code" hidden></div>
-      <div class="pf-row"><button class="data-btn" id="pf-phone-btn" type="button" data-on-click="makePhoneCode()">Link a phone</button></div>
+      <div class="pf-row"><button class="data-btn" id="pf-phone-btn" type="button" data-on-click="makePhoneCode()">Generate a code for another phone</button></div>
+      <div class="pf-row"><button class="data-btn finace-mobile-only" id="pf-connect-this-phone" type="button" hidden>Connect this phone using a code</button></div>
+      <p class="finace-mobile-only" id="pf-connect-help" hidden>Use a code shown in the Phone app section of another Finace account to connect this phone to it.</p>
     </section>
   </div>
 `;
@@ -681,7 +683,7 @@
         const d = await jsonCall('/phone/link-code', {});
         let left = d.expires_in;
         box.hidden = false;
-        box.innerHTML = `<p>In the Finace phone app, tap <b>Link this phone</b> and type this code:</p>
+        box.innerHTML = `<p>On the phone you want to connect, open Finace → Profile → Phone app → <b>Connect this phone using a code</b>, then enter this code:</p>
           <div class="pf-code" aria-label="Link code">${esc(d.code)}</div><small id="pf-phone-left"></small>`;
         clearInterval(phoneCodeTimer);
         const tick = () => {

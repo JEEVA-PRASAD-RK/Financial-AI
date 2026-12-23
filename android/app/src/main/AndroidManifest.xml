@@ -19,15 +19,22 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true"
+            android:exported="false"
             android:windowSoftInputMode="adjustResize">
+        </activity>
 
+        <activity
+            android:name=".WebActivity"
+            android:exported="true"
+            android:label="Finace"
+            android:theme="@style/Theme.Finace.Launch"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
         </activity>
+
 
         <!-- "Share → Finace": a receipt photo or a bank message -->
         <activity

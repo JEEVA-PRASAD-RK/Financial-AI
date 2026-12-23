@@ -41,7 +41,7 @@ public class ShareActivity extends AppCompatActivity {
             return;
         }
         if (!auth.isLinked()) {
-            startActivity(new Intent(this, MainActivity.class));
+            startActivity(new Intent(this, WebActivity.class));
             end("Link this phone to Finace first.");
             return;
         }

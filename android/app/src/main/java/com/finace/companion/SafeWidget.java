@@ -70,7 +70,7 @@ public class SafeWidget extends AppWidgetProvider {
         views.setTextViewText(R.id.widgetAmount, text[0]);
         views.setTextViewText(R.id.widgetNote, text[1]);
         views.setOnClickPendingIntent(R.id.widgetRoot, PendingIntent.getActivity(context, 1,
-                new Intent(context, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+                new Intent(context, WebActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         manager.updateAppWidget(ids, views);
     }
 }

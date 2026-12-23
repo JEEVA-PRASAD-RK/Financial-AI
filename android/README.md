@@ -14,6 +14,8 @@ deleted from the phone 30 days after that.
 
 ## What it does on the phone
 
+- **Full Finace:** the app opens directly to Home after the Finace logo. The bottom tabs open Home, Transactions, AI Advisor, and Profile. Capture permissions live in a small settings control on Transactions, payment alerts on Dashboard, and both phone-link actions are in Profile. Sign in with your regular Finace account; this web session is separate from the limited phone-capture link key. Statement uploads can use Android's document picker.
+
 - **Payment alert:** a soft buzz and "₹240 at Swiggy" the moment the message arrives. When the server answers, the
   same alert quietly adds "₹1,160 left for food this month". A payment that goes over a budget buzzes longer. A
   locked screen shows no amounts.
@@ -43,7 +45,7 @@ Open this folder in Android Studio and run the `app` configuration, or:
 ./gradlew assembleDebug
 ```
 
-There is no server address built into the app. For a local test server on your computer, run the backend and type
+The full site uses `https://whiteheart.taile6f906.ts.net` by default. For another deployment, update `DEFAULT_URL` in `WebActivity.java` and rebuild. The phone-link form still accepts a separate backend URL. For a local test server on your computer, run the backend and type
 `http://10.0.2.2:8000` in the Android emulator (plain `http` works only in debug builds and only for that address).
 
 ## Before publishing on Google Play
